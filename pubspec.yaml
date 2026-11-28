@@ -1,7 +1,7 @@
 name: swr_pmis_mobile
 description: "SWR-PMIS by Synergiz — South Western Railway Project Management Information System."
 publish_to: 'none'
-version: 1.0.7+16
+version: 1.0.8+17
 
 environment:
   sdk: ^3.12.2
