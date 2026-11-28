@@ -109,34 +109,68 @@ class WorksRemoteDataSource {
   }
 
   /// Loads site / structure photo bytes via `/STRUCTURE_FILES/{fileName}`
-  /// (same path used by WCR for site photos). Hard timeout so View Photos
-  /// never hangs forever.
+  /// (same path used by WCR for site photos / Compare Download). Uses the
+  /// authenticated Dio client. Overrides global `Accept: application/json` so
+  /// static image handlers are not content-negotiated into JSON/HTML errors.
   Future<Uint8List> fetchStructurePhotoBytes(String fileName) async {
-    final String trimmed = fileName.trim();
-    if (trimmed.isEmpty) {
+    final String normalized = ApiConstants.structurePhotoFileName(fileName);
+    if (normalized.isEmpty) {
       throw ArgumentError('Photo file name is required.');
     }
     const Duration photoTimeout = Duration(seconds: 20);
     try {
       final Response<List<int>> response = await _dio
           .get<List<int>>(
-            ApiConstants.structureFilePath(trimmed),
+            ApiConstants.structureFilePath(normalized),
             options: Options(
               responseType: ResponseType.bytes,
               receiveTimeout: photoTimeout,
               sendTimeout: photoTimeout,
               connectTimeout: photoTimeout,
+              // Dio base options default to Accept: application/json.
+              headers: const <String, String>{
+                'Accept': 'image/*,application/octet-stream,*/*',
+              },
             ),
           )
           .timeout(photoTimeout);
       final List<int>? bytes = response.data;
       if (bytes == null || bytes.isEmpty) {
-        throw StateError('Empty photo response for $trimmed');
+        throw StateError('Empty photo response for $normalized');
+      }
+      if (_looksLikeNonImagePayload(bytes)) {
+        throw StateError('Photo unavailable for $normalized');
       }
       return Uint8List.fromList(bytes);
     } on TimeoutException {
-      throw StateError('Timed out loading photo $trimmed');
+      throw StateError('Timed out loading photo $normalized');
+    } on DioException catch (error) {
+      final int? code = error.response?.statusCode;
+      if (code == 404) {
+        throw StateError('Photo file not found (404)');
+      }
+      rethrow;
     }
+  }
+
+  /// Login HTML / JSON error bodies sometimes arrive as 200 bytes; reject those
+  /// before [Image.memory] shows a generic "Image unavailable".
+  static bool _looksLikeNonImagePayload(List<int> bytes) {
+    int index = 0;
+    while (index < bytes.length) {
+      final int b = bytes[index];
+      if (b == 0x20 || b == 0x09 || b == 0x0A || b == 0x0D) {
+        index += 1;
+        continue;
+      }
+      break;
+    }
+    if (index >= bytes.length) {
+      return true;
+    }
+    final int first = bytes[index];
+    // `{` JSON, `[` JSON array, `<` HTML/XML
+    return first == 0x7B || first == 0x5B || first == 0x3C;
   }
 
   Future<List<Map<String, dynamic>>> _getList(String path) async {

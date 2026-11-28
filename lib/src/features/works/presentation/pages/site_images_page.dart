@@ -406,45 +406,72 @@ class _SiteImagesPageState extends ConsumerState<SiteImagesPage> {
               ),
             ],
             const SizedBox(height: 10),
-            // Wrap (not horizontal SingleChildScrollView): header is a non-flex
-            // Column child and receives maxHeight: Infinity — a horizontal
+            // Row + Expanded (not horizontal SingleChildScrollView): header is a
+            // non-flex Column child with maxHeight: Infinity — a horizontal
             // viewport cannot size its cross-axis there (Card Material hasSize).
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
+            Row(
               children: <Widget>[
-                if (!_compareMode)
-                  FilledButton.icon(
-                    onPressed: allRows.isEmpty ? null : _enterCompareMode,
-                    icon: const Icon(Icons.compare_arrows_rounded, size: 18),
-                    label: const Text('Compare Photos'),
-                  )
-                else ...<Widget>[
-                  FilledButton.icon(
-                    onPressed:
-                        selectedCount == _maxCompare ? _openCompare : null,
-                    style: FilledButton.styleFrom(
-                      backgroundColor: selectedCount == _maxCompare
-                          ? const Color(0xFF2E7D32)
-                          : null,
+                Expanded(
+                  child: _compareMode
+                      ? FilledButton.icon(
+                          onPressed: selectedCount == _maxCompare
+                              ? _openCompare
+                              : null,
+                          style: FilledButton.styleFrom(
+                            backgroundColor: selectedCount == _maxCompare
+                                ? const Color(0xFF2E7D32)
+                                : null,
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                          ),
+                          icon: const Icon(Icons.compare_rounded, size: 18),
+                          label: const Text(
+                            'Compare Selected',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        )
+                      : FilledButton.icon(
+                          onPressed:
+                              allRows.isEmpty ? null : _enterCompareMode,
+                          icon: const Icon(
+                            Icons.compare_arrows_rounded,
+                            size: 18,
+                          ),
+                          label: const Text('Compare Photos'),
+                        ),
+                ),
+                if (_compareMode) ...<Widget>[
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: _cancelCompareMode,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: cs.error,
+                        side: BorderSide(color: cs.error),
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                      ),
+                      child: const Text(
+                        'Cancel Compare',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
-                    icon: const Icon(Icons.compare_rounded, size: 18),
-                    label: const Text('Compare Selected'),
-                  ),
-                  OutlinedButton(
-                    onPressed: _cancelCompareMode,
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: cs.error,
-                      side: BorderSide(color: cs.error),
-                    ),
-                    child: const Text('Cancel Compare'),
                   ),
                 ],
-                OutlinedButton.icon(
-                  onPressed: hasActiveFilters ? _clearFilters : null,
-                  icon: const Icon(Icons.filter_alt_off_rounded, size: 18),
-                  label: const Text('Clear Filters'),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: hasActiveFilters ? _clearFilters : null,
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                    ),
+                    icon: const Icon(Icons.filter_alt_off_rounded, size: 18),
+                    label: const Text(
+                      'Clear Filters',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
                 ),
               ],
             ),
@@ -560,7 +587,7 @@ class _SiteImagesPageState extends ConsumerState<SiteImagesPage> {
           _headerCell('STRUCTURE TYPE', _Col.structureType),
           _headerCell('STRUCTURE', _Col.structure),
           _headerCell('STRUCTURE COMPONENT', _Col.structureComponent),
-          _headerCell('COMPONENT ID', _Col.componentId),
+          _headerCell('ELEMENT', _Col.componentId),
           _headerCell('PHOTOS COUNT', _Col.photosCount, centered: true),
           _headerCell('VIEW', _Col.view, centered: true),
         ],

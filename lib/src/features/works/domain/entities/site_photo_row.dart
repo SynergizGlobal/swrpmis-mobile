@@ -11,17 +11,22 @@ class SitePhotoRow {
     required this.photos,
     required this.createdAt,
     this.location = 'N/A',
+    this.activityName = 'N/A',
+    this.description = 'N/A',
   });
 
   final String section;
   final String structureType;
   final String structure;
   final String structureComponent;
+  /// Element label in the web UI (`strip_chart_component_id`).
   final String componentId;
   final int photosCount;
   final List<String> photos;
   final DateTime? createdAt;
   final String location;
+  final String activityName;
+  final String description;
 
   bool get hasPhotos => photos.isNotEmpty && photosCount > 0;
 
@@ -31,6 +36,14 @@ class SitePhotoRow {
       return 'N/A';
     }
     return DateFormat('dd-MM-yyyy').format(created);
+  }
+
+  /// Prefer explicit location; fall back to section like the web compare pane.
+  String get displayLocation {
+    if (location != 'N/A') {
+      return location;
+    }
+    return section;
   }
 
   String get selectionKey =>
@@ -59,6 +72,10 @@ class SitePhotoRow {
       photos: photos,
       createdAt: _parseCreatedDate(map['created_date']),
       location: _display(map['location'] ?? map['site_location']),
+      activityName: _display(map['activity_name']),
+      description: _display(
+        map['rfi_description'] ?? map['description'],
+      ),
     );
   }
 

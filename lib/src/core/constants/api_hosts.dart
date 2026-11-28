@@ -12,6 +12,10 @@ class ApiHosts {
   static const String privacyPolicyUrl =
       'https://syntrackpro.com/images/swr-pmis-privacy-policy.html';
 
+  /// Official SWR system map PDF (prod host; same URL for QA builds).
+  static const String swrSystemMapPdfUrl =
+      'https://pmis-swrindianrailways.org/swrpmis/swr-system-map.pdf';
+
   static Uri originUriFor(String baseUrl) {
     final Uri parsed = Uri.parse(baseUrl);
     return Uri(

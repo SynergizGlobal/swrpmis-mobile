@@ -18,6 +18,16 @@ void main() {
         ApiConstants.structureFilePath('a b.jpeg'),
         '/STRUCTURE_FILES/a%20b.jpeg',
       );
+      expect(
+        ApiConstants.structurePhotoFileName(
+          'https://host/swrpmis/STRUCTURE_FILES/uuid.jpg?x=1',
+        ),
+        'uuid.jpg',
+      );
+      expect(
+        ApiConstants.structureFilePath('STRUCTURE_FILES/nested/uuid.jpg'),
+        '/STRUCTURE_FILES/uuid.jpg',
+      );
     });
   });
 
@@ -32,6 +42,8 @@ void main() {
         'strip_chart_component_id': 'Open Foundation',
         'photos_count': 1,
         'photos': <String>['uuid_filename.jpeg'],
+        'activity_name': 'Excavation, Levelling, PCC',
+        'rfi_description': 'Excavation Work for Wing Wall',
       });
 
       expect(row.section, 'L441-K441');
@@ -44,6 +56,9 @@ void main() {
       expect(row.photos, <String>['uuid_filename.jpeg']);
       expect(row.hasPhotos, isTrue);
       expect(row.location, 'N/A');
+      expect(row.displayLocation, 'L441-K441');
+      expect(row.activityName, 'Excavation, Levelling, PCC');
+      expect(row.description, 'Excavation Work for Wing Wall');
     });
 
     test('null section becomes N/A and empty photos are safe', () {

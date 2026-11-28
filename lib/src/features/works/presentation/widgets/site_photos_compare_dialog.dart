@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:swr_pmis_mobile/src/app/theme/app_theme.dart';
@@ -60,26 +61,56 @@ class _SitePhotosCompareDialogState
     });
   }
 
+  /// Fetches both compared primary photos via `/STRUCTURE_FILES/{fileName}`
+  /// and shares them together (falls back to sequential share if needed).
   Future<void> _downloadBoth() async {
     if (_downloading) {
       return;
     }
     setState(() => _downloading = true);
     try {
-      final List<XFile> files = <XFile>[];
       final Directory directory = await getTemporaryDirectory();
-      for (final SitePhotoRow row in <SitePhotoRow>[_left, _right]) {
-        if (row.photos.isEmpty) {
+      final String stamp = DateTime.now().millisecondsSinceEpoch.toString();
+      final List<({SitePhotoRow row, String side})> sides =
+          <({SitePhotoRow row, String side})>[
+            (row: _left, side: 'left'),
+            (row: _right, side: 'right'),
+          ];
+
+      final List<XFile> files = <XFile>[];
+      Object? lastError;
+
+      for (final ({SitePhotoRow row, String side}) entry in sides) {
+        if (entry.row.photos.isEmpty) {
           continue;
         }
-        final String fileName = row.photos.first;
-        final Uint8List bytes = await ref.read(
-          structurePhotoBytesProvider(fileName).future,
-        );
-        final File file = File('${directory.path}/$fileName');
-        await file.writeAsBytes(bytes, flush: true);
-        files.add(XFile(file.path, name: fileName, mimeType: 'image/jpeg'));
+        final String fileName = entry.row.photos.first.trim();
+        if (fileName.isEmpty) {
+          continue;
+        }
+        try {
+          final Uint8List bytes = await ref.read(
+            structurePhotoBytesProvider(fileName).future,
+          );
+          final String safeName = _safeCompareFileName(
+            fileName,
+            side: entry.side,
+            stamp: stamp,
+          );
+          final File file = File(p.join(directory.path, safeName));
+          await file.writeAsBytes(bytes, flush: true);
+          files.add(
+            XFile(
+              file.path,
+              name: safeName,
+              mimeType: _mimeForPhoto(safeName),
+            ),
+          );
+        } catch (error) {
+          lastError = error;
+        }
       }
+
       if (!mounted) {
         return;
       }
@@ -87,20 +118,45 @@ class _SitePhotosCompareDialogState
         await AppDialog.show(
           context,
           title: 'Download unavailable',
-          message: 'No photos are available to download.',
+          message: lastError == null
+              ? 'No photos are available to download.'
+              : (lastError is DioException
+                    ? userFriendlyErrorMessage(lastError)
+                    : lastError.toString()),
           variant: AppDialogVariant.warning,
         );
         return;
       }
+
       final RenderBox? box = context.findRenderObject() as RenderBox?;
-      final Rect? origin = box == null
-          ? null
+      final Rect origin = box == null
+          ? const Rect.fromLTWH(0, 0, 1, 1)
           : box.localToGlobal(Offset.zero) & box.size;
-      await SharePlus.instance.share(
-        ShareParams(
-          files: files,
-          sharePositionOrigin: origin ?? const Rect.fromLTWH(0, 0, 1, 1),
-        ),
+
+      try {
+        await SharePlus.instance.share(
+          ShareParams(files: files, sharePositionOrigin: origin),
+        );
+      } catch (_) {
+        // Some platforms reject multi-file shares; hand off one at a time.
+        for (final XFile file in files) {
+          await SharePlus.instance.share(
+            ShareParams(
+              files: <XFile>[file],
+              sharePositionOrigin: origin,
+            ),
+          );
+        }
+      }
+
+      if (!mounted) {
+        return;
+      }
+      final String message = files.length == 2
+          ? 'Downloaded 2 photos'
+          : 'Downloaded ${files.length} photo';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message)),
       );
     } catch (error) {
       if (!mounted) {
@@ -167,7 +223,7 @@ class _SitePhotosCompareDialogState
                           value: _left.structureComponent,
                         ),
                         _HeaderChip(
-                          label: 'Component ID',
+                          label: 'Element',
                           value: _left.componentId,
                         ),
                       ],
@@ -276,6 +332,31 @@ class _SitePhotosCompareDialogState
   }
 }
 
+String _safeCompareFileName(
+  String fileName, {
+  required String side,
+  required String stamp,
+}) {
+  final String base = p.basename(fileName.trim());
+  final String sanitized = base.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
+  final String name = sanitized.isEmpty ? 'photo.jpg' : sanitized;
+  return 'compare_${side}_${stamp}_$name';
+}
+
+String _mimeForPhoto(String fileName) {
+  final String lower = fileName.toLowerCase();
+  if (lower.endsWith('.png')) {
+    return 'image/png';
+  }
+  if (lower.endsWith('.webp')) {
+    return 'image/webp';
+  }
+  if (lower.endsWith('.gif')) {
+    return 'image/gif';
+  }
+  return 'image/jpeg';
+}
+
 class _ComparePane extends StatelessWidget {
   const _ComparePane({required this.row, this.imageHeight});
 
@@ -302,6 +383,36 @@ class _ComparePane extends StatelessWidget {
       ),
     );
 
+    final Widget details = DecoratedBox(
+      decoration: BoxDecoration(
+        color: cs.primaryContainer.withValues(alpha: 0.35),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: cs.primary.withValues(alpha: 0.18)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text(
+              'Photo Details',
+              style: theme.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(height: 8),
+            _DetailLine(label: 'Structure Type', value: row.structureType),
+            _DetailLine(label: 'Structure', value: row.structure),
+            _DetailLine(label: 'Component', value: row.structureComponent),
+            _DetailLine(label: 'Element', value: row.componentId),
+            _DetailLine(label: 'Location', value: row.displayLocation),
+            _DetailLine(label: 'Activity Name', value: row.activityName),
+            _DetailLine(label: 'Description', value: row.description),
+          ],
+        ),
+      ),
+    );
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
@@ -318,38 +429,18 @@ class _ComparePane extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 8),
-        if (imageHeight != null)
-          SizedBox(height: imageHeight, child: imageBox)
-        else
-          Expanded(child: imageBox),
-        const SizedBox(height: 10),
-        DecoratedBox(
-          decoration: BoxDecoration(
-            color: cs.primaryContainer.withValues(alpha: 0.35),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: cs.primary.withValues(alpha: 0.18)),
+        if (imageHeight != null) ...<Widget>[
+          SizedBox(height: imageHeight, child: imageBox),
+          const SizedBox(height: 10),
+          details,
+        ] else ...<Widget>[
+          Expanded(flex: 3, child: imageBox),
+          const SizedBox(height: 10),
+          Flexible(
+            flex: 2,
+            child: SingleChildScrollView(child: details),
           ),
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(
-                  'Photo Details',
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                _DetailLine(label: 'Structure Type', value: row.structureType),
-                _DetailLine(label: 'Structure', value: row.structure),
-                _DetailLine(label: 'Component', value: row.structureComponent),
-                _DetailLine(label: 'Component ID', value: row.componentId),
-                _DetailLine(label: 'Location', value: row.location),
-              ],
-            ),
-          ),
-        ),
+        ],
       ],
     );
   }

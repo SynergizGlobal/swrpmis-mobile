@@ -45,6 +45,7 @@ dependencies:
   webview_flutter: ^4.13.0
   pdf_combiner: ^6.2.2
   lottie: ^3.7.0
+  pdfx: ^2.11.1
 
 dev_dependencies:
   flutter_launcher_icons: ^0.14.4

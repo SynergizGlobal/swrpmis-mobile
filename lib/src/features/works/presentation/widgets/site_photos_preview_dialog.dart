@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:swr_pmis_mobile/src/app/theme/app_theme.dart';
+import 'package:swr_pmis_mobile/src/core/network/user_friendly_error_message.dart';
 import 'package:swr_pmis_mobile/src/features/works/domain/entities/site_photo_row.dart';
 import 'package:swr_pmis_mobile/src/features/works/presentation/providers/works_providers.dart';
 import 'package:swr_pmis_mobile/src/features/works/presentation/widgets/site_photo_broken_placeholder.dart';
@@ -84,13 +86,16 @@ class _SitePhotosPreviewPageState extends ConsumerState<SitePhotosPreviewPage> {
                   spacing: 8,
                   runSpacing: 6,
                   children: <Widget>[
+                    _MetaChip(label: 'Date', value: row.displayDate),
                     _MetaChip(label: 'Section', value: row.section),
                     _MetaChip(label: 'Structure', value: row.structure),
                     _MetaChip(
                       label: 'Component',
                       value: row.structureComponent,
                     ),
-                    _MetaChip(label: 'Component ID', value: row.componentId),
+                    _MetaChip(label: 'Element', value: row.componentId),
+                    _MetaChip(label: 'Activity', value: row.activityName),
+                    _MetaChip(label: 'Description', value: row.description),
                   ],
                 ),
               ),
@@ -117,15 +122,19 @@ class _SitePhotosPreviewPageState extends ConsumerState<SitePhotosPreviewPage> {
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+                padding: const EdgeInsets.fromLTRB(14, 0, 14, 16),
                 child: Row(
                   children: <Widget>[
-                    Flexible(
+                    Expanded(
                       child: OutlinedButton.icon(
-                        // Theme uses Size.fromHeight → infinite min width; Row
-                        // children are horizontally unconstrained without this.
+                        // Theme uses Size.fromHeight → infinite min width;
+                        // Expanded gives a finite width; pin a shared height.
                         style: OutlinedButton.styleFrom(
                           minimumSize: const Size(0, AppTheme.fieldHeight),
+                          maximumSize: const Size(
+                            double.infinity,
+                            AppTheme.fieldHeight,
+                          ),
                           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                         ),
                         onPressed: canGoPrevious
@@ -135,7 +144,8 @@ class _SitePhotosPreviewPageState extends ConsumerState<SitePhotosPreviewPage> {
                         label: const Text('Previous'),
                       ),
                     ),
-                    Expanded(
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
                       child: Text(
                         hasPhotos
                             ? '${_photoIndex + 1} / ${_photos.length}'
@@ -146,10 +156,14 @@ class _SitePhotosPreviewPageState extends ConsumerState<SitePhotosPreviewPage> {
                         ),
                       ),
                     ),
-                    Flexible(
+                    Expanded(
                       child: FilledButton.icon(
                         style: FilledButton.styleFrom(
                           minimumSize: const Size(0, AppTheme.fieldHeight),
+                          maximumSize: const Size(
+                            double.infinity,
+                            AppTheme.fieldHeight,
+                          ),
                           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                         ),
                         onPressed: canGoNext
@@ -160,17 +174,6 @@ class _SitePhotosPreviewPageState extends ConsumerState<SitePhotosPreviewPage> {
                       ),
                     ),
                   ],
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(14, 0, 14, 16),
-                child: OutlinedButton(
-                  // Column stretch already gives a finite max width.
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size.fromHeight(AppTheme.fieldHeight),
-                  ),
-                  onPressed: _close,
-                  child: const Text('Close'),
                 ),
               ),
             ],
@@ -287,11 +290,32 @@ class _StructurePhotoViewerState extends ConsumerState<StructurePhotoViewer> {
     _watchdogTimer?.cancel();
   }
 
+  String _errorMessage(Object error) {
+    final String text = error.toString();
+    if (text.contains('404') || text.toLowerCase().contains('not found')) {
+      return 'Photo file not found';
+    }
+    if (error is DioException) {
+      return userFriendlyErrorMessage(error);
+    }
+    if (_timedOut) {
+      return 'Timed out loading photo';
+    }
+    return 'Image unavailable';
+  }
+
   @override
   Widget build(BuildContext context) {
     final String trimmed = widget.fileName.trim();
-    if (trimmed.isEmpty || _timedOut) {
-      return const SitePhotoBrokenPlaceholder();
+    if (trimmed.isEmpty) {
+      return const SitePhotoBrokenPlaceholder(
+        message: 'No photo file on this row',
+      );
+    }
+    if (_timedOut) {
+      return const SitePhotoBrokenPlaceholder(
+        message: 'Timed out loading photo',
+      );
     }
 
     final AsyncValue<Uint8List> photoAsync = ref.watch(
@@ -309,11 +333,14 @@ class _StructurePhotoViewerState extends ConsumerState<StructurePhotoViewer> {
 
     return photoAsync.when(
       loading: () => const Center(child: CircularProgressIndicator()),
-      error: (Object error, StackTrace _) =>
-          const SitePhotoBrokenPlaceholder(),
+      error: (Object error, StackTrace _) => SitePhotoBrokenPlaceholder(
+        message: _errorMessage(error),
+      ),
       data: (Uint8List bytes) {
         if (bytes.isEmpty) {
-          return const SitePhotoBrokenPlaceholder();
+          return const SitePhotoBrokenPlaceholder(
+            message: 'Image unavailable',
+          );
         }
         return InteractiveViewer(
           minScale: 0.8,
@@ -322,6 +349,7 @@ class _StructurePhotoViewerState extends ConsumerState<StructurePhotoViewer> {
             child: Image.memory(
               bytes,
               fit: widget.fit,
+              gaplessPlayback: true,
               errorBuilder:
                   (BuildContext context, Object error, StackTrace? _) {
                 return const SitePhotoBrokenPlaceholder(

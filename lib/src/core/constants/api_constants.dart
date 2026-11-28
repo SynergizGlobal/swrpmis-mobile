@@ -53,8 +53,42 @@ class ApiConstants {
       '/api/exception-report/structures/$structureId';
 
   /// GET structure / site photo bytes by stored file name (WCR-compatible path).
+  ///
+  /// [fileName] may be a bare uuid name, a `STRUCTURE_FILES/...` relative path,
+  /// or a full URL — only the final path segment is requested.
   static String structureFilePath(String fileName) =>
-      '/STRUCTURE_FILES/${Uri.encodeComponent(fileName.trim())}';
+      '/STRUCTURE_FILES/${Uri.encodeComponent(structurePhotoFileName(fileName))}';
+
+  /// Normalizes list-API / Compare photo values into a STRUCTURE_FILES basename.
+  static String structurePhotoFileName(String fileName) {
+    String trimmed = fileName.trim();
+    if (trimmed.isEmpty) {
+      return trimmed;
+    }
+    if (trimmed.contains('://')) {
+      final Uri? uri = Uri.tryParse(trimmed);
+      if (uri != null && uri.pathSegments.isNotEmpty) {
+        trimmed = uri.pathSegments.last;
+      }
+    }
+    trimmed = trimmed.split('?').first.split('#').first.trim();
+    trimmed = trimmed.replaceAll('\\', '/');
+    const String marker = 'STRUCTURE_FILES/';
+    final int markerIndex = trimmed.toUpperCase().lastIndexOf(marker);
+    if (markerIndex >= 0) {
+      trimmed = trimmed.substring(markerIndex + marker.length);
+    }
+    final int slash = trimmed.lastIndexOf('/');
+    if (slash >= 0 && slash < trimmed.length - 1) {
+      trimmed = trimmed.substring(slash + 1);
+    }
+    try {
+      trimmed = Uri.decodeComponent(trimmed);
+    } on FormatException {
+      // Keep the raw segment when it is not valid percent-encoding.
+    }
+    return trimmed.trim();
+  }
   static const String reportFormsPath = '/forms/api/getReportForms';
   static const String updateFormsPath = '/forms/api/getUpdateForms';
   static const String activitiesExportProjectsPath =

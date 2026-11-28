@@ -4,11 +4,11 @@ import 'package:swr_pmis_mobile/src/core/widgets/app_fullscreen_loader.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:swr_pmis_mobile/src/app/theme/app_theme.dart';
-import 'package:swr_pmis_mobile/src/core/constants/app_assets.dart';
 import 'package:swr_pmis_mobile/src/core/network/user_friendly_error_message.dart';
 import 'package:swr_pmis_mobile/src/features/auth/presentation/controllers/auth_controller.dart';
 import 'package:swr_pmis_mobile/src/features/dashboard/domain/entities/home_dashboard_data.dart';
 import 'package:swr_pmis_mobile/src/features/dashboard/presentation/home/providers/home_dashboard_provider.dart';
+import 'package:swr_pmis_mobile/src/features/dashboard/presentation/home/widgets/swr_map_dialog.dart';
 
 class HomePage extends ConsumerWidget {
   const HomePage({super.key});
@@ -98,129 +98,125 @@ class _DashboardBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AppPalette palette = AppPalette.of(context);
+    final ColorScheme colors = Theme.of(context).colorScheme;
 
-    return Stack(
-      clipBehavior: Clip.none,
-      children: <Widget>[
-        const Positioned.fill(
-          child: Image(
-            image: AssetImage(AppAssets.map),
-            fit: BoxFit.cover,
-            alignment: Alignment.center,
-          ),
-        ),
-        Positioned.fill(
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: <Color>[
-                  palette.mapScrim.withValues(alpha: 0.18),
-                  palette.mapScrim.withValues(alpha: 0.42),
+    return ColoredBox(
+      color: colors.surface,
+      child: SizedBox(
+        width: double.infinity,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: Text(
+                          'Project Management Dashboard',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.titleMedium
+                              ?.copyWith(
+                                fontWeight: FontWeight.w800,
+                                color: colors.onSurface,
+                              ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      FilledButton.tonalIcon(
+                        onPressed: () => showSwrMapDialog(context),
+                        icon: const Icon(Icons.map_outlined, size: 18),
+                        label: const Text('SWR Map'),
+                        style: FilledButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          minimumSize: const Size(0, 36),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: palette.success.withValues(alpha: 0.16),
+                          borderRadius: BorderRadius.circular(99),
+                        ),
+                        child: Row(
+                          children: <Widget>[
+                            Icon(
+                              Icons.wifi_rounded,
+                              size: 14,
+                              color: palette.success,
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              'Live',
+                              style: TextStyle(
+                                color: palette.success,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Expanded(
+                        child: _KpiCard(
+                          icon: Icons.work_outline_rounded,
+                          label: 'Total projects',
+                          value: '${data.totalProjects}',
+                          unit: 'projects',
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: _KpiCard(
+                          icon: Icons.straighten_rounded,
+                          label: 'Total length',
+                          value: numberFormat.format(data.totalLengthKm),
+                          unit: 'km',
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: _KpiCard(
+                          icon: Icons.workspace_premium_outlined,
+                          label: 'Commissioned',
+                          value: numberFormat.format(data.commissionedKm),
+                          unit: 'km',
+                        ),
+                      ),
+                    ],
+                  ),
                 ],
               ),
             ),
-          ),
+            const SizedBox(height: 16),
+            _OrgChart(
+              data: data,
+              highlightIds: data.orgHighlightIds(viewerUserId),
+              onSelect: (DashboardOrgUser user) =>
+                  _showOrgUserSheet(context, user),
+            ),
+            const SizedBox(height: 24),
+          ],
         ),
-        SizedBox(
-          width: double.infinity,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    Row(
-                      children: <Widget>[
-                        Expanded(
-                          child: Text(
-                            'Project Management Dashboard',
-                            style: Theme.of(context).textTheme.titleMedium
-                                ?.copyWith(fontWeight: FontWeight.w800),
-                          ),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 6,
-                          ),
-                          decoration: BoxDecoration(
-                            color: palette.success.withValues(alpha: 0.16),
-                            borderRadius: BorderRadius.circular(99),
-                          ),
-                          child: Row(
-                            children: <Widget>[
-                              Icon(
-                                Icons.wifi_rounded,
-                                size: 14,
-                                color: palette.success,
-                              ),
-                              const SizedBox(width: 4),
-                              Text(
-                                'Live',
-                                style: TextStyle(
-                                  color: palette.success,
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 12,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Expanded(
-                          child: _KpiCard(
-                            icon: Icons.work_outline_rounded,
-                            label: 'Total projects',
-                            value: '${data.totalProjects}',
-                            unit: 'projects',
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: _KpiCard(
-                            icon: Icons.straighten_rounded,
-                            label: 'Total length',
-                            value: numberFormat.format(data.totalLengthKm),
-                            unit: 'km',
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: _KpiCard(
-                            icon: Icons.workspace_premium_outlined,
-                            label: 'Commissioned',
-                            value: numberFormat.format(data.commissionedKm),
-                            unit: 'km',
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 16),
-              _OrgChart(
-                data: data,
-                highlightIds: data.orgHighlightIds(viewerUserId),
-                onSelect: (DashboardOrgUser user) =>
-                    _showOrgUserSheet(context, user),
-              ),
-              const SizedBox(height: 24),
-            ],
-          ),
-        ),
-      ],
+      ),
     );
   }
 
