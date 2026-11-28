@@ -226,7 +226,7 @@ class _MetaChip extends StatelessWidget {
   }
 }
 
-/// Loads `/STRUCTURE_FILES/{fileName}` with a UI watchdog so loading never
+/// Loads `/Rfi-Storage/uploads/siteImages/{fileName}` with a UI watchdog so loading never
 /// traps the user on a blank spinner.
 class StructurePhotoViewer extends ConsumerStatefulWidget {
   const StructurePhotoViewer({

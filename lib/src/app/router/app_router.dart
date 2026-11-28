@@ -47,6 +47,7 @@ import 'package:swr_pmis_mobile/src/features/mail/presentation/pages/mail_reposi
 import 'package:swr_pmis_mobile/src/features/modules/presentation/pages/module_placeholder_page.dart';
 import 'package:swr_pmis_mobile/src/features/modules/presentation/pages/update_forms_page.dart';
 import 'package:swr_pmis_mobile/src/features/more/presentation/pages/more_page.dart';
+import 'package:swr_pmis_mobile/src/features/codes_manuals/presentation/pages/codes_manuals_page.dart';
 import 'package:swr_pmis_mobile/src/features/rdso/domain/rdso_list.dart';
 import 'package:swr_pmis_mobile/src/features/rdso/presentation/pages/rdso_drawing_detail_page.dart';
 import 'package:swr_pmis_mobile/src/features/rdso/presentation/pages/rdso_library_page.dart';
@@ -943,6 +944,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                 ? const RdsoRevisionMonitorPage()
                 : module.routeName == RdsoLibraryPage.routeName
                 ? const RdsoLibraryPage()
+                : module.routeName == CodesManualsPage.routeName
+                ? const CodesManualsPage()
                 : module.routeName == 'reports-activities'
                 ? const ActivitiesExportPage(
                     title: 'Contract-wise Activities',

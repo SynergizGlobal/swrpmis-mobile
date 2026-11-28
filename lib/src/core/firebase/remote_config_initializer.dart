@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:firebase_remote_config/firebase_remote_config.dart';
 import 'package:flutter/foundation.dart';
 import 'package:swr_pmis_mobile/firebase_options.dart';
@@ -10,6 +12,9 @@ class RemoteConfigInitializer {
   static bool get isAvailable =>
       !kIsWeb && DefaultFirebaseOptions.isConfigured && _initialized;
 
+  /// Applies local defaults so the app can start. Network fetch runs in the
+  /// background — awaiting [fetchAndActivate] before [runApp] can hang forever
+  /// on iOS when Firebase's native fetch timeout does not fire.
   static Future<void> initialize() async {
     if (kIsWeb || !DefaultFirebaseOptions.isConfigured) {
       if (kDebugMode && !DefaultFirebaseOptions.isConfigured) {
@@ -48,15 +53,21 @@ class RemoteConfigInitializer {
       'ios_app_store_id': '',
     });
 
+    // Mark available with defaults immediately so startup is not blocked.
+    _initialized = true;
+    unawaited(_fetchInBackground(remoteConfig));
+  }
+
+  static Future<void> _fetchInBackground(
+    FirebaseRemoteConfig remoteConfig,
+  ) async {
     try {
-      await remoteConfig.fetchAndActivate();
+      await remoteConfig.fetchAndActivate().timeout(const Duration(seconds: 15));
     } catch (error, stackTrace) {
       if (kDebugMode) {
         debugPrint('Remote Config fetch failed, using defaults/cache: $error');
         debugPrint('$stackTrace');
       }
     }
-
-    _initialized = true;
   }
 }

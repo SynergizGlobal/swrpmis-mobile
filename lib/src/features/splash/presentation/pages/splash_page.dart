@@ -35,6 +35,9 @@ class SplashPage extends ConsumerStatefulWidget {
   /// Never block forever on a hung auth/network call.
   static const Duration authTimeout = Duration(seconds: 12);
 
+  /// Absolute ceiling so a hung Lottie ticker / auth path cannot pin splash.
+  static const Duration overallTimeout = Duration(seconds: 16);
+
   @override
   ConsumerState<SplashPage> createState() => _SplashPageState();
 }
@@ -59,7 +62,13 @@ class _SplashPageState extends ConsumerState<SplashPage>
     final Future<void> authFuture = _runAuthBootstrap();
     final Future<void> visualFuture = _prepareAndPlayVisual();
 
-    await Future.wait<void>(<Future<void>>[authFuture, visualFuture]);
+    try {
+      await Future.wait<void>(
+        <Future<void>>[authFuture, visualFuture],
+      ).timeout(SplashPage.overallTimeout);
+    } catch (_) {
+      // Always leave splash even if Lottie/auth never settle.
+    }
     await _goNext();
   }
 
@@ -101,7 +110,9 @@ class _SplashPageState extends ConsumerState<SplashPage>
       }
 
       _lottieController.reset();
-      await _lottieController.forward();
+      await _lottieController
+          .forward()
+          .timeout(playDuration + const Duration(seconds: 2));
     } catch (error, stackTrace) {
       debugPrint('Splash Lottie failed: $error\n$stackTrace');
       if (!mounted) {

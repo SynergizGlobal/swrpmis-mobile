@@ -252,6 +252,26 @@ class ModuleCatalog {
       ],
     ),
     AppModule(
+      id: 'documents',
+      title: 'Documents',
+      subtitle: 'Codes, manuals and reference docs',
+      icon: Icons.folder_rounded,
+      routeName: 'more-documents',
+      routePath: '/module/documents',
+      group: ModuleGroup.more,
+      children: <AppModule>[
+        AppModule(
+          id: 'codes-manuals',
+          title: 'Codes & Manuals',
+          subtitle: 'Railway codes and manuals',
+          icon: Icons.menu_book_rounded,
+          routeName: 'more-codes-manuals',
+          routePath: '/module/codes-manuals',
+          group: ModuleGroup.more,
+        ),
+      ],
+    ),
+    AppModule(
       id: 'mail',
       title: 'Mail',
       subtitle: 'Inbox, drafts and correspondence',

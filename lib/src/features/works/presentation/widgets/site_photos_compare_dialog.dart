@@ -61,8 +61,9 @@ class _SitePhotosCompareDialogState
     });
   }
 
-  /// Fetches both compared primary photos via `/STRUCTURE_FILES/{fileName}`
-  /// and shares them together (falls back to sequential share if needed).
+  /// Fetches both compared primary photos via
+  /// `/Rfi-Storage/uploads/siteImages/{fileName}` and shares them together
+  /// (falls back to sequential share if needed).
   Future<void> _downloadBoth() async {
     if (_downloading) {
       return;

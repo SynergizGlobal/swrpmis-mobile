@@ -173,6 +173,42 @@ void main() {
     });
   });
 
+  test('contractor after return keeps status and engineer remarks', () {
+    final Map<String, dynamic> data = buildRfiFinalSubmitPayload(
+      inspectionId: 7775,
+      rfiId: 8097,
+      uploadedBy: 'CON',
+      location: 'abc',
+      chainage: '',
+      nameOfRepresentative: 'M C SHEKHAR',
+      measurements: const <RfiSubmitMeasurement>[
+        RfiSubmitMeasurement(
+          activityIdFk: 917,
+          activityName: 'Reinforcement & Shuttering',
+          measurementType: 'Number',
+          units: 'Nos',
+          length: '',
+          breadth: '',
+          height: '',
+          weight: '',
+          no: '2',
+          totalQty: 2,
+        ),
+      ],
+      testInsiteLab: 'VISUAL',
+      inspectionStatus: 'Returned_For_Rectification',
+      engineerRemarks: 'check again ---',
+      descriptionEnclosure: 'resubmit ',
+      supportingDescriptions: const <String>[],
+      inspectionMode: 'ONLINE',
+    );
+    expect(data['uploadedBy'], 'CON');
+    expect(data['location'], 'abc');
+    expect(data['inspectionStatus'], 'Returned_For_Rectification');
+    expect(data['engineerRemarks'], 'check again ---');
+    expect(data['descriptionEnclosure'], 'resubmit ');
+  });
+
   test('txnId is epoch millis plus a 3-digit suffix', () {
     final String id = rfiStampTxnId(
       now: DateTime.fromMillisecondsSinceEpoch(1794554248616),

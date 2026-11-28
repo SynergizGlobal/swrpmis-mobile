@@ -5,18 +5,37 @@ import 'package:swr_pmis_mobile/src/features/works/domain/utils/site_photos_filt
 
 void main() {
   group('ApiConstants site photos', () {
-    test('site photos display path and structure file path', () {
+    test('site photos display path and Rfi-Storage siteImages path', () {
       expect(
         ApiConstants.sitePhotosDisplayPath,
         '/execution/site-photos-display',
       );
       expect(
         ApiConstants.structureFilePath('uuid_filename.jpeg'),
-        '/STRUCTURE_FILES/uuid_filename.jpeg',
+        '/Rfi-Storage/uploads/siteImages/uuid_filename.jpeg',
       );
       expect(
         ApiConstants.structureFilePath('a b.jpeg'),
-        '/STRUCTURE_FILES/a%20b.jpeg',
+        '/Rfi-Storage/uploads/siteImages/a%20b.jpeg',
+      );
+      expect(
+        ApiConstants.structureFilePath(
+          '7e90fdc9-e963-425c-a640-069ce883af9e_WhatsApp_Image_2026-11-28_at_19.40.40.jpeg',
+        ),
+        '/Rfi-Storage/uploads/siteImages/7e90fdc9-e963-425c-a640-069ce883af9e_WhatsApp_Image_2026-11-28_at_19.40.40.jpeg',
+      );
+      expect(
+        ApiConstants.sitePhotoUrl(
+          'https://pmis-swrindianrailways.org/swrpmis/',
+          '1af48c6e-e658-46aa-8011-976c6ef6242a_668562cd-b6f7-4dc9-8e34-52eb7354f575.jpg',
+        ),
+        'https://pmis-swrindianrailways.org/swrpmis/Rfi-Storage/uploads/siteImages/1af48c6e-e658-46aa-8011-976c6ef6242a_668562cd-b6f7-4dc9-8e34-52eb7354f575.jpg',
+      );
+      expect(
+        ApiConstants.structurePhotoFileName(
+          'https://host/swrpmis/Rfi-Storage/uploads/siteImages/uuid.jpg?x=1',
+        ),
+        'uuid.jpg',
       );
       expect(
         ApiConstants.structurePhotoFileName(
@@ -25,8 +44,10 @@ void main() {
         'uuid.jpg',
       );
       expect(
-        ApiConstants.structureFilePath('STRUCTURE_FILES/nested/uuid.jpg'),
-        '/STRUCTURE_FILES/uuid.jpg',
+        ApiConstants.structureFilePath(
+          'Rfi-Storage/uploads/siteImages/nested/uuid.jpg',
+        ),
+        '/Rfi-Storage/uploads/siteImages/uuid.jpg',
       );
     });
   });

@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:swr_pmis_mobile/src/core/constants/api_constants.dart';
+import 'package:swr_pmis_mobile/src/core/constants/api_hosts.dart';
 import 'package:swr_pmis_mobile/src/core/network/dio_client.dart';
 import 'package:swr_pmis_mobile/src/features/works/domain/entities/exception_report.dart';
 import 'package:swr_pmis_mobile/src/features/works/domain/entities/exception_report_detail.dart';
@@ -108,49 +109,85 @@ class WorksRemoteDataSource {
     throw StateError('Empty exception report detail for $structureId');
   }
 
-  /// Loads site / structure photo bytes via `/STRUCTURE_FILES/{fileName}`
-  /// (same path used by WCR for site photos / Compare Download). Uses the
-  /// authenticated Dio client. Overrides global `Accept: application/json` so
-  /// static image handlers are not content-negotiated into JSON/HTML errors.
+  /// Loads site photo bytes the same way web does: append the filename to
+  /// `{baseUrl}/Rfi-Storage/uploads/siteImages/`.
+  ///
+  /// Tries the app's current API host first, then prod storage (QA often lists
+  /// filenames whose bytes only exist under `/swrpmis/`). Overrides global
+  /// `Accept: application/json` so static handlers return image bytes.
   Future<Uint8List> fetchStructurePhotoBytes(String fileName) async {
     final String normalized = ApiConstants.structurePhotoFileName(fileName);
     if (normalized.isEmpty) {
       throw ArgumentError('Photo file name is required.');
     }
-    const Duration photoTimeout = Duration(seconds: 20);
-    try {
-      final Response<List<int>> response = await _dio
-          .get<List<int>>(
-            ApiConstants.structureFilePath(normalized),
-            options: Options(
-              responseType: ResponseType.bytes,
-              receiveTimeout: photoTimeout,
-              sendTimeout: photoTimeout,
-              connectTimeout: photoTimeout,
-              // Dio base options default to Accept: application/json.
-              headers: const <String, String>{
-                'Accept': 'image/*,application/octet-stream,*/*',
-              },
-            ),
-          )
-          .timeout(photoTimeout);
-      final List<int>? bytes = response.data;
-      if (bytes == null || bytes.isEmpty) {
-        throw StateError('Empty photo response for $normalized');
+
+    final List<String> candidates = <String>[
+      ApiConstants.structureFilePath(normalized),
+    ];
+    final String currentUrl = ApiConstants.sitePhotoUrl(
+      _dio.options.baseUrl,
+      normalized,
+    );
+    final String prodUrl = ApiConstants.sitePhotoUrl(
+      ApiHosts.prodBaseUrl,
+      normalized,
+    );
+    if (prodUrl != currentUrl) {
+      candidates.add(prodUrl);
+    }
+
+    Object? lastError;
+    for (final String pathOrUrl in candidates) {
+      try {
+        return await _fetchSitePhotoBytes(pathOrUrl, normalized);
+      } catch (error) {
+        lastError = error;
       }
-      if (_looksLikeNonImagePayload(bytes)) {
-        throw StateError('Photo unavailable for $normalized');
-      }
-      return Uint8List.fromList(bytes);
-    } on TimeoutException {
-      throw StateError('Timed out loading photo $normalized');
-    } on DioException catch (error) {
-      final int? code = error.response?.statusCode;
+    }
+    if (lastError is DioException) {
+      final int? code = lastError.response?.statusCode;
       if (code == 404) {
         throw StateError('Photo file not found (404)');
       }
-      rethrow;
+      throw lastError;
     }
+    if (lastError is TimeoutException) {
+      throw StateError('Timed out loading photo $normalized');
+    }
+    if (lastError != null) {
+      throw lastError;
+    }
+    throw StateError('Photo unavailable for $normalized');
+  }
+
+  Future<Uint8List> _fetchSitePhotoBytes(
+    String pathOrUrl,
+    String normalized,
+  ) async {
+    const Duration photoTimeout = Duration(seconds: 20);
+    final Response<List<int>> response = await _dio
+        .get<List<int>>(
+          pathOrUrl,
+          options: Options(
+            responseType: ResponseType.bytes,
+            receiveTimeout: photoTimeout,
+            sendTimeout: photoTimeout,
+            connectTimeout: photoTimeout,
+            // Dio base options default to Accept: application/json.
+            headers: const <String, String>{
+              'Accept': 'image/*,application/octet-stream,*/*',
+            },
+          ),
+        )
+        .timeout(photoTimeout);
+    final List<int>? bytes = response.data;
+    if (bytes == null || bytes.isEmpty) {
+      throw StateError('Empty photo response for $normalized');
+    }
+    if (_looksLikeNonImagePayload(bytes)) {
+      throw StateError('Photo unavailable for $normalized');
+    }
+    return Uint8List.fromList(bytes);
   }
 
   /// Login HTML / JSON error bodies sometimes arrive as 200 bytes; reject those

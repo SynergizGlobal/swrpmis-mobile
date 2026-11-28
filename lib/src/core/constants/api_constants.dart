@@ -52,14 +52,25 @@ class ApiConstants {
   static String exceptionReportStructurePath(int structureId) =>
       '/api/exception-report/structures/$structureId';
 
-  /// GET structure / site photo bytes by stored file name (WCR-compatible path).
-  ///
-  /// [fileName] may be a bare uuid name, a `STRUCTURE_FILES/...` relative path,
-  /// or a full URL — only the final path segment is requested.
-  static String structureFilePath(String fileName) =>
-      '/STRUCTURE_FILES/${Uri.encodeComponent(structurePhotoFileName(fileName))}';
+  /// Web Site Photos storage prefix (React appends
+  /// `{REACT_APP_API_URL}/Rfi-Storage/uploads/siteImages/` + filename).
+  static const String sitePhotosStorageDir = 'Rfi-Storage/uploads/siteImages';
 
-  /// Normalizes list-API / Compare photo values into a STRUCTURE_FILES basename.
+  /// Relative path for site / RFI site-image bytes.
+  ///
+  /// [fileName] may be a bare uuid name, a storage-relative path, a legacy
+  /// `STRUCTURE_FILES/...` path, or a full URL — only the basename is used.
+  /// Path segments are percent-encoded (spaces → `%20`; `_` / `.` stay literal).
+  static String structureFilePath(String fileName) =>
+      '/$sitePhotosStorageDir/${Uri.encodeComponent(structurePhotoFileName(fileName))}';
+
+  /// Absolute URL matching web: `{baseUrl}/Rfi-Storage/uploads/siteImages/{name}`.
+  static String sitePhotoUrl(String baseUrl, String fileName) {
+    final String base = baseUrl.trim().replaceAll(RegExp(r'/+$'), '');
+    return '$base${structureFilePath(fileName)}';
+  }
+
+  /// Normalizes list-API / Compare photo values into a storage basename.
   static String structurePhotoFileName(String fileName) {
     String trimmed = fileName.trim();
     if (trimmed.isEmpty) {
@@ -73,10 +84,18 @@ class ApiConstants {
     }
     trimmed = trimmed.split('?').first.split('#').first.trim();
     trimmed = trimmed.replaceAll('\\', '/');
-    const String marker = 'STRUCTURE_FILES/';
-    final int markerIndex = trimmed.toUpperCase().lastIndexOf(marker);
-    if (markerIndex >= 0) {
-      trimmed = trimmed.substring(markerIndex + marker.length);
+    for (final String marker in <String>[
+      'Rfi-Storage/uploads/siteImages/',
+      'rfi-storage/uploads/siteimages/',
+      'STRUCTURE_FILES/',
+    ]) {
+      final int markerIndex = trimmed.toLowerCase().lastIndexOf(
+        marker.toLowerCase(),
+      );
+      if (markerIndex >= 0) {
+        trimmed = trimmed.substring(markerIndex + marker.length);
+        break;
+      }
     }
     final int slash = trimmed.lastIndexOf('/');
     if (slash >= 0 && slash < trimmed.length - 1) {
@@ -609,6 +628,16 @@ class ApiConstants {
       '/api/rdso/admin/crawl/runs/$runId/cancel';
 
   static const String rdsoCrawlStartPath = '/api/rdso/admin/crawl';
+
+  /// Codes & Manuals reference library.
+  static const String codesManualsPath = '/api/codes-manuals';
+  static const String codesManualsUploadPath = '/api/codes-manuals/upload';
+
+  static String codesManualsViewPath(String id) =>
+      '/api/codes-manuals/${Uri.encodeComponent(id.trim())}/view';
+
+  static String codesManualsDownloadPath(String id) =>
+      '/api/codes-manuals/${Uri.encodeComponent(id.trim())}/download';
 
   static const String mailInboxPath = '/api/mail/inbox';
   static const String mailDraftsPath = '/api/mail/drafts';

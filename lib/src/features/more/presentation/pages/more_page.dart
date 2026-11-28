@@ -16,12 +16,16 @@ class MorePage extends StatefulWidget {
 
 class _MorePageState extends State<MorePage> {
   bool _rdsoExpanded = false;
+  bool _documentsExpanded = false;
 
   @override
   Widget build(BuildContext context) {
     final List<AppModule> modules = ModuleCatalog.byGroup(ModuleGroup.more);
     final AppModule rdso = modules.firstWhere(
       (AppModule module) => module.id == 'rdso',
+    );
+    final AppModule documents = modules.firstWhere(
+      (AppModule module) => module.id == 'documents',
     );
     final AppModule mail = modules.firstWhere(
       (AppModule module) => module.id == 'mail',
@@ -37,6 +41,16 @@ class _MorePageState extends State<MorePage> {
           childCount: rdso.children.length,
           onTap: () => setState(() => _rdsoExpanded = !_rdsoExpanded),
           children: rdso.children,
+        ),
+        const SizedBox(height: 10),
+        _ExpandableRow(
+          title: documents.title,
+          icon: documents.icon,
+          expanded: _documentsExpanded,
+          childCount: documents.children.length,
+          onTap: () =>
+              setState(() => _documentsExpanded = !_documentsExpanded),
+          children: documents.children,
         ),
         const SizedBox(height: 10),
         _LeafRow(

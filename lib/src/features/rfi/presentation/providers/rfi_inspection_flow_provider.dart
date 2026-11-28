@@ -470,6 +470,10 @@ class RfiInspectionFlowController
   bool get isReturningForRectification =>
       isEngineer && state.engineerStatus == rfiReturnForRectification;
 
+  /// Contractor re-inspecting after the engineer returned the RFI.
+  bool get isContractorAfterReturn =>
+      !isEngineer && state.engineerStatus == rfiReturnForRectification;
+
   void updateEngineerStatus(String value) =>
       state = state.copyWith(engineerStatus: value);
 
@@ -761,9 +765,11 @@ class RfiInspectionFlowController
       testReportPath: state.testReportPath,
     );
     try {
-      // Engineer returning for rectification: no PDF, upload or stamping.
+      // Engineer returning for rectification: session-check then finalSubmit
+      // only (no PDF, upload or stamping) — same as the web.
       if (rectification) {
         onStep(current, RfiStepStatus.active);
+        await _source.checkSession();
         onStep(current, RfiStepStatus.done);
         current = RfiSubmitStep.rectifySend;
         onStep(current, RfiStepStatus.active);
@@ -945,8 +951,12 @@ class RfiInspectionFlowController
             )
           : '',
       rfiNotRequired: isRfiNotRequired,
-      inspectionStatus: isEngineer ? state.engineerStatus : '',
-      engineerRemarks: isEngineer ? state.engineerRemarks : '',
+      inspectionStatus: isEngineer || isContractorAfterReturn
+          ? state.engineerStatus
+          : '',
+      engineerRemarks: isEngineer || isContractorAfterReturn
+          ? state.engineerRemarks
+          : '',
       raisedOn: rfiPdfServerDate(rfi.field('createdAt')),
       rfiDescriptionSelected: rfi.rfiDescription,
       rfiDescription: rfi.description,
@@ -1212,10 +1222,15 @@ class RfiInspectionFlowController
           )
           .toList(growable: false),
       testInsiteLab: _mapTestType(state.testInSiteLab),
-      // Accepted / Rejected / Returned is the engineer's decision; the
-      // contractor sends null like the web.
-      inspectionStatus: isEngineer ? state.engineerStatus : null,
-      engineerRemarks: isEngineer ? state.engineerRemarks : null,
+      // Engineer always sends status/remarks. After a return, the contractor
+      // resubmit keeps Returned_For_Rectification + engineerRemarks (web
+      // capture); a first-pass contractor submit still sends null.
+      inspectionStatus: isEngineer || isContractorAfterReturn
+          ? state.engineerStatus
+          : null,
+      engineerRemarks: isEngineer || isContractorAfterReturn
+          ? state.engineerRemarks
+          : null,
       descriptionEnclosure: state.contractorDescription,
       supportingDescriptions: rfiSupportingUploads(state.supportingDocuments)
           .map((RfiLocalSupportingDoc d) => d.description)

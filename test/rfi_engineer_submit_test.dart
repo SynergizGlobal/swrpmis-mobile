@@ -37,6 +37,26 @@ void main() {
     );
   });
 
+  test('PDF prints engineer remarks for Reject, Return, and Accepted text', () {
+    expect(
+      rfiShouldPrintEngineerRemarks('Rejected', 'cover blocks missing'),
+      isTrue,
+    );
+    expect(
+      rfiShouldPrintEngineerRemarks(
+        'Returned_For_Rectification',
+        'check again ---',
+      ),
+      isTrue,
+    );
+    expect(
+      rfiShouldPrintEngineerRemarks('Accepted', 'check again ---'),
+      isTrue,
+    );
+    expect(rfiShouldPrintEngineerRemarks('Accepted', ''), isFalse);
+    expect(rfiShouldPrintEngineerRemarks('', 'anything'), isFalse);
+  });
+
   test('Return For Rectification is online only, like the web', () {
     expect(
       rfiEngineerStatusOptions(

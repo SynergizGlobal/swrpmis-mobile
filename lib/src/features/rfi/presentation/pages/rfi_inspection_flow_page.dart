@@ -817,15 +817,27 @@ class _RfiInspectionFlowPageState
                           isDense: true,
                         ),
                       ),
-                      if (state.engineerStatus.isNotEmpty &&
-                              state.engineerStatus != rfiInspectionAccepted ||
-                          state.engineerRemarks.isNotEmpty) ...<Widget>[
+                      // Web: always show Remarks once a status is chosen.
+                      // Accepted → view-only; Rejected / Return → editable.
+                      if (state.engineerStatus.isNotEmpty) ...<Widget>[
                         const SizedBox(height: 12),
-                        const Text('Remarks By Client *'),
+                        Text(
+                          state.engineerStatus == rfiInspectionAccepted
+                              ? 'Remarks By Client'
+                              : 'Remarks By Client *',
+                        ),
                         const SizedBox(height: 8),
                         TextFormField(
+                          key: ValueKey<String>(
+                            state.engineerStatus == rfiInspectionAccepted
+                                ? 'engg-remarks-ro-${state.engineerRemarks}'
+                                : 'engg-remarks-${state.engineerStatus}',
+                          ),
                           initialValue: state.engineerRemarks,
-                          enabled: !_viewOnly,
+                          readOnly: _viewOnly ||
+                              state.engineerStatus == rfiInspectionAccepted,
+                          enabled: !_viewOnly &&
+                              state.engineerStatus != rfiInspectionAccepted,
                           minLines: 3,
                           maxLines: 5,
                           maxLength: 1000,
@@ -833,11 +845,31 @@ class _RfiInspectionFlowPageState
                             hintText: 'Enter remarks',
                             border: OutlineInputBorder(),
                           ),
-                          onChanged: _viewOnly
+                          onChanged: _viewOnly ||
+                                  state.engineerStatus == rfiInspectionAccepted
                               ? null
                               : notifier.updateEngineerRemarks,
                         ),
                       ],
+                    ] else if (notifier.isContractorAfterReturn) ...<Widget>[
+                      // After engineer return: show Remarks By Client view-only.
+                      const SizedBox(height: 12),
+                      const Text('Remarks By Client'),
+                      const SizedBox(height: 8),
+                      TextFormField(
+                        key: ValueKey<String>(
+                          'con-remarks-ro-${state.engineerRemarks}',
+                        ),
+                        initialValue: state.engineerRemarks,
+                        readOnly: true,
+                        enabled: false,
+                        minLines: 3,
+                        maxLines: 5,
+                        maxLength: 1000,
+                        decoration: const InputDecoration(
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
                     ],
                   ],
                 ),

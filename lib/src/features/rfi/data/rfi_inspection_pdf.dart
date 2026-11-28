@@ -375,7 +375,9 @@ class RfiInspectionPdf {
             _text(70, 500, 'Approved', 10),
             _text(370, 500, 'Not Approved', 10),
             _text(40, 530, 'Remarks:', 11, bold: true),
-            if (status.toLowerCase() == 'rejected')
+            // Rejected / Return always print remarks; Accepted prints when
+            // the engineer left non-empty text (web Details PDF / upload).
+            if (rfiShouldPrintEngineerRemarks(status, d.engineerRemarks))
               _text(50, 550, t(d.engineerRemarks), 10, width: 495),
             if (d.rfiNotRequired) ...<pw.Widget>[
               _text(
@@ -927,6 +929,20 @@ List<Uint8List> rfiUniquePdfs(List<Uint8List> pdfs) {
     }
   }
   return out;
+}
+
+/// Part-II Remarks body: Rejected / Return always; Accepted only when set.
+bool rfiShouldPrintEngineerRemarks(String status, String remarks) {
+  final String normalized = status.trim().toLowerCase().replaceAll(' ', '_');
+  if (normalized == 'rejected' ||
+      normalized == 'returned_for_rectification' ||
+      normalized.contains('rectif')) {
+    return true;
+  }
+  if (normalized == 'accepted') {
+    return remarks.trim().isNotEmpty;
+  }
+  return false;
 }
 
 String _winAnsi(String value) {
