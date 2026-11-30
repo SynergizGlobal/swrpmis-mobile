@@ -194,6 +194,7 @@ class RfiInspectionFlowState {
     this.checklistComplete = false,
     this.checklistChecking = false,
     this.checklistIncompleteEnclosure,
+    this.checklistIncompleteMessage,
   });
 
   final RfiInspectionFlowArgs args;
@@ -223,15 +224,18 @@ class RfiInspectionFlowState {
   /// "Remarks By Client"; required for Reject / Return only (hidden on Accepted).
   final String engineerRemarks;
 
-  /// Local flag for final Submit: true only after GETs show role statuses filled.
+  /// Local Step 2 gate: every enclosure satisfies upload OR role checklist.
   /// Starts false (fail closed) until [RfiInspectionFlowController.refreshChecklistCompleteness].
   final bool checklistComplete;
 
-  /// True while enclosure checklists are being fetched for completeness.
+  /// True while enclosure completeness is being fetched.
   final bool checklistChecking;
 
-  /// Enclosure name that still needs checklist statuses, if any.
+  /// Enclosure name that still fails the Step 2 enclosure rule, if any.
   final String? checklistIncompleteEnclosure;
+
+  /// User-facing reason for [checklistIncompleteEnclosure] (upload vs checklist).
+  final String? checklistIncompleteMessage;
 
   bool get hasSelfie => selfiePath != null && selfiePath!.trim().isNotEmpty;
 
@@ -265,6 +269,7 @@ class RfiInspectionFlowState {
     bool? checklistComplete,
     bool? checklistChecking,
     Object? checklistIncompleteEnclosure = _keep,
+    Object? checklistIncompleteMessage = _keep,
   }) {
     return RfiInspectionFlowState(
       args: args,
@@ -308,6 +313,9 @@ class RfiInspectionFlowState {
           identical(checklistIncompleteEnclosure, _keep)
               ? this.checklistIncompleteEnclosure
               : checklistIncompleteEnclosure as String?,
+      checklistIncompleteMessage: identical(checklistIncompleteMessage, _keep)
+          ? this.checklistIncompleteMessage
+          : checklistIncompleteMessage as String?,
     );
   }
 }
@@ -523,8 +531,9 @@ class RfiInspectionFlowController
 
   /// GETs every enclosure checklist and updates [RfiInspectionFlowState.checklistComplete].
   ///
-  /// Fail closed: load errors or missing role statuses leave Submit disabled.
-  /// Empty checklists are skipped (do not block).
+  /// Per enclosure: uploaded PDF/file satisfies; else non-empty checklist must
+  /// be complete for the role; empty checklist with no upload fails.
+  /// Fail closed: load errors leave Submit disabled.
   Future<void> refreshChecklistCompleteness() async {
     final int token = ++_checklistRefreshToken;
     final RfiInspectionDetails? details = state.details;
@@ -536,6 +545,7 @@ class RfiInspectionFlowController
         checklistChecking: false,
         checklistComplete: false,
         checklistIncompleteEnclosure: null,
+        checklistIncompleteMessage: null,
       );
       return;
     }
@@ -547,6 +557,7 @@ class RfiInspectionFlowController
         checklistChecking: false,
         checklistComplete: true,
         checklistIncompleteEnclosure: null,
+        checklistIncompleteMessage: null,
       );
       return;
     }
@@ -554,16 +565,33 @@ class RfiInspectionFlowController
     state = state.copyWith(checklistChecking: true);
     final bool contractor = rfiRoleIsContractorSide(role);
     String? incomplete;
+    String? incompleteMessage;
 
     for (final RfiInspectionEnclosure e in details.enclosures) {
+      if (e.hasUploadedFile) {
+        continue;
+      }
       try {
         final List<RfiChecklistItem> items = await loadChecklist(e);
-        if (!rfiChecklistItemsComplete(items, contractorSide: contractor)) {
+        final RfiEnclosureStep2Gap? gap = rfiEnclosureStep2Gap(
+          hasUpload: false,
+          items: items,
+          contractorSide: contractor,
+        );
+        if (gap != null) {
           incomplete = e.enclosureName;
+          incompleteMessage = rfiEnclosureStep2IncompleteMessage(
+            enclosureName: e.enclosureName,
+            gap: gap,
+          );
           break;
         }
       } on Object {
         incomplete = e.enclosureName;
+        incompleteMessage = rfiEnclosureStep2IncompleteMessage(
+          enclosureName: e.enclosureName,
+          gap: RfiEnclosureStep2Gap.needsChecklist,
+        );
         break;
       }
     }
@@ -575,11 +603,12 @@ class RfiInspectionFlowController
       checklistChecking: false,
       checklistComplete: incomplete == null,
       checklistIncompleteEnclosure: incomplete,
+      checklistIncompleteMessage: incompleteMessage,
     );
   }
 
-  /// Returns the enclosure name whose checklist has unfilled status items,
-  /// or null if all checklists are complete (or there are no enclosures).
+  /// Returns a user-facing incomplete reason, or null when every enclosure
+  /// satisfies upload OR role checklist.
   ///
   /// Re-GETs via [refreshChecklistCompleteness] as a Submit-tap safety net.
   Future<String?> checklistIncomplete() async {
@@ -587,8 +616,17 @@ class RfiInspectionFlowController
     if (state.checklistComplete) {
       return null;
     }
+    final String? message = state.checklistIncompleteMessage;
+    if (message != null && message.isNotEmpty) {
+      return message;
+    }
     final String? enclosure = state.checklistIncompleteEnclosure;
-    return (enclosure == null || enclosure.isEmpty) ? 'checklist' : enclosure;
+    final String name =
+        (enclosure == null || enclosure.isEmpty) ? 'enclosure' : enclosure;
+    return rfiEnclosureStep2IncompleteMessage(
+      enclosureName: name,
+      gap: RfiEnclosureStep2Gap.needsChecklist,
+    );
   }
 
   /// Web rule: a checklist row the contractor marked YES and the engineer
@@ -1192,6 +1230,7 @@ class RfiInspectionFlowController
         uploadedBy: uploadedBy,
       );
       await refreshDetails();
+      await refreshChecklistCompleteness();
       state = state.copyWith(busy: false);
     } on Object catch (error) {
       state = state.copyWith(busy: false, error: error);
@@ -1211,6 +1250,7 @@ class RfiInspectionFlowController
         uploadedBy: uploadedBy,
       );
       await refreshDetails();
+      await refreshChecklistCompleteness();
       state = state.copyWith(busy: false);
     } on Object catch (error) {
       state = state.copyWith(busy: false, error: error);
@@ -1266,7 +1306,7 @@ class RfiInspectionFlowController
         (state.testReportPath == null || state.testReportPath!.isEmpty)) {
       return false;
     }
-    // Local checklist flag: fail closed while checking or incomplete.
+    // Enclosure rule: fail closed while checking or any enclosure unsatisfied.
     if (state.checklistChecking || !state.checklistComplete) {
       return false;
     }

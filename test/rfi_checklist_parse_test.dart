@@ -112,4 +112,73 @@ void main() {
       isTrue,
     );
   });
+
+  test('rfiEnclosureStep2Gap: upload OR filled checklist; empty needs upload', () {
+    final List<RfiChecklistItem> incomplete = parseRfiChecklistItems(
+      <Map<String, dynamic>>[
+        <String, dynamic>{
+          'checklistDescId': 1,
+          'checklistDescription': 'A',
+          'contractorStatus': '',
+          'engineerStatus': '',
+        },
+      ],
+    );
+    final List<RfiChecklistItem> complete = parseRfiChecklistItems(
+      <Map<String, dynamic>>[
+        <String, dynamic>{
+          'checklistDescId': 1,
+          'checklistDescription': 'A',
+          'contractorStatus': 'YES',
+          'engineerStatus': 'NO',
+        },
+      ],
+    );
+
+    // empty + no file → needs upload
+    expect(
+      rfiEnclosureStep2Gap(
+        hasUpload: false,
+        items: const <RfiChecklistItem>[],
+        contractorSide: true,
+      ),
+      RfiEnclosureStep2Gap.needsUpload,
+    );
+    // empty + file → satisfied
+    expect(
+      rfiEnclosureStep2Satisfied(
+        hasUpload: true,
+        items: const <RfiChecklistItem>[],
+        contractorSide: true,
+      ),
+      isTrue,
+    );
+    // checklist incomplete + no file → needs checklist
+    expect(
+      rfiEnclosureStep2Gap(
+        hasUpload: false,
+        items: incomplete,
+        contractorSide: true,
+      ),
+      RfiEnclosureStep2Gap.needsChecklist,
+    );
+    // checklist incomplete + file → satisfied (upload wins)
+    expect(
+      rfiEnclosureStep2Satisfied(
+        hasUpload: true,
+        items: incomplete,
+        contractorSide: true,
+      ),
+      isTrue,
+    );
+    // checklist complete + no file → satisfied
+    expect(
+      rfiEnclosureStep2Satisfied(
+        hasUpload: false,
+        items: complete,
+        contractorSide: true,
+      ),
+      isTrue,
+    );
+  });
 }

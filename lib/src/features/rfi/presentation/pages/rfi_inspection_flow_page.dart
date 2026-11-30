@@ -1122,9 +1122,8 @@ class _RfiInspectionFlowPageState
       await AppDialog.show(
         context,
         variant: AppDialogVariant.warning,
-        title: 'Checklist incomplete',
-        message:
-            'Please update all checklist items for "$incomplete" before submitting.',
+        title: 'Enclosure incomplete',
+        message: incomplete,
       );
       return;
     }

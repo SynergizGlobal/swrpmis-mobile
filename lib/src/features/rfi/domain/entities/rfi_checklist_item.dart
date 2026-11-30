@@ -149,9 +149,10 @@ String _text(Object? value) {
   return text;
 }
 
-/// Role-aware checklist completeness for final Submit.
+/// Role-aware checklist row completeness (non-empty lists only).
 ///
-/// Empty lists are complete (nothing to fill — same skip-empty rule as web).
+/// Empty lists return true here; [rfiEnclosureStep2Satisfied] treats empty
+/// checklist + no upload as a fail at the enclosure level.
 /// Contractor side requires every row's [RfiChecklistItem.contractorStatus];
 /// engineer side requires every row's [RfiChecklistItem.engineerStatus].
 bool rfiChecklistItemsComplete(
@@ -167,4 +168,60 @@ bool rfiChecklistItemsComplete(
         : item.engineerStatus.trim();
     return status.isNotEmpty;
   });
+}
+
+/// Why an enclosure fails Step 2 Submit (null when satisfied).
+enum RfiEnclosureStep2Gap {
+  /// No PDF/file and GET checklist returned no items — upload required.
+  needsUpload,
+
+  /// No PDF/file and checklist items exist but role statuses are incomplete.
+  needsChecklist,
+}
+
+/// Per-enclosure Step 2 rule (CON and ENGG):
+/// upload OR (non-empty checklist fully filled for role).
+/// Empty checklist without upload fails.
+RfiEnclosureStep2Gap? rfiEnclosureStep2Gap({
+  required bool hasUpload,
+  required List<RfiChecklistItem> items,
+  required bool contractorSide,
+}) {
+  if (hasUpload) {
+    return null;
+  }
+  if (items.isEmpty) {
+    return RfiEnclosureStep2Gap.needsUpload;
+  }
+  if (!rfiChecklistItemsComplete(items, contractorSide: contractorSide)) {
+    return RfiEnclosureStep2Gap.needsChecklist;
+  }
+  return null;
+}
+
+bool rfiEnclosureStep2Satisfied({
+  required bool hasUpload,
+  required List<RfiChecklistItem> items,
+  required bool contractorSide,
+}) =>
+    rfiEnclosureStep2Gap(
+      hasUpload: hasUpload,
+      items: items,
+      contractorSide: contractorSide,
+    ) ==
+    null;
+
+String rfiEnclosureStep2IncompleteMessage({
+  required String enclosureName,
+  required RfiEnclosureStep2Gap gap,
+}) {
+  final String name =
+      enclosureName.trim().isEmpty ? 'enclosure' : enclosureName.trim();
+  switch (gap) {
+    case RfiEnclosureStep2Gap.needsUpload:
+      return 'Upload a PDF/file for "$name" before submitting '
+          '(checklist is empty for this enclosure).';
+    case RfiEnclosureStep2Gap.needsChecklist:
+      return 'Please update all checklist items for "$name" before submitting.';
+  }
 }
