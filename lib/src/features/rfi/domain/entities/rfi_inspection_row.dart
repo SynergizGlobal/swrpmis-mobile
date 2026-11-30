@@ -87,6 +87,7 @@ class RfiInspectionRow {
       nameOfRepresentative: contractor,
       assignedPersonClient: assignedPersonClient,
       contractName: contractName,
+      contractId: contractId,
       dateOfSubmission: dateOfSubmission,
       dateOfInspection: dateOfInspection,
       timeOfInspection: timeOfInspection,

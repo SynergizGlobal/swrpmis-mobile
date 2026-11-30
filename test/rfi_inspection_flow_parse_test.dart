@@ -227,4 +227,64 @@ void main() {
     expect(view.viewOnly, isTrue);
     expect(edit, isNot(view));
   });
+
+  test('rfi-details aeRemarks maps to Remarks By Client', () {
+    final RfiInspectionDetails details = RfiInspectionDetails.fromJson(
+      <String, dynamic>{
+        'rfi': <String, dynamic>{
+          'id': 8097,
+          'rfi_Id': 'RFI_TEST_0001',
+          'status': 'UNDER_CON_RECTIFICATION',
+          'inspectionStatus': 'Returned_For_Rectification',
+          'aeRemarks': 'check again ---',
+          'engineerRemarks': null,
+        },
+      },
+    );
+
+    expect(rfiClientRemarksFromRfi(details.rfi), 'check again ---');
+    expect(
+      rfiNormalizeEngineerStatus(rfiEngineerDecisionRaw(details.rfi)),
+      rfiReturnForRectification,
+    );
+  });
+
+  test('Under Con Rectification status alone maps to return decision', () {
+    final RfiInspectionDetails details = RfiInspectionDetails.fromJson(
+      <String, dynamic>{
+        'rfi': <String, dynamic>{
+          'id': 1,
+          'status': 'UNDER_CON_RECTIFICATION',
+          'inspectionStatus': null,
+          'aeRemarks': 'fix shuttering',
+        },
+      },
+    );
+
+    expect(rfiEngineerDecisionRaw(details.rfi), 'UNDER_CON_RECTIFICATION');
+    expect(
+      rfiNormalizeEngineerStatus(rfiEngineerDecisionRaw(details.rfi)),
+      rfiReturnForRectification,
+    );
+    expect(rfiClientRemarksFromRfi(details.rfi), 'fix shuttering');
+  });
+
+  test('engineerRemarks alias still preferred when aeRemarks empty', () {
+    final RfiInspectionDetails details = RfiInspectionDetails.fromJson(
+      <String, dynamic>{
+        'rfi': <String, dynamic>{
+          'id': 2,
+          'inspectionStatus': 'Rejected',
+          'aeRemarks': '',
+          'engineerRemarks': 'Cover blocks missing',
+        },
+      },
+    );
+
+    expect(rfiClientRemarksFromRfi(details.rfi), 'Cover blocks missing');
+    expect(
+      rfiNormalizeEngineerStatus(rfiEngineerDecisionRaw(details.rfi)),
+      rfiInspectionRejected,
+    );
+  });
 }

@@ -393,6 +393,13 @@ class ApiConstants {
 
   /// POST (no body). Closes an RFI; server replies "RFI closed successfully".
   static String rfiClosePath(int id) => '/rfi/close/rfi/$id';
+
+  /// GET `?rfiCategory=&contractId=` → people for Change Executive.
+  static const String rfiEngineerNamesPath = '/rfi/engineer-names';
+
+  /// POST JSON: rfi_Id, clientUserId, assignedPersonClient, clientDepartment.
+  static const String rfiAssignClientPersonPath = '/rfi/assign-client-person';
+
   static const String workRfiCreatePath = '/rfi/api/workRfi/create';
   static const String materialRfiCreatePath = '/rfi/api/materialRfi/create';
   static const String materialRfiProjectsPath = '/rfi/api/projects';

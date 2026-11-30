@@ -76,7 +76,7 @@ RfiInspectionRow rfiListItemToInspectionRow(RfiListItem item) {
     rfiCategory: item.rfiCategory,
     projectName: item.projectName,
     contractName: item.contractName,
-    contractId: '',
+    contractId: item.contractId,
     structure: item.structure,
     structureType: item.structureType,
     element: item.element,

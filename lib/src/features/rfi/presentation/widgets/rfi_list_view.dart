@@ -21,6 +21,7 @@ import 'package:swr_pmis_mobile/src/features/rfi/domain/rfi_permissions.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/rfi_user_role.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/presentation/providers/rfi_providers.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/presentation/rfi_inspection_start.dart';
+import 'package:swr_pmis_mobile/src/features/rfi/presentation/widgets/rfi_change_executive_dialog.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/presentation/widgets/rfi_content_loader.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/presentation/widgets/material_rfi_form_page.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/presentation/widgets/quality_rfi_form_page.dart';
@@ -144,14 +145,55 @@ class _RfiListViewState extends ConsumerState<RfiListView> {
         await _onClose(item);
       case RfiListRowAction.uploadAttachments:
       case RfiListRowAction.uploadTestResults:
-      case RfiListRowAction.changeExecutive:
         await AppDialog.show(
           context,
           variant: AppDialogVariant.info,
           title: action.menuLabel,
           message: '${action.menuLabel} will open here.',
         );
+      case RfiListRowAction.changeExecutive:
+        await _onChangeExecutive(item);
     }
+  }
+
+  Future<void> _onChangeExecutive(RfiListItem item) async {
+    final String rfiId = item.rfiId.trim();
+    if (rfiId.isEmpty) {
+      await AppDialog.show(
+        context,
+        variant: AppDialogVariant.error,
+        title: 'Change Executive',
+        message: 'This RFI has no RFI number to assign against.',
+      );
+      return;
+    }
+    final String contractId = item.contractId.trim();
+    if (contractId.isEmpty) {
+      await AppDialog.show(
+        context,
+        variant: AppDialogVariant.error,
+        title: 'Change Executive',
+        message: 'This RFI has no contract id; cannot load people to assign.',
+      );
+      return;
+    }
+    final String category = item.rfiCategory.trim().isEmpty
+        ? switch (widget.kind) {
+            RfiListKind.work => 'WORK',
+            RfiListKind.material => 'MATERIAL',
+            RfiListKind.quality => 'QUALITY_OR_SAFETY',
+          }
+        : item.rfiCategory.trim();
+    final bool assigned = await showRfiChangeExecutiveDialog(
+      context,
+      rfiId: rfiId,
+      contractId: contractId,
+      rfiCategory: category,
+    );
+    if (!assigned || !mounted) {
+      return;
+    }
+    _reload();
   }
 
   Future<void> _startInspection(RfiListItem item, {required bool offline}) async {
@@ -175,6 +217,7 @@ class _RfiListViewState extends ConsumerState<RfiListView> {
             nameOfRepresentative: item.nameOfRepresentative,
             assignedPersonClient: item.assignedPersonClient,
             contractName: item.contractName,
+            contractId: item.contractId,
             dateOfSubmission: item.dateOfSubmission,
             dateOfInspection: item.dateOfInspection,
             timeOfInspection: item.timeOfInspection,
@@ -185,12 +228,15 @@ class _RfiListViewState extends ConsumerState<RfiListView> {
             inspectionQty: item.inspectionQty,
           )
         : item;
-    await startRfiInspectionFlow(
+    final bool changed = await startRfiInspectionFlow(
       context: context,
       ref: ref,
       row: rfiListItemToInspectionRow(withCategory),
       offline: offline,
     );
+    if (changed && mounted) {
+      _reload();
+    }
   }
 
   Future<void> _onView(RfiListItem item) async {

@@ -14,6 +14,7 @@ class RfiListItem {
     required this.nameOfRepresentative,
     required this.assignedPersonClient,
     required this.contractName,
+    this.contractId = '',
     required this.dateOfSubmission,
     required this.dateOfInspection,
     required this.timeOfInspection,
@@ -38,6 +39,7 @@ class RfiListItem {
   final String nameOfRepresentative;
   final String assignedPersonClient;
   final String contractName;
+  final String contractId;
   final String dateOfSubmission;
   final String dateOfInspection;
   final String timeOfInspection;
@@ -83,6 +85,9 @@ class RfiListItem {
       nameOfRepresentative: _text(json['nameOfRepresentative']),
       assignedPersonClient: _text(json['assignedPersonClient']),
       contractName: _text(json['contractName']),
+      contractId: _text(
+        json['contractId'] ?? json['contract_id_fk'] ?? json['contract_id'],
+      ),
       dateOfSubmission: _text(json['dateOfSubmission']),
       dateOfInspection: _text(json['dateOfInspection']),
       timeOfInspection: _text(json['timeOfInspection']),

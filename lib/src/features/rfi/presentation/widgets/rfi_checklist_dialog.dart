@@ -160,6 +160,8 @@ class _RfiChecklistDialogState extends State<_RfiChecklistDialog> {
         items: _items,
         gradeOfConcrete: _gradeController.text.trim(),
       );
+      // POST success text is not a completeness signal — re-GET and recompute.
+      await widget.controller.refreshChecklistCompleteness();
       if (!mounted) {
         return;
       }

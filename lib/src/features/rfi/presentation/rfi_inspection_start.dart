@@ -12,13 +12,15 @@ import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_inspection_
 import 'package:swr_pmis_mobile/src/features/rfi/presentation/pages/rfi_inspection_flow_page.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/presentation/providers/rfi_inspection_flow_provider.dart';
 
-Future<void> startRfiInspectionFlow({
+/// Opens the inspection flow. Returns `true` when the flow pops after a
+/// successful submit/draft so callers can refresh their lists.
+Future<bool> startRfiInspectionFlow({
   required BuildContext context,
   required WidgetRef ref,
   required RfiInspectionRow row,
   required bool offline,
 }) async {
-  await _openInspectionFlow(
+  return _openInspectionFlow(
     context: context,
     ref: ref,
     row: row,
@@ -42,7 +44,7 @@ Future<void> openRfiInspectionViewDetails({
   );
 }
 
-Future<void> _openInspectionFlow({
+Future<bool> _openInspectionFlow({
   required BuildContext context,
   required WidgetRef ref,
   required RfiInspectionRow row,
@@ -57,7 +59,7 @@ Future<void> _openInspectionFlow({
       title: viewOnly ? 'Unable to open' : 'Unable to start',
       message: 'RFI id is missing for this row.',
     );
-    return;
+    return false;
   }
 
   final String category = row.rfiCategory.trim();
@@ -68,7 +70,7 @@ Future<void> _openInspectionFlow({
       title: viewOnly ? 'Unable to open' : 'Unable to start',
       message: 'RFI category is missing for this row.',
     );
-    return;
+    return false;
   }
 
   final RfiInspectionFlowRemoteDataSource source =
@@ -77,7 +79,7 @@ Future<void> _openInspectionFlow({
   try {
     final RfiInspectionAccess access = await source.fetchAccess(category);
     if (!context.mounted) {
-      return;
+      return false;
     }
     if (!access.hasAccess) {
       await AppDialog.show(
@@ -90,7 +92,7 @@ Future<void> _openInspectionFlow({
                   : 'You do not have access to start this inspection.')
             : access.message,
       );
-      return;
+      return false;
     }
 
     if (!viewOnly) {
@@ -104,13 +106,13 @@ Future<void> _openInspectionFlow({
           title: 'Unable to start',
           message: 'Logged-in user id is missing.',
         );
-        return;
+        return false;
       }
 
       final RfiUserSignature signature =
           await source.checkUserSignature(userId);
       if (!context.mounted) {
-        return;
+        return false;
       }
       if (!signature.exists) {
         await AppDialog.show(
@@ -121,16 +123,16 @@ Future<void> _openInspectionFlow({
               'Signature not found. Please upload your e-sign signature from the '
               'web application, then start the inspection again.',
         );
-        return;
+        return false;
       }
     }
 
     await source.fetchDetails(rfiId);
     if (!context.mounted) {
-      return;
+      return false;
     }
 
-    await context.pushNamed(
+    final bool? changed = await context.pushNamed<bool>(
       RfiInspectionFlowPage.routeName,
       extra: RfiInspectionFlowArgs(
         rfiId: rfiId,
@@ -139,9 +141,10 @@ Future<void> _openInspectionFlow({
         viewOnly: viewOnly,
       ),
     );
+    return changed == true;
   } on Object catch (error) {
     if (!context.mounted) {
-      return;
+      return false;
     }
     await AppDialog.show(
       context,
@@ -153,5 +156,6 @@ Future<void> _openInspectionFlow({
           ? userFriendlyErrorMessage(error)
           : error.toString(),
     );
+    return false;
   }
 }

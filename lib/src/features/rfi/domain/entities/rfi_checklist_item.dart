@@ -148,3 +148,23 @@ String _text(Object? value) {
   }
   return text;
 }
+
+/// Role-aware checklist completeness for final Submit.
+///
+/// Empty lists are complete (nothing to fill — same skip-empty rule as web).
+/// Contractor side requires every row's [RfiChecklistItem.contractorStatus];
+/// engineer side requires every row's [RfiChecklistItem.engineerStatus].
+bool rfiChecklistItemsComplete(
+  List<RfiChecklistItem> items, {
+  required bool contractorSide,
+}) {
+  if (items.isEmpty) {
+    return true;
+  }
+  return items.every((RfiChecklistItem item) {
+    final String status = contractorSide
+        ? item.contractorStatus.trim()
+        : item.engineerStatus.trim();
+    return status.isNotEmpty;
+  });
+}

@@ -191,6 +191,9 @@ class RfiInspectionFlowState {
     this.locationLoading = false,
     this.engineerStatus = '',
     this.engineerRemarks = '',
+    this.checklistComplete = false,
+    this.checklistChecking = false,
+    this.checklistIncompleteEnclosure,
   });
 
   final RfiInspectionFlowArgs args;
@@ -217,8 +220,18 @@ class RfiInspectionFlowState {
   /// Engineer's decision: Accepted, Rejected or Returned_For_Rectification.
   final String engineerStatus;
 
-  /// "Remarks By Client"; required unless the status is Accepted.
+  /// "Remarks By Client"; required for Reject / Return only (hidden on Accepted).
   final String engineerRemarks;
+
+  /// Local flag for final Submit: true only after GETs show role statuses filled.
+  /// Starts false (fail closed) until [RfiInspectionFlowController.refreshChecklistCompleteness].
+  final bool checklistComplete;
+
+  /// True while enclosure checklists are being fetched for completeness.
+  final bool checklistChecking;
+
+  /// Enclosure name that still needs checklist statuses, if any.
+  final String? checklistIncompleteEnclosure;
 
   bool get hasSelfie => selfiePath != null && selfiePath!.trim().isNotEmpty;
 
@@ -249,6 +262,9 @@ class RfiInspectionFlowState {
     bool? locationLoading,
     String? engineerStatus,
     String? engineerRemarks,
+    bool? checklistComplete,
+    bool? checklistChecking,
+    Object? checklistIncompleteEnclosure = _keep,
   }) {
     return RfiInspectionFlowState(
       args: args,
@@ -286,6 +302,12 @@ class RfiInspectionFlowState {
       locationLoading: locationLoading ?? this.locationLoading,
       engineerStatus: engineerStatus ?? this.engineerStatus,
       engineerRemarks: engineerRemarks ?? this.engineerRemarks,
+      checklistComplete: checklistComplete ?? this.checklistComplete,
+      checklistChecking: checklistChecking ?? this.checklistChecking,
+      checklistIncompleteEnclosure:
+          identical(checklistIncompleteEnclosure, _keep)
+              ? this.checklistIncompleteEnclosure
+              : checklistIncompleteEnclosure as String?,
     );
   }
 }
@@ -313,6 +335,9 @@ class RfiInspectionFlowController
   /// `/inspection-access` answer, used when the user type is not one the
   /// app recognises.
   String _accessType = '';
+
+  /// Drops stale checklist completeness results when a newer refresh starts.
+  int _checklistRefreshToken = 0;
 
   RfiUserRole get role {
     final AuthSession? session = ref.read(authControllerProvider).valueOrNull;
@@ -390,15 +415,10 @@ class RfiInspectionFlowController
               rfi.field('conDescriptionEnclosure'),
               rfi.field('descriptionEnclosure'),
             ]);
-      final String statusFromServer = _normalizeEngineerStatus(
-        rfi.field('inspectionStatus'),
+      final String statusFromServer = rfiNormalizeEngineerStatus(
+        rfiEngineerDecisionRaw(rfi),
       );
-      final String remarksFromServer = _firstNonEmpty(<String>[
-        rfi.field('enggRemarks'),
-        rfi.field('engineerRemarks'),
-        rfi.field('remarksByClient'),
-        rfi.field('enggRemark'),
-      ]);
+      final String remarksFromServer = rfiClientRemarksFromRfi(rfi);
       state = state.copyWith(
         details: details,
         loading: false,
@@ -431,6 +451,9 @@ class RfiInspectionFlowController
             ? remarksFromServer
             : state.engineerRemarks,
       );
+      if (state.currentStep == 2) {
+        Future<void>.microtask(refreshChecklistCompleteness);
+      }
     } on Object catch (error) {
       state = state.copyWith(loading: false, error: error);
     }
@@ -443,8 +466,11 @@ class RfiInspectionFlowController
       return;
     }
     state = state.copyWith(currentStep: step);
-    if (step == 2 && state.location.trim().isEmpty) {
-      fetchLocation();
+    if (step == 2) {
+      if (state.location.trim().isEmpty) {
+        fetchLocation();
+      }
+      Future<void>.microtask(refreshChecklistCompleteness);
     }
   }
 
@@ -471,8 +497,22 @@ class RfiInspectionFlowController
       isEngineer && state.engineerStatus == rfiReturnForRectification;
 
   /// Contractor re-inspecting after the engineer returned the RFI.
-  bool get isContractorAfterReturn =>
-      !isEngineer && state.engineerStatus == rfiReturnForRectification;
+  ///
+  /// Matches the engineer decision (`Returned_For_Rectification`) or the
+  /// workflow status (`UNDER_CON_RECTIFICATION`) from rfi-details.
+  bool get isContractorAfterReturn {
+    if (isEngineer) {
+      return false;
+    }
+    if (state.engineerStatus == rfiReturnForRectification) {
+      return true;
+    }
+    final String workflow = (state.details?.rfi.field('status') ?? '')
+        .trim()
+        .toUpperCase()
+        .replaceAll(' ', '_');
+    return workflow == 'UNDER_CON_RECTIFICATION';
+  }
 
   void updateEngineerStatus(String value) =>
       state = state.copyWith(engineerStatus: value);
@@ -481,34 +521,74 @@ class RfiInspectionFlowController
     engineerRemarks: value.length > 1000 ? value.substring(0, 1000) : value,
   );
 
-  /// Returns the enclosure name whose checklist has unfilled status items,
-  /// or null if all checklists are complete (or there are no enclosures).
-  Future<String?> checklistIncomplete() async {
+  /// GETs every enclosure checklist and updates [RfiInspectionFlowState.checklistComplete].
+  ///
+  /// Fail closed: load errors or missing role statuses leave Submit disabled.
+  /// Empty checklists are skipped (do not block).
+  Future<void> refreshChecklistCompleteness() async {
+    final int token = ++_checklistRefreshToken;
     final RfiInspectionDetails? details = state.details;
     if (details == null) {
-      return null;
+      if (token != _checklistRefreshToken) {
+        return;
+      }
+      state = state.copyWith(
+        checklistChecking: false,
+        checklistComplete: false,
+        checklistIncompleteEnclosure: null,
+      );
+      return;
     }
+    if (details.enclosures.isEmpty) {
+      if (token != _checklistRefreshToken) {
+        return;
+      }
+      state = state.copyWith(
+        checklistChecking: false,
+        checklistComplete: true,
+        checklistIncompleteEnclosure: null,
+      );
+      return;
+    }
+
+    state = state.copyWith(checklistChecking: true);
     final bool contractor = rfiRoleIsContractorSide(role);
+    String? incomplete;
+
     for (final RfiInspectionEnclosure e in details.enclosures) {
       try {
         final List<RfiChecklistItem> items = await loadChecklist(e);
-        if (items.isEmpty) {
-          continue;
-        }
-        final bool hasEmpty = items.any((RfiChecklistItem i) {
-          final String status = contractor
-              ? i.contractorStatus.trim()
-              : i.engineerStatus.trim();
-          return status.isEmpty;
-        });
-        if (hasEmpty) {
-          return e.enclosureName;
+        if (!rfiChecklistItemsComplete(items, contractorSide: contractor)) {
+          incomplete = e.enclosureName;
+          break;
         }
       } on Object {
-        return e.enclosureName;
+        incomplete = e.enclosureName;
+        break;
       }
     }
-    return null;
+
+    if (token != _checklistRefreshToken) {
+      return;
+    }
+    state = state.copyWith(
+      checklistChecking: false,
+      checklistComplete: incomplete == null,
+      checklistIncompleteEnclosure: incomplete,
+    );
+  }
+
+  /// Returns the enclosure name whose checklist has unfilled status items,
+  /// or null if all checklists are complete (or there are no enclosures).
+  ///
+  /// Re-GETs via [refreshChecklistCompleteness] as a Submit-tap safety net.
+  Future<String?> checklistIncomplete() async {
+    await refreshChecklistCompleteness();
+    if (state.checklistComplete) {
+      return null;
+    }
+    final String? enclosure = state.checklistIncompleteEnclosure;
+    return (enclosure == null || enclosure.isEmpty) ? 'checklist' : enclosure;
   }
 
   /// Web rule: a checklist row the contractor marked YES and the engineer
@@ -1186,6 +1266,10 @@ class RfiInspectionFlowController
         (state.testReportPath == null || state.testReportPath!.isEmpty)) {
       return false;
     }
+    // Local checklist flag: fail closed while checking or incomplete.
+    if (state.checklistChecking || !state.checklistComplete) {
+      return false;
+    }
     return true;
   }
 
@@ -1273,33 +1357,8 @@ class RfiInspectionFlowController
     };
   }
 
-  static String _firstNonEmpty(List<String> values) {
-    for (final String value in values) {
-      if (value.trim().isNotEmpty) {
-        return value.trim();
-      }
-    }
-    return '';
-  }
-
-  /// Maps server inspectionStatus into the engineer dropdown values.
-  static String _normalizeEngineerStatus(String raw) {
-    final String text = raw.trim();
-    if (text.isEmpty) {
-      return '';
-    }
-    final String upper = text.toUpperCase().replaceAll(' ', '_');
-    if (upper == 'ACCEPTED') {
-      return rfiInspectionAccepted;
-    }
-    if (upper == 'REJECTED') {
-      return rfiInspectionRejected;
-    }
-    if (upper.contains('RECTIF') || upper.contains('RETURN')) {
-      return rfiReturnForRectification;
-    }
-    return text;
-  }
+  static String _firstNonEmpty(List<String> values) =>
+      rfiFirstNonEmpty(values);
 
   static String? _mapTestType(String value) {
     return switch (value) {
@@ -1443,6 +1502,68 @@ List<RfiSubmitStep> rfiSubmitSteps({required bool rectification}) =>
 const String rfiInspectionAccepted = 'Accepted';
 const String rfiInspectionRejected = 'Rejected';
 const String rfiReturnForRectification = 'Returned_For_Rectification';
+
+/// First non-blank trimmed value, or empty.
+String rfiFirstNonEmpty(List<String> values) {
+  for (final String value in values) {
+    if (value.trim().isNotEmpty) {
+      return value.trim();
+    }
+  }
+  return '';
+}
+
+/// Maps server inspectionStatus / workflow status into engineer dropdown values.
+String rfiNormalizeEngineerStatus(String raw) {
+  final String text = raw.trim();
+  if (text.isEmpty) {
+    return '';
+  }
+  final String upper = text.toUpperCase().replaceAll(' ', '_');
+  if (upper == 'ACCEPTED') {
+    return rfiInspectionAccepted;
+  }
+  if (upper == 'REJECTED') {
+    return rfiInspectionRejected;
+  }
+  if (upper.contains('RECTIF') || upper.contains('RETURN')) {
+    return rfiReturnForRectification;
+  }
+  return text;
+}
+
+/// Engineer decision from rfi-details: prefer `inspectionStatus`, then the
+/// workflow `status` when it is Under Con Rectification (return path).
+String rfiEngineerDecisionRaw(RfiInspectionDetailRfi rfi) {
+  final String inspection = rfi.field('inspectionStatus');
+  if (inspection.trim().isNotEmpty) {
+    return inspection;
+  }
+  final String workflow = rfi.field('status');
+  final String upper = workflow.toUpperCase().replaceAll(' ', '_');
+  if (upper == 'UNDER_CON_RECTIFICATION' ||
+      upper.contains('RETURN') ||
+      (upper.contains('RECTIF') && upper.contains('CON'))) {
+    return workflow;
+  }
+  return '';
+}
+
+/// "Remarks By Client" text from rfi-details.
+///
+/// Submit/PDF use `engineerRemarks`; the details payload stores the same
+/// value as `aeRemarks` (same naming as checklist `aeRemark`).
+String rfiClientRemarksFromRfi(RfiInspectionDetailRfi rfi) {
+  return rfiFirstNonEmpty(<String>[
+    rfi.field('aeRemarks'),
+    rfi.field('aeRemark'),
+    rfi.field('enggRemarks'),
+    rfi.field('engineerRemarks'),
+    rfi.field('remarksByClient'),
+    rfi.field('enggRemark'),
+    rfi.field('clientRemarks'),
+  ]);
+}
 
 /// Engineer status choices; Return For Rectification is online only.
 List<(String, String)> rfiEngineerStatusOptions({required bool offline}) =>

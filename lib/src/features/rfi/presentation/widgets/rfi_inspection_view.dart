@@ -23,6 +23,7 @@ import 'package:swr_pmis_mobile/src/features/rfi/domain/rfi_inspection_actions.d
 import 'package:swr_pmis_mobile/src/features/rfi/domain/rfi_user_role.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/presentation/providers/rfi_inspection_provider.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/presentation/rfi_inspection_start.dart';
+import 'package:swr_pmis_mobile/src/features/rfi/presentation/widgets/rfi_change_executive_dialog.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/presentation/widgets/rfi_content_loader.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/presentation/widgets/rfi_delete_dialog.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/presentation/widgets/rfi_filter_clear_button.dart';
@@ -432,19 +433,9 @@ class _RfiInspectionViewState extends ConsumerState<RfiInspectionView> {
     }
     switch (picked) {
       case RfiInspectionAction.startOnline:
-        await startRfiInspectionFlow(
-          context: context,
-          ref: ref,
-          row: row,
-          offline: false,
-        );
+        await _startInspectionFlow(context, row, offline: false);
       case RfiInspectionAction.startOffline:
-        await startRfiInspectionFlow(
-          context: context,
-          ref: ref,
-          row: row,
-          offline: true,
-        );
+        await _startInspectionFlow(context, row, offline: true);
       case RfiInspectionAction.viewDetails:
         await openRfiInspectionViewDetails(
           context: context,
@@ -452,12 +443,7 @@ class _RfiInspectionViewState extends ConsumerState<RfiInspectionView> {
           row: row,
         );
       case RfiInspectionAction.submit:
-        await startRfiInspectionFlow(
-          context: context,
-          ref: ref,
-          row: row,
-          offline: false,
-        );
+        await _startInspectionFlow(context, row, offline: false);
       case RfiInspectionAction.deleteRfi:
         await _deleteRfi(context, row);
       case RfiInspectionAction.closeRfi:
@@ -466,6 +452,8 @@ class _RfiInspectionViewState extends ConsumerState<RfiInspectionView> {
         await _uploadAttachment(context, row);
       case RfiInspectionAction.sendForValidation:
         await _sendForValidation(context, row);
+      case RfiInspectionAction.changeExecutive:
+        await _changeExecutive(context, row);
       default:
         await AppDialog.show(
           context,
@@ -474,6 +462,74 @@ class _RfiInspectionViewState extends ConsumerState<RfiInspectionView> {
           message: '${picked.dialogTitle} will open here.',
         );
     }
+  }
+
+  Future<void> _startInspectionFlow(
+    BuildContext context,
+    RfiInspectionRow row, {
+    required bool offline,
+  }) async {
+    final bool changed = await startRfiInspectionFlow(
+      context: context,
+      ref: ref,
+      row: row,
+      offline: offline,
+    );
+    if (!changed || !context.mounted) {
+      return;
+    }
+    unawaited(
+      ref.read(rfiInspectionControllerProvider.notifier).refreshDetails(),
+    );
+  }
+
+  Future<void> _changeExecutive(
+    BuildContext context,
+    RfiInspectionRow row,
+  ) async {
+    final String rfiId = row.rfiId.trim();
+    if (rfiId.isEmpty) {
+      await AppDialog.show(
+        context,
+        variant: AppDialogVariant.error,
+        title: 'Change Executive',
+        message: 'This RFI has no RFI number to assign against.',
+      );
+      return;
+    }
+    final String contractId = row.contractId.trim().isNotEmpty
+        ? row.contractId.trim()
+        : (ref
+                  .read(rfiInspectionControllerProvider)
+                  .filter
+                  .contractId
+                  ?.trim() ??
+              '');
+    if (contractId.isEmpty) {
+      await AppDialog.show(
+        context,
+        variant: AppDialogVariant.error,
+        title: 'Change Executive',
+        message:
+            'Select a Contract filter first so people can be loaded.',
+      );
+      return;
+    }
+    final String category = row.rfiCategory.trim().isEmpty
+        ? 'WORK'
+        : row.rfiCategory.trim();
+    final bool assigned = await showRfiChangeExecutiveDialog(
+      context,
+      rfiId: rfiId,
+      contractId: contractId,
+      rfiCategory: category,
+    );
+    if (!assigned || !context.mounted) {
+      return;
+    }
+    unawaited(
+      ref.read(rfiInspectionControllerProvider.notifier).refreshDetails(),
+    );
   }
 
   Future<void> _uploadAttachment(

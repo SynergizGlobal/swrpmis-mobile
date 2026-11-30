@@ -65,4 +65,51 @@ void main() {
       hasLength(1),
     );
   });
+
+  test('rfiChecklistItemsComplete is role-aware and skips empty lists', () {
+    expect(
+      rfiChecklistItemsComplete(const <RfiChecklistItem>[], contractorSide: true),
+      isTrue,
+    );
+
+    final List<RfiChecklistItem> items = parseRfiChecklistItems(
+      <Map<String, dynamic>>[
+        <String, dynamic>{
+          'checklistDescId': 1,
+          'checklistDescription': 'A',
+          'contractorStatus': 'YES',
+          'engineerStatus': '',
+        },
+        <String, dynamic>{
+          'checklistDescId': 2,
+          'checklistDescription': 'B',
+          'contractorStatus': '',
+          'engineerStatus': 'NO',
+        },
+      ],
+    );
+
+    expect(
+      rfiChecklistItemsComplete(items, contractorSide: true),
+      isFalse,
+    );
+    expect(
+      rfiChecklistItemsComplete(
+        <RfiChecklistItem>[items.first],
+        contractorSide: true,
+      ),
+      isTrue,
+    );
+    expect(
+      rfiChecklistItemsComplete(items, contractorSide: false),
+      isFalse,
+    );
+    expect(
+      rfiChecklistItemsComplete(
+        <RfiChecklistItem>[items[1]],
+        contractorSide: false,
+      ),
+      isTrue,
+    );
+  });
 }

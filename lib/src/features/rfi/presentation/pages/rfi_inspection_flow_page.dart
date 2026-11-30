@@ -43,6 +43,7 @@ class _RfiInspectionFlowPageState
   late final TextEditingController _location;
   late final TextEditingController _representative;
   late final TextEditingController _contractorDescription;
+  late final TextEditingController _engineerRemarks;
   bool _bound = false;
 
   @override
@@ -52,6 +53,7 @@ class _RfiInspectionFlowPageState
     _location = TextEditingController();
     _representative = TextEditingController();
     _contractorDescription = TextEditingController();
+    _engineerRemarks = TextEditingController();
   }
 
   @override
@@ -60,6 +62,7 @@ class _RfiInspectionFlowPageState
     _location.dispose();
     _representative.dispose();
     _contractorDescription.dispose();
+    _engineerRemarks.dispose();
     super.dispose();
   }
 
@@ -80,6 +83,7 @@ class _RfiInspectionFlowPageState
     setIfChanged(_location, state.location);
     setIfChanged(_representative, state.contractorRepresentative);
     setIfChanged(_contractorDescription, state.contractorDescription);
+    setIfChanged(_engineerRemarks, state.engineerRemarks);
     _bound = true;
   }
 
@@ -817,27 +821,18 @@ class _RfiInspectionFlowPageState
                           isDense: true,
                         ),
                       ),
-                      // Web: always show Remarks once a status is chosen.
-                      // Accepted → view-only; Rejected / Return → editable.
-                      if (state.engineerStatus.isNotEmpty) ...<Widget>[
+                      // Remarks only for Reject / Return (editable + required).
+                      // Accepted: hide — no remarks needed.
+                      if (state.engineerStatus == rfiInspectionRejected ||
+                          state.engineerStatus ==
+                              rfiReturnForRectification) ...<Widget>[
                         const SizedBox(height: 12),
-                        Text(
-                          state.engineerStatus == rfiInspectionAccepted
-                              ? 'Remarks By Client'
-                              : 'Remarks By Client *',
-                        ),
+                        const Text('Remarks By Client *'),
                         const SizedBox(height: 8),
                         TextFormField(
-                          key: ValueKey<String>(
-                            state.engineerStatus == rfiInspectionAccepted
-                                ? 'engg-remarks-ro-${state.engineerRemarks}'
-                                : 'engg-remarks-${state.engineerStatus}',
-                          ),
-                          initialValue: state.engineerRemarks,
-                          readOnly: _viewOnly ||
-                              state.engineerStatus == rfiInspectionAccepted,
-                          enabled: !_viewOnly &&
-                              state.engineerStatus != rfiInspectionAccepted,
+                          controller: _engineerRemarks,
+                          readOnly: _viewOnly,
+                          enabled: !_viewOnly,
                           minLines: 3,
                           maxLines: 5,
                           maxLength: 1000,
@@ -845,10 +840,8 @@ class _RfiInspectionFlowPageState
                             hintText: 'Enter remarks',
                             border: OutlineInputBorder(),
                           ),
-                          onChanged: _viewOnly ||
-                                  state.engineerStatus == rfiInspectionAccepted
-                              ? null
-                              : notifier.updateEngineerRemarks,
+                          onChanged:
+                              _viewOnly ? null : notifier.updateEngineerRemarks,
                         ),
                       ],
                     ] else if (notifier.isContractorAfterReturn) ...<Widget>[
@@ -857,10 +850,7 @@ class _RfiInspectionFlowPageState
                       const Text('Remarks By Client'),
                       const SizedBox(height: 8),
                       TextFormField(
-                        key: ValueKey<String>(
-                          'con-remarks-ro-${state.engineerRemarks}',
-                        ),
-                        initialValue: state.engineerRemarks,
+                        controller: _engineerRemarks,
                         readOnly: true,
                         enabled: false,
                         minLines: 3,
@@ -968,6 +958,9 @@ class _RfiInspectionFlowPageState
                                       title: 'Draft saved',
                                       message: 'Draft saved successfully.',
                                     );
+                                    if (context.mounted && context.canPop()) {
+                                      context.pop(true);
+                                    }
                                   } on Object catch (error) {
                                     if (!context.mounted) {
                                       return;

@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:swr_pmis_mobile/src/core/constants/api_constants.dart';
 import 'package:swr_pmis_mobile/src/core/network/dio_client.dart';
+import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_assign_person_option.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_category_access.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_list_item.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/rfi_list_kind.dart';
@@ -68,6 +69,46 @@ class RfiRemoteDataSource {
     return rfiCloseMessage(response.data);
   }
 
+  /// People available for Change Executive on an RFI.
+  Future<List<RfiAssignPersonOption>> fetchEngineerNames({
+    required String rfiCategory,
+    required String contractId,
+  }) async {
+    final Response<dynamic> response = await _dio.get<dynamic>(
+      ApiConstants.rfiEngineerNamesPath,
+      queryParameters: <String, dynamic>{
+        'rfiCategory': rfiCategory.trim(),
+        'contractId': contractId.trim(),
+      },
+    );
+    return _asList(response.data)
+        .map(RfiAssignPersonOption.fromJson)
+        .where((RfiAssignPersonOption option) => option.userId.isNotEmpty)
+        .toList(growable: false);
+  }
+
+  /// Assigns / reassigns the client executive on an RFI.
+  /// Server often returns HTTP 200 with an empty body; use plain so Dio does
+  /// not fail JSON-decoding null.
+  Future<String> assignClientPerson({
+    required String rfiId,
+    required String clientUserId,
+    required String assignedPersonClient,
+    required String clientDepartment,
+  }) async {
+    final Response<dynamic> response = await _dio.post<dynamic>(
+      ApiConstants.rfiAssignClientPersonPath,
+      data: <String, dynamic>{
+        'rfi_Id': rfiId.trim(),
+        'clientUserId': clientUserId.trim(),
+        'assignedPersonClient': assignedPersonClient.trim(),
+        'clientDepartment': clientDepartment.trim(),
+      },
+      options: Options(responseType: ResponseType.plain),
+    );
+    return rfiAssignClientPersonMessage(response.data);
+  }
+
   List<Map<String, dynamic>> _asList(dynamic data) {
     if (data is List) {
       return data
@@ -96,6 +137,8 @@ class RfiRemoteDataSource {
 
 const String rfiDeleteDefaultMessage = 'RFI marked as deleted successfully!';
 const String rfiCloseDefaultMessage = 'RFI closed successfully';
+const String rfiAssignClientPersonDefaultMessage =
+    'Executive assigned successfully.';
 
 /// The delete endpoint answers with plain text; a JSON `message` is also
 /// accepted in case the server wraps it later.
@@ -125,4 +168,17 @@ String rfiCloseMessage(dynamic data) {
     }
   }
   return rfiCloseDefaultMessage;
+}
+
+String rfiAssignClientPersonMessage(dynamic data) {
+  if (data is String && data.trim().isNotEmpty) {
+    return data.trim();
+  }
+  if (data is Map) {
+    final Object? message = data['message'] ?? data['msg'];
+    if (message is String && message.trim().isNotEmpty) {
+      return message.trim();
+    }
+  }
+  return rfiAssignClientPersonDefaultMessage;
 }
