@@ -159,16 +159,7 @@ class _RfiInspectionFlowPageState
       if (file == null) {
         return;
       }
-      await notifier.uploadSiteImage(file.path);
-      if (!mounted) {
-        return;
-      }
-      await AppDialog.show(
-        context,
-        variant: AppDialogVariant.success,
-        title: 'Uploaded',
-        message: 'Site image uploaded successfully.',
-      );
+      await _uploadPickedSiteMedia(notifier, file.path);
     } on Object catch (error) {
       if (!mounted) {
         return;
@@ -180,6 +171,71 @@ class _RfiInspectionFlowPageState
         message: rfiInspectionErrorMessage(error),
       );
     }
+  }
+
+  Future<void> _pickSiteVideo(
+    RfiInspectionFlowController notifier, {
+    required ImageSource source,
+  }) async {
+    try {
+      final XFile? file = await _picker.pickVideo(source: source);
+      if (file == null) {
+        return;
+      }
+      await _uploadPickedSiteMedia(notifier, file.path);
+    } on Object catch (error) {
+      if (!mounted) {
+        return;
+      }
+      await AppDialog.show(
+        context,
+        variant: AppDialogVariant.error,
+        title: 'Upload failed',
+        message: rfiInspectionErrorMessage(error),
+      );
+    }
+  }
+
+  /// Gallery pick that accepts image or video (same `uploadSiteImage` endpoint).
+  Future<void> _pickSiteMediaFromGallery(
+    RfiInspectionFlowController notifier,
+  ) async {
+    try {
+      final XFile? file = await _picker.pickMedia();
+      if (file == null) {
+        return;
+      }
+      await _uploadPickedSiteMedia(notifier, file.path);
+    } on Object catch (error) {
+      if (!mounted) {
+        return;
+      }
+      await AppDialog.show(
+        context,
+        variant: AppDialogVariant.error,
+        title: 'Upload failed',
+        message: rfiInspectionErrorMessage(error),
+      );
+    }
+  }
+
+  Future<void> _uploadPickedSiteMedia(
+    RfiInspectionFlowController notifier,
+    String path,
+  ) async {
+    await notifier.uploadSiteImage(path);
+    if (!mounted) {
+      return;
+    }
+    final bool video = RfiStoredFile.looksLikeVideoPath(path);
+    await AppDialog.show(
+      context,
+      variant: AppDialogVariant.success,
+      title: 'Uploaded',
+      message: video
+          ? 'Site video uploaded successfully.'
+          : 'Site image uploaded successfully.',
+    );
   }
 
   Future<String?> _pickPdf() async {
@@ -209,7 +265,13 @@ class _RfiInspectionFlowPageState
 
   bool get _viewOnly => widget.args.viewOnly;
 
+  void _dismissKeyboard() {
+    FocusManager.instance.primaryFocus?.unfocus();
+    FocusScope.of(context).unfocus();
+  }
+
   void _popFlow() {
+    _dismissKeyboard();
     if (context.canPop()) {
       context.pop();
     }
@@ -228,7 +290,10 @@ class _RfiInspectionFlowPageState
         ? 'RFI Inspection - Step 1'
         : 'RFI Inspection - Step 2';
 
-    return PopScope(
+    return GestureDetector(
+      onTap: _dismissKeyboard,
+      behavior: HitTestBehavior.deferToChild,
+      child: PopScope(
       canPop: (_viewOnly || state.currentStep == 1) && !state.busy,
       onPopInvokedWithResult: (bool didPop, Object? result) {
         if (didPop || state.busy) {
@@ -304,6 +369,7 @@ class _RfiInspectionFlowPageState
           ],
         ),
         ),
+      ),
       ),
     );
   }
@@ -555,19 +621,31 @@ class _RfiInspectionFlowPageState
                     : notifier.updateContractorRepresentative,
               ),
               const SizedBox(height: 16),
-              Text(
-                'Upload Site Image',
-                style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: AppTheme.brandAccentOnSurface(
-                        Theme.of(context).brightness,
+              Text.rich(
+                TextSpan(
+                  text: 'Upload Site Image / Video',
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: AppTheme.brandAccentOnSurface(
+                          Theme.of(context).brightness,
+                        ),
                       ),
+                  children: const <InlineSpan>[
+                    TextSpan(
+                      text: ' *',
+                      style: TextStyle(color: Color(0xFFC1121F)),
                     ),
+                  ],
+                ),
               ),
               const SizedBox(height: 8),
-              Row(
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: <Widget>[
                   IconButton.filled(
+                    tooltip: 'Take photo',
                     onPressed: locked
                         ? null
                         : () => _pickSiteImage(
@@ -579,22 +657,31 @@ class _RfiInspectionFlowPageState
                     ),
                     icon: const Icon(Icons.photo_camera),
                   ),
-                  const SizedBox(width: 8),
+                  IconButton.filled(
+                    tooltip: 'Record video',
+                    onPressed: locked
+                        ? null
+                        : () => _pickSiteVideo(
+                              notifier,
+                              source: ImageSource.camera,
+                            ),
+                    style: IconButton.styleFrom(
+                      backgroundColor: AppTheme.brandPrimary,
+                    ),
+                    icon: const Icon(Icons.videocam),
+                  ),
                   OutlinedButton.icon(
                     onPressed: locked
                         ? null
-                        : () => _pickSiteImage(
-                              notifier,
-                              source: ImageSource.gallery,
-                            ),
+                        : () => _pickSiteMediaFromGallery(notifier),
                     icon: const Icon(Icons.folder_open),
-                    label: const Text('Choose File'),
+                    label: const Text('Choose Image/Video'),
                   ),
                 ],
               ),
               const SizedBox(height: 16),
               _sectionCard(
-                title: 'Site Images Uploaded',
+                title: 'Site Images / Videos Uploaded',
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
@@ -932,6 +1019,7 @@ class _RfiInspectionFlowPageState
                                   if (confirmed == true &&
                                       context.mounted &&
                                       context.canPop()) {
+                                    _dismissKeyboard();
                                     context.pop();
                                   }
                                 },
@@ -947,6 +1035,7 @@ class _RfiInspectionFlowPageState
                           onPressed: state.busy
                               ? null
                               : () async {
+                                  _dismissKeyboard();
                                   try {
                                     await notifier.saveAsDraft();
                                     if (!context.mounted) {
@@ -959,6 +1048,7 @@ class _RfiInspectionFlowPageState
                                       message: 'Draft saved successfully.',
                                     );
                                     if (context.mounted && context.canPop()) {
+                                      _dismissKeyboard();
                                       context.pop(true);
                                     }
                                   } on Object catch (error) {
@@ -1110,10 +1200,11 @@ class _RfiInspectionFlowPageState
     ];
   }
 
-  /// Web checks before submitting: checklist completion, engineer
-  /// status/remarks, the checklist YES/NO auto-reject, and the rectification
-  /// confirmation.
+  /// Web checks before submitting: checklist completion, site media,
+  /// engineer status/remarks, the checklist YES/NO auto-reject, and the
+  /// rectification confirmation.
   Future<void> _onSubmitPressed(RfiInspectionFlowController notifier) async {
+    _dismissKeyboard();
     final String? incomplete = await notifier.checklistIncomplete();
     if (incomplete != null) {
       if (!mounted) {
@@ -1124,6 +1215,19 @@ class _RfiInspectionFlowPageState
         variant: AppDialogVariant.warning,
         title: 'Enclosure incomplete',
         message: incomplete,
+      );
+      return;
+    }
+    if (!mounted) {
+      return;
+    }
+    final String? siteMediaMissing = notifier.siteMediaIncompleteMessage();
+    if (siteMediaMissing != null) {
+      await AppDialog.show(
+        context,
+        variant: AppDialogVariant.warning,
+        title: 'Site media required',
+        message: siteMediaMissing,
       );
       return;
     }
@@ -1181,6 +1285,7 @@ class _RfiInspectionFlowPageState
   Future<void> _submitWithProgress(
     RfiInspectionFlowController notifier,
   ) async {
+    _dismissKeyboard();
     final RfiSubmitProgress progress = RfiSubmitProgress(
       steps: rfiSubmitSteps(
         rectification: notifier.isReturningForRectification,
@@ -1202,6 +1307,7 @@ class _RfiInspectionFlowPageState
             : message,
       );
       if (mounted && context.canPop()) {
+        _dismissKeyboard();
         context.pop(true);
       }
     } on RfiSubmitStepFailure catch (failure) {
@@ -1734,7 +1840,7 @@ class _RfiInspectionFlowPageState
         Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
         const SizedBox(height: 4),
         if (images.isEmpty)
-          const Text('No images uploaded')
+          const Text('No images/videos uploaded')
         else
           RfiServerImageGrid(paths: images, onDelete: onDelete),
       ],

@@ -1514,6 +1514,42 @@ void main() {
     );
   });
 
+  test('measurement description is optional on create', () {
+    final WorkRfiSubmitDraft draft = WorkRfiSubmitDraft(
+      project: 'P01',
+      contract: 'P01EN01',
+      structureType: 'Minor Bridge',
+      structure: '7',
+      component: 'Bottom Slab',
+      element: 'Bottom Haunch',
+      activities: const <WorkRfiMeasurementDraft>[
+        WorkRfiMeasurementDraft(
+          activityId: '1',
+          activityName: 'Concrete',
+          description: '',
+          measurementType: 'Number',
+          units: 'Nos',
+          no: '2',
+        ),
+      ],
+      descriptionIds: const <String>['71'],
+      rfiRequired: 'No',
+      typeOfRfi: '',
+      contractorRepresentative: '',
+      progressDate: '2026-10-01',
+      dateOfSubmission: '',
+      timeOfInspection: '',
+      dateOfInspection: '',
+      enclosureIds: const <String>[],
+      description: '',
+    );
+    expect(workRfiValidationMessage(draft), isNull);
+    final Map<String, dynamic> row =
+        (buildWorkRfiPayload(draft)['activities'] as List<dynamic>).single
+            as Map<String, dynamic>;
+    expect(row['description'], isEmpty);
+  });
+
   group('edit Action', () {
     WorkRfiSubmitDraft draft({required bool editing, String? action}) {
       return WorkRfiSubmitDraft(

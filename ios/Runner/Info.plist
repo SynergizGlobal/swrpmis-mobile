@@ -34,7 +34,7 @@
 		<true/>
 	</dict>
 	<key>NSCameraUsageDescription</key>
-	<string>SWR-PMIS needs camera access to capture inspection selfies and site images.</string>
+	<string>SWR-PMIS needs camera access to capture inspection selfies, site images, and site videos.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>SWR-PMIS needs your location to record the inspection site location for forms and works.</string>
 	<key>NSLocationAlwaysUsageDescription</key>
@@ -44,7 +44,7 @@
 	<key>NSMicrophoneUsageDescription</key>
 	<string>SWR-PMIS may need microphone access when capturing video from the camera.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>SWR-PMIS needs photo library access to choose site images and documents.</string>
+	<string>SWR-PMIS needs photo library access to choose site images, site videos, and documents.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

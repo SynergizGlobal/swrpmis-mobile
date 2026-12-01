@@ -262,6 +262,13 @@ void main() {
       'RFI_57_null_report_1790853051049.pdf',
     );
     expect(RfiStoredFile.isHttpUrl('https://example.com/a.jpg'), isTrue);
+    expect(
+      RfiStoredFile.looksLikeVideoPath(
+        r'C:\git\swrpmis\Rfi-Storage\uploads\siteImages\uuid_clip.mp4',
+      ),
+      isTrue,
+    );
+    expect(RfiStoredFile.looksLikeVideoPath('site.jpg'), isFalse);
   });
 
   test('logo url uses the app base url and empty filters stay null', () {

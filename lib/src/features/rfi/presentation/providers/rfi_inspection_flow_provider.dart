@@ -8,6 +8,7 @@ import 'package:swr_pmis_mobile/src/features/auth/presentation/controllers/auth_
 import 'package:swr_pmis_mobile/src/features/rfi/data/datasources/rfi_inspection_flow_remote_data_source.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_checklist_item.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_inspection_details.dart';
+import 'package:swr_pmis_mobile/src/features/rfi/domain/rfi_stored_file.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/rfi_uploaded_by.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/rfi_user_role.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/presentation/rfi_inspection_errors.dart';
@@ -1018,8 +1019,17 @@ class RfiInspectionFlowController
     };
     final List<Uint8List> enclosurePdfs = await all(enclosurePaths.map(stored));
 
-    final List<Uint8List> conImages = await all(rfi.conSiteImgs.map(stored));
-    final List<Uint8List> enggImages = await all(rfi.enggSiteImgs.map(stored));
+    // Skip video paths — PDF only embeds images (same as looksLikeImage filter).
+    final List<Uint8List> conImages = await all(
+      rfi.conSiteImgs
+          .where((String p) => !RfiStoredFile.looksLikeVideoPath(p))
+          .map(stored),
+    );
+    final List<Uint8List> enggImages = await all(
+      rfi.enggSiteImgs
+          .where((String p) => !RfiStoredFile.looksLikeVideoPath(p))
+          .map(stored),
+    );
 
     final List<Uint8List> supporting = await all(<Future<Uint8List?>>[
       for (final RfiLocalSupportingDoc d in state.supportingDocuments)
@@ -1310,7 +1320,31 @@ class RfiInspectionFlowController
     if (state.checklistChecking || !state.checklistComplete) {
       return false;
     }
+    if (!hasRequiredSiteMedia) {
+      return false;
+    }
     return true;
+  }
+
+  /// Role-aware site media: CON needs `conSiteImgs`; ENGG needs `enggSiteImgs`
+  /// (both roles upload via the same Step 2 section).
+  bool get hasRequiredSiteMedia {
+    final RfiInspectionDetailRfi? rfi = state.details?.rfi;
+    if (rfi == null) {
+      return false;
+    }
+    if (rfiRoleIsContractorSide(role)) {
+      return rfi.conSiteImgs.isNotEmpty;
+    }
+    return rfi.enggSiteImgs.isNotEmpty;
+  }
+
+  /// User-facing reason when [hasRequiredSiteMedia] is false.
+  String? siteMediaIncompleteMessage() {
+    if (hasRequiredSiteMedia) {
+      return null;
+    }
+    return 'Please upload at least one site image or video before submitting.';
   }
 
   /// Same JSON as web `/rfi/saveDraft` (and `/rfi/finalSubmit` `data`).

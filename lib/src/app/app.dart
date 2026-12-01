@@ -22,6 +22,18 @@ class App extends ConsumerWidget {
         darkTheme: AppTheme.dark,
         themeMode: themeMode,
         routerConfig: router,
+        builder: (context, child) {
+          return GestureDetector(
+            onTap: () {
+              final focus = FocusManager.instance.primaryFocus;
+              if (focus != null && focus.hasFocus) {
+                focus.unfocus();
+              }
+            },
+            behavior: HitTestBehavior.deferToChild,
+            child: child,
+          );
+        },
       ),
     );
   }

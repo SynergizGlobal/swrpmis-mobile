@@ -133,7 +133,7 @@ class WorkRfiMeasurementDraft {
   final String component;
   final String element;
 
-  /// Per-row measurement description (mandatory on create).
+  /// Per-row measurement description (optional on create/edit).
   final String description;
   final String measurementType;
   final String units;
@@ -817,9 +817,6 @@ String? workRfiValidationMessage(WorkRfiSubmitDraft draft) {
     );
     if (!_isNumericId(wireId)) {
       invalidActivities.add(name);
-    }
-    if (row.description.trim().isEmpty) {
-      missing.add('Description for $name');
     }
     if (!workRfiMeasurementTypes.contains(row.measurementType)) {
       missing.add('Type of Measurement for $name');

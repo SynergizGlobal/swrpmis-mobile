@@ -39,11 +39,15 @@ class RfiValidationRemoteDataSource {
     );
   }
 
-  Future<void> validate(Map<String, String> fields) async {
-    await _dio.post<dynamic>(
+  /// Server returns HTTP 200 with plain text (`RFI validated successfully.`)
+  /// or an empty body; use plain so Dio does not fail JSON-decoding null.
+  Future<String> validate(Map<String, String> fields) async {
+    final Response<dynamic> response = await _dio.post<dynamic>(
       ApiConstants.validationValidatePath,
       data: FormData.fromMap(fields),
+      options: Options(responseType: ResponseType.plain),
     );
+    return rfiValidationSuccessMessage(response.data);
   }
 
   Future<RfiValidationReport> fetchReportDetail(String longRfiId) async {
@@ -129,4 +133,21 @@ class RfiValidationRemoteDataSource {
     );
     return response.data;
   }
+}
+
+const String rfiValidationDefaultSuccessMessage = 'RFI validated successfully.';
+
+/// Validate answers with plain text (or empty); a JSON `message` is also
+/// accepted in case the server wraps it later.
+String rfiValidationSuccessMessage(dynamic data) {
+  if (data is String && data.trim().isNotEmpty) {
+    return data.trim();
+  }
+  if (data is Map) {
+    final Object? message = data['message'] ?? data['msg'];
+    if (message is String && message.trim().isNotEmpty) {
+      return message.trim();
+    }
+  }
+  return rfiValidationDefaultSuccessMessage;
 }

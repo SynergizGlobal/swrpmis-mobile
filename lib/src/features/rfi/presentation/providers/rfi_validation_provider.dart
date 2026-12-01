@@ -126,7 +126,7 @@ class RfiValidationController extends AutoDisposeNotifier<RfiValidationState> {
     }
   }
 
-  Future<void> submit(Map<String, String> fields) {
+  Future<String> submit(Map<String, String> fields) {
     return _source.validate(fields);
   }
 }

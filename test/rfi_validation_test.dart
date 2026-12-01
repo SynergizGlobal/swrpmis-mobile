@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:swr_pmis_mobile/src/core/constants/api_constants.dart';
+import 'package:swr_pmis_mobile/src/features/rfi/data/datasources/rfi_validation_remote_data_source.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_validation_catalog.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_validation_filter.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_validation_report.dart';
@@ -122,6 +123,22 @@ void main() {
       <String>['APPROVED', 'REJECTED', 'Returned_For_Clarification'],
     );
     expect(rfiValidationDecisions(null), hasLength(3));
+  });
+
+  test('validate success message falls back when body empty', () {
+    expect(
+      rfiValidationSuccessMessage(null),
+      rfiValidationDefaultSuccessMessage,
+    );
+    expect(rfiValidationSuccessMessage(''), rfiValidationDefaultSuccessMessage);
+    expect(
+      rfiValidationSuccessMessage('RFI validated successfully.'),
+      'RFI validated successfully.',
+    );
+    expect(
+      rfiValidationSuccessMessage(<String, dynamic>{'message': 'OK'}),
+      'OK',
+    );
   });
 
   test('comment cap is 500 and actions map onto validate fields', () {

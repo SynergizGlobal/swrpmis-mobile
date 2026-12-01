@@ -35,6 +35,19 @@ class RfiStoredFile {
     return normalized.substring(slash + 1);
   }
 
+  /// True when [raw] looks like a site video path (e.g. `.mp4` from web upload).
+  static bool looksLikeVideoPath(String? raw) {
+    final String name = fileName(raw).toLowerCase();
+    if (name.isEmpty) {
+      return false;
+    }
+    return name.endsWith('.mp4') ||
+        name.endsWith('.mov') ||
+        name.endsWith('.m4v') ||
+        name.endsWith('.webm') ||
+        name.endsWith('.3gp');
+  }
+
   static bool looksLikePdf(List<int> bytes) {
     return bytes.length >= 4 &&
         bytes[0] == 0x25 &&

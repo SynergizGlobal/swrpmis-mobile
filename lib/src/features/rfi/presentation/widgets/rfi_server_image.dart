@@ -59,6 +59,10 @@ class RfiServerImageThumbnail extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final ColorScheme scheme = Theme.of(context).colorScheme;
+    final bool isVideo = RfiStoredFile.looksLikeVideoPath(path);
+    if (isVideo) {
+      return _videoTile(context, scheme);
+    }
     final AsyncValue<Uint8List> image = ref.watch(rfiServerFileProvider(path));
     final Uint8List? bytes =
         image.hasValue && RfiStoredFile.looksLikeImage(image.requireValue)
@@ -110,12 +114,54 @@ class RfiServerImageThumbnail extends ConsumerWidget {
         ),
       ),
     );
+    return _withDeleteBadge(
+      thumbnail,
+      deleteLabel: 'Delete site image $index',
+    );
+  }
+
+  Widget _videoTile(BuildContext context, ColorScheme scheme) {
+    final String name = RfiStoredFile.fileName(path);
+    final Widget tile = Semantics(
+      label: 'Site video $index: $name',
+      child: Container(
+        width: size * 1.6,
+        height: size,
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(
+          color: scheme.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: scheme.outlineVariant),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Icon(Icons.videocam, size: 22, color: scheme.primary),
+            const SizedBox(height: 4),
+            Expanded(
+              child: Text(
+                name.isEmpty ? 'Video' : name,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      color: scheme.onSurface,
+                    ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    return _withDeleteBadge(tile, deleteLabel: 'Delete site video $index');
+  }
+
+  Widget _withDeleteBadge(Widget child, {required String deleteLabel}) {
     if (onDelete == null) {
-      return thumbnail;
+      return child;
     }
     return Stack(
       children: <Widget>[
-        thumbnail,
+        child,
         Positioned(
           top: 4,
           right: 4,
@@ -128,7 +174,7 @@ class RfiServerImageThumbnail extends ConsumerWidget {
               onTap: onDelete,
               child: Semantics(
                 button: true,
-                label: 'Delete site image $index',
+                label: deleteLabel,
                 child: const Padding(
                   padding: EdgeInsets.all(6),
                   child: Icon(Icons.close, size: 16, color: Colors.white),

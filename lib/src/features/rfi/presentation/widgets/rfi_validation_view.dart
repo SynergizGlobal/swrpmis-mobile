@@ -190,7 +190,9 @@ class _RfiValidationViewState extends ConsumerState<RfiValidationView> {
       _busyAction = '$rowKey|${decision.name}';
     });
     try {
-      await ref.read(rfiValidationControllerProvider.notifier).submit(fields);
+      final String message = await ref
+          .read(rfiValidationControllerProvider.notifier)
+          .submit(fields);
       if (!mounted) {
         return;
       }
@@ -198,7 +200,7 @@ class _RfiValidationViewState extends ConsumerState<RfiValidationView> {
         context,
         variant: AppDialogVariant.success,
         title: 'Saved',
-        message: 'The RFI validation was updated.',
+        message: message,
       );
       if (!mounted) {
         return;
