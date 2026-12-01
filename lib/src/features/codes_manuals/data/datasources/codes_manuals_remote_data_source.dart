@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:swr_pmis_mobile/src/core/constants/api_constants.dart';
 import 'package:swr_pmis_mobile/src/core/network/dio_client.dart';
+import 'package:swr_pmis_mobile/src/features/codes_manuals/data/codes_manuals_file_actions.dart';
 import 'package:swr_pmis_mobile/src/features/codes_manuals/domain/codes_manuals_list.dart';
 import 'package:swr_pmis_mobile/src/features/codes_manuals/domain/codes_manuals_parse.dart';
 
@@ -41,6 +42,7 @@ class CodesManualsRemoteDataSource {
     final String name = request.fileName.trim().isEmpty
         ? p.basename(request.filePath)
         : request.fileName.trim();
+    final String mime = codesManualsMimeType(name);
     final FormData form = FormData.fromMap(<String, dynamic>{
       'title': request.title.trim(),
       'referenceNumber': request.referenceNumber.trim(),
@@ -49,14 +51,27 @@ class CodesManualsRemoteDataSource {
       'file': await MultipartFile.fromFile(
         request.filePath,
         filename: name,
+        contentType: DioMediaType.parse(mime),
       ),
     });
-    final Response<dynamic> response = await _dio.post<dynamic>(
-      ApiConstants.codesManualsUploadPath,
-      data: form,
-      options: Options(contentType: 'multipart/form-data'),
-    );
-    return parseCodesManualsUpload(response.data);
+    try {
+      final Response<dynamic> response = await _dio.post<dynamic>(
+        ApiConstants.codesManualsUploadPath,
+        data: form,
+        // Let Dio set multipart boundary; only extend timeouts for large media.
+        options: Options(
+          sendTimeout: const Duration(minutes: 5),
+          receiveTimeout: const Duration(minutes: 5),
+        ),
+      );
+      return parseCodesManualsUpload(response.data);
+    } on DioException catch (error) {
+      final String? apiMessage = codesManualsApiMessage(error.response?.data);
+      if (apiMessage != null && apiMessage.isNotEmpty) {
+        throw StateError(apiMessage);
+      }
+      rethrow;
+    }
   }
 
   Future<({Uint8List bytes, String fileName})> fetchFile({

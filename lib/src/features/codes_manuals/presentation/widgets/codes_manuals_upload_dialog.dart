@@ -40,6 +40,7 @@ class _CodesManualsUploadDialogState
   String? _documentType;
   String? _filePath;
   String? _fileName;
+  String? _error;
   bool _submitting = false;
 
   @override
@@ -51,8 +52,8 @@ class _CodesManualsUploadDialogState
 
   Future<void> _pickFile() async {
     final FilePickerResult? picked = await FilePicker.platform.pickFiles(
-      type: FileType.custom,
-      allowedExtensions: const <String>['pdf'],
+      // Match web: images, video, PDF, Excel, and other documents.
+      type: FileType.any,
       withData: false,
     );
     if (picked == null || picked.files.isEmpty || !mounted) {
@@ -72,7 +73,21 @@ class _CodesManualsUploadDialogState
     setState(() {
       _filePath = path;
       _fileName = file.name;
+      _error = null;
     });
+  }
+
+  String _uploadErrorMessage(Object error) {
+    if (error is StateError) {
+      final String message = error.message.trim();
+      if (message.isNotEmpty) {
+        return message;
+      }
+    }
+    if (error is DioException) {
+      return userFriendlyErrorMessage(error);
+    }
+    return 'Upload failed. Please try again.';
   }
 
   Future<void> _submit() async {
@@ -91,16 +106,16 @@ class _CodesManualsUploadDialogState
         documentType == null ||
         filePath == null ||
         fileName == null) {
-      await AppDialog.show(
-        context,
-        variant: AppDialogVariant.warning,
-        title: 'Upload',
-        message: 'Please complete all fields and select a PDF file.',
-      );
+      setState(() {
+        _error = 'Please complete all fields and select a file.';
+      });
       return;
     }
 
-    setState(() => _submitting = true);
+    setState(() {
+      _submitting = true;
+      _error = null;
+    });
     try {
       await ref.read(codesManualsControllerProvider.notifier).upload(
             CodesManualsUploadRequest(
@@ -120,32 +135,48 @@ class _CodesManualsUploadDialogState
       if (!mounted) {
         return;
       }
-      await AppDialog.show(
-        context,
-        variant: AppDialogVariant.error,
-        title: 'Upload failed',
-        message: error is DioException
-            ? userFriendlyErrorMessage(error)
-            : error is StateError
-            ? error.message
-            : 'Upload failed. Please try again.',
-      );
+      setState(() {
+        _error = _uploadErrorMessage(error);
+        _submitting = false;
+      });
     } finally {
-      if (mounted) {
+      if (mounted && _submitting) {
         setState(() => _submitting = false);
       }
     }
+  }
+
+  static ButtonStyle _compactFilled(BuildContext context) {
+    return FilledButton.styleFrom(
+      visualDensity: VisualDensity.compact,
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      minimumSize: const Size(0, AppTheme.fieldHeight),
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+    );
+  }
+
+  static ButtonStyle _compactOutlined(BuildContext context) {
+    return OutlinedButton.styleFrom(
+      visualDensity: VisualDensity.compact,
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      minimumSize: const Size(0, AppTheme.fieldHeight),
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final ColorScheme colors = Theme.of(context).colorScheme;
     final AppPalette palette = AppPalette.of(context);
+    final double maxDialogHeight = MediaQuery.sizeOf(context).height * 0.85;
 
     return Dialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 520),
+        constraints: BoxConstraints(
+          maxWidth: 520,
+          maxHeight: maxDialogHeight,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -180,10 +211,9 @@ class _CodesManualsUploadDialogState
                 ),
               ),
             ),
-            Flexible(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                child: Form(
+            SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+              child: Form(
                   key: _formKey,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -196,6 +226,11 @@ class _CodesManualsUploadDialogState
                           labelText: 'Title',
                           isDense: true,
                         ),
+                        onChanged: (_) {
+                          if (_error != null) {
+                            setState(() => _error = null);
+                          }
+                        },
                         validator: (String? value) {
                           if (value == null || value.trim().isEmpty) {
                             return 'Title is required';
@@ -212,6 +247,11 @@ class _CodesManualsUploadDialogState
                           labelText: 'Reference Number',
                           isDense: true,
                         ),
+                        onChanged: (_) {
+                          if (_error != null) {
+                            setState(() => _error = null);
+                          }
+                        },
                         validator: (String? value) {
                           if (value == null || value.trim().isEmpty) {
                             return 'Reference Number is required';
@@ -243,7 +283,10 @@ class _CodesManualsUploadDialogState
                               onChanged: _submitting
                                   ? null
                                   : (String? value) {
-                                      setState(() => _discipline = value);
+                                      setState(() {
+                                        _discipline = value;
+                                        _error = null;
+                                      });
                                     },
                               validator: (String? value) {
                                 if (value == null || value.isEmpty) {
@@ -277,7 +320,10 @@ class _CodesManualsUploadDialogState
                               onChanged: _submitting
                                   ? null
                                   : (String? value) {
-                                      setState(() => _documentType = value);
+                                      setState(() {
+                                        _documentType = value;
+                                        _error = null;
+                                      });
                                     },
                               validator: (String? value) {
                                 if (value == null || value.isEmpty) {
@@ -293,6 +339,7 @@ class _CodesManualsUploadDialogState
                       Row(
                         children: <Widget>[
                           FilledButton.icon(
+                            style: _compactFilled(context),
                             onPressed: _submitting ? null : _pickFile,
                             icon: const Icon(Icons.upload_file_rounded, size: 18),
                             label: const Text('Upload File'),
@@ -311,11 +358,21 @@ class _CodesManualsUploadDialogState
                           ),
                         ],
                       ),
+                      if (_error != null) ...<Widget>[
+                        const SizedBox(height: 12),
+                        Text(
+                          _error!,
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(
+                                color: colors.error,
+                                fontWeight: FontWeight.w600,
+                              ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
               ),
-            ),
             const Divider(height: 1),
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
@@ -323,6 +380,7 @@ class _CodesManualsUploadDialogState
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: <Widget>[
                   OutlinedButton(
+                    style: _compactOutlined(context),
                     onPressed: _submitting
                         ? null
                         : () => Navigator.of(context).pop(false),
@@ -330,6 +388,7 @@ class _CodesManualsUploadDialogState
                   ),
                   const SizedBox(width: 8),
                   FilledButton(
+                    style: _compactFilled(context),
                     onPressed: _submitting ? null : _submit,
                     child: _submitting
                         ? const AppButtonLoader.navy(height: 16)

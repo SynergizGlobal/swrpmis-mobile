@@ -79,11 +79,14 @@ final dioProvider = Provider<Dio>((ref) {
   return dio;
 });
 
-/// Debug logging skips binary downloads (images, PDFs). Printing a
-/// multi-megabyte byte list on the UI thread froze the screen for seconds.
+/// Debug logging skips binary downloads/uploads. Printing a multi-megabyte
+/// byte list or FormData body on the UI thread froze the screen for seconds.
 bool shouldLogDioTraffic(RequestOptions options, FilterArgs args) {
   if (options.responseType == ResponseType.bytes ||
       options.responseType == ResponseType.stream) {
+    return false;
+  }
+  if (options.data is FormData) {
     return false;
   }
   return !(args.isResponse && args.data is List<int>);

@@ -16,8 +16,8 @@ import 'package:swr_pmis_mobile/src/features/codes_manuals/data/codes_manuals_fi
 import 'package:swr_pmis_mobile/src/features/codes_manuals/data/datasources/codes_manuals_remote_data_source.dart';
 import 'package:swr_pmis_mobile/src/features/codes_manuals/domain/codes_manuals_list.dart';
 import 'package:swr_pmis_mobile/src/features/codes_manuals/presentation/providers/codes_manuals_provider.dart';
-import 'package:swr_pmis_mobile/src/features/codes_manuals/presentation/widgets/codes_manuals_badges.dart';
 import 'package:swr_pmis_mobile/src/features/codes_manuals/presentation/widgets/codes_manuals_preview_dialog.dart';
+import 'package:swr_pmis_mobile/src/features/codes_manuals/presentation/widgets/codes_manuals_table.dart';
 import 'package:swr_pmis_mobile/src/features/codes_manuals/presentation/widgets/codes_manuals_upload_dialog.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_filter_option.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/presentation/widgets/rfi_content_loader.dart';
@@ -60,18 +60,18 @@ class _CodesManualsListViewState extends ConsumerState<CodesManualsListView> {
   }
 
   Future<void> _onUpload() async {
-    if (_uploading) {
+    if (_uploading || _busyId != null) {
+      return;
+    }
+    final bool uploaded = await showCodesManualsUploadDialog(
+      context: context,
+      ref: ref,
+    );
+    if (!uploaded || !mounted) {
       return;
     }
     setState(() => _uploading = true);
     try {
-      final bool uploaded = await showCodesManualsUploadDialog(
-        context: context,
-        ref: ref,
-      );
-      if (!uploaded || !mounted) {
-        return;
-      }
       await ref.read(codesManualsControllerProvider.notifier).load();
       if (!mounted) {
         return;
@@ -198,6 +198,12 @@ class _CodesManualsListViewState extends ConsumerState<CodesManualsListView> {
                 Align(
                   alignment: Alignment.centerRight,
                   child: FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      minimumSize: const Size(0, AppTheme.fieldHeight),
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                    ),
                     onPressed: toolbarBusy ? null : _onUpload,
                     icon: const Icon(Icons.upload_rounded, size: 18),
                     label: const Text('Upload Reference'),
@@ -206,7 +212,6 @@ class _CodesManualsListViewState extends ConsumerState<CodesManualsListView> {
                 const SizedBox(height: 8),
                 AppFilterSection(
                   key: _filtersKey,
-                  initiallyExpanded: true,
                   activeCount: AppFilterSection.countActive(<String?>[
                     state.query.type,
                     state.query.discipline,
@@ -221,7 +226,13 @@ class _CodesManualsListViewState extends ConsumerState<CodesManualsListView> {
                     children: <Widget>[
                       _FilterRows(
                         query: state.query,
+                        pageSize: pageSize,
                         enabled: !state.loading && !toolbarBusy,
+                        onPageSize: (int size) {
+                          ref
+                              .read(codesManualsControllerProvider.notifier)
+                              .setPageSize(size);
+                        },
                         onType: (String value) {
                           ref
                               .read(codesManualsControllerProvider.notifier)
@@ -290,24 +301,12 @@ class _CodesManualsListViewState extends ConsumerState<CodesManualsListView> {
               message: 'No codes or manuals found.',
               onRetry: _retry,
             )
-          : ListView.separated(
-              padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-              itemCount: items.length,
-              separatorBuilder: (BuildContext context, int index) =>
-                  const SizedBox(height: 8),
-              itemBuilder: (BuildContext context, int index) {
-                final CodesManualsItem item = items[index];
-                final int serial = start + index + 1;
-                final bool rowBusy = _busyId?.endsWith('-${item.id}') == true;
-                return _CodesManualsCard(
-                  serial: serial,
-                  item: item,
-                  busy: rowBusy,
-                  onView: () => _onView(item),
-                  onDownload: (BuildContext origin) =>
-                      _onDownload(item, origin),
-                );
-              },
+          : CodesManualsTable(
+              items: items,
+              serialOffset: start,
+              busyId: _busyId,
+              onView: _onView,
+              onDownload: _onDownload,
             ),
       footer: showFooter
           ? Column(
@@ -339,8 +338,11 @@ class _CodesManualsListViewState extends ConsumerState<CodesManualsListView> {
   }
 
   Widget _message({required String message, required VoidCallback? onRetry}) {
+    // Stay under [PagedTableColumn]'s Expanded — avoid nested LayoutBuilders
+    // re-entering layout while the host Scaffold is still laying out.
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
+        physics: const ClampingScrollPhysics(),
         padding: const EdgeInsets.all(24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -360,7 +362,9 @@ class _CodesManualsListViewState extends ConsumerState<CodesManualsListView> {
 class _FilterRows extends StatelessWidget {
   const _FilterRows({
     required this.query,
+    required this.pageSize,
     required this.enabled,
+    required this.onPageSize,
     required this.onType,
     required this.onDiscipline,
     required this.onSort,
@@ -368,7 +372,9 @@ class _FilterRows extends StatelessWidget {
   });
 
   final CodesManualsQuery query;
+  final int pageSize;
   final bool enabled;
+  final ValueChanged<int> onPageSize;
   final ValueChanged<String> onType;
   final ValueChanged<String> onDiscipline;
   final ValueChanged<String> onSort;
@@ -376,6 +382,15 @@ class _FilterRows extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final int size = TablePage.pageSizes.contains(pageSize)
+        ? pageSize
+        : TablePage.defaultPageSize;
+    final TextStyle control =
+        Theme.of(context).textTheme.bodySmall?.copyWith(
+              fontWeight: FontWeight.w700,
+            ) ??
+        const TextStyle(fontWeight: FontWeight.w700, fontSize: 12);
+
     return IgnorePointer(
       ignoring: !enabled,
       child: Opacity(
@@ -386,7 +401,14 @@ class _FilterRows extends StatelessWidget {
             SizedBox(
               height: AppTheme.fieldHeight,
               child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: <Widget>[
+                  _FilterShowEntries(
+                    pageSize: size,
+                    style: control,
+                    onChanged: onPageSize,
+                  ),
+                  const SizedBox(width: 8),
                   Expanded(
                     child: RfiFilterField(
                       label: 'Type',
@@ -403,7 +425,14 @@ class _FilterRows extends StatelessWidget {
                       onPick: (RfiFilterOption option) => onType(option.id),
                     ),
                   ),
-                  const SizedBox(width: 8),
+                ],
+              ),
+            ),
+            const SizedBox(height: 8),
+            SizedBox(
+              height: AppTheme.fieldHeight,
+              child: Row(
+                children: <Widget>[
                   Expanded(
                     child: RfiFilterField(
                       label: 'Discipline',
@@ -424,14 +453,7 @@ class _FilterRows extends StatelessWidget {
                           onDiscipline(option.id),
                     ),
                   ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 8),
-            SizedBox(
-              height: AppTheme.fieldHeight,
-              child: Row(
-                children: <Widget>[
+                  const SizedBox(width: 8),
                   Expanded(
                     child: RfiFilterField(
                       label: 'Sort',
@@ -455,7 +477,7 @@ class _FilterRows extends StatelessWidget {
                   ),
                   const SizedBox(width: 8),
                   SizedBox(
-                    width: 112,
+                    width: 88,
                     child: RfiFilterClearButton(
                       label: 'Clear',
                       onPressed: enabled ? onClear : null,
@@ -471,105 +493,55 @@ class _FilterRows extends StatelessWidget {
   }
 }
 
-class _CodesManualsCard extends StatelessWidget {
-  const _CodesManualsCard({
-    required this.serial,
-    required this.item,
-    required this.busy,
-    required this.onView,
-    required this.onDownload,
+class _FilterShowEntries extends StatelessWidget {
+  const _FilterShowEntries({
+    required this.pageSize,
+    required this.style,
+    required this.onChanged,
   });
 
-  final int serial;
-  final CodesManualsItem item;
-  final bool busy;
-  final VoidCallback onView;
-  final ValueChanged<BuildContext> onDownload;
+  final int pageSize;
+  final TextStyle style;
+  final ValueChanged<int> onChanged;
 
   @override
   Widget build(BuildContext context) {
     final ColorScheme colors = Theme.of(context).colorScheme;
-    final AppPalette palette = AppPalette.of(context);
-
-    return Material(
-      color: palette.cardSurface,
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppTheme.cardRadius),
-        side: BorderSide(color: colors.outlineVariant),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(
-                  '$serial.',
-                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                    color: palette.mutedText,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    item.title,
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            Text(
-              item.referenceNumber.isEmpty ? '—' : item.referenceNumber,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: palette.mutedText,
-                fontWeight: FontWeight.w600,
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        Text('Show', style: style),
+        const SizedBox(width: 4),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            border: Border.all(color: colors.outline),
+            borderRadius: BorderRadius.circular(8),
+            color: AppPalette.of(context).fieldFill,
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            child: DropdownButtonHideUnderline(
+              child: DropdownButton<int>(
+                value: pageSize,
+                isDense: true,
+                iconSize: 18,
+                style: style,
+                items: <DropdownMenuItem<int>>[
+                  for (final int size in TablePage.pageSizes)
+                    DropdownMenuItem<int>(value: size, child: Text('$size')),
+                ],
+                onChanged: (int? next) {
+                  if (next != null && next != pageSize) {
+                    onChanged(next);
+                  }
+                },
               ),
             ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: <Widget>[
-                CodesManualsDisciplineBadge(discipline: item.discipline),
-                CodesManualsDocumentTypeBadge(documentType: item.documentType),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Row(
-              children: <Widget>[
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: busy ? null : onView,
-                    icon: const Icon(Icons.visibility_outlined, size: 18),
-                    label: const Text('View'),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Builder(
-                  builder: (BuildContext buttonContext) {
-                    return Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: busy
-                            ? null
-                            : () => onDownload(buttonContext),
-                        icon: const Icon(Icons.download_rounded, size: 18),
-                        label: const Text('Download'),
-                      ),
-                    );
-                  },
-                ),
-              ],
-            ),
-          ],
+          ),
         ),
-      ),
+        const SizedBox(width: 4),
+        Text('entries', style: style),
+      ],
     );
   }
 }
