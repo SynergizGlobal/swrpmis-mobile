@@ -3,9 +3,22 @@ import 'package:swr_pmis_mobile/src/features/mail/domain/mail_list.dart';
 
 @immutable
 class MailThreadAttachment {
-  const MailThreadAttachment({required this.name});
+  const MailThreadAttachment({
+    required this.name,
+    this.id,
+    this.repositoryDocumentId,
+  });
 
   final String name;
+  final int? id;
+  final int? repositoryDocumentId;
+
+  bool get canOpenFromServer => id != null && id! > 0;
+
+  bool get canOpenFromRepository =>
+      repositoryDocumentId != null && repositoryDocumentId! > 0;
+
+  bool get canPreviewOrDownload => canOpenFromServer || canOpenFromRepository;
 }
 
 @immutable
@@ -75,6 +88,27 @@ class MailThreadMessage {
       return '?';
     }
     return source.substring(0, 1).toUpperCase();
+  }
+
+  MailThreadMessage copyWith({
+    List<MailThreadAttachment>? attachments,
+  }) {
+    return MailThreadMessage(
+      id: id,
+      mailId: mailId,
+      threadId: threadId,
+      parentMessageId: parentMessageId,
+      senderId: senderId,
+      senderName: senderName,
+      subject: subject,
+      body: body,
+      action: action,
+      sentAt: sentAt,
+      toUserIds: toUserIds,
+      ccUserIds: ccUserIds,
+      bccUserIds: bccUserIds,
+      attachments: attachments ?? this.attachments,
+    );
   }
 }
 

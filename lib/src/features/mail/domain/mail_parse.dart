@@ -249,7 +249,7 @@ MailThreadMessage? _threadMessage(Map<String, dynamic> json) {
     id: id,
     mailId: _int(json['mailId']) ?? id,
     threadId: _int(json['threadId']),
-    parentMessageId: _int(json['parentMessageId']),
+    parentMessageId: _int(json['parentMessageId'] ?? json['parentMailId']),
     senderId: senderId,
     senderName: _display(json['senderName']),
     subject: subject,
@@ -261,11 +261,127 @@ MailThreadMessage? _threadMessage(Map<String, dynamic> json) {
     toUserIds: _stringList(json['toUserIds'] ?? json['to']),
     ccUserIds: _stringList(json['ccUserIds'] ?? json['cc']),
     bccUserIds: _stringList(json['bccUserIds'] ?? json['bcc']),
-    attachments: _threadAttachments(json['attachments']),
+    attachments: _threadAttachments(_attachmentListFromMessage(json)),
   );
 }
 
+dynamic _attachmentListFromMessage(Map<String, dynamic> json) {
+  final dynamic nested = json['mail'];
+  return json['attachments'] ??
+      json['mailAttachments'] ??
+      json['attachmentList'] ??
+      (nested is Map ? nested['attachments'] : null);
+}
+
+List<MailThreadMessage> applyListMessageAttachmentsToThread(
+  List<MailThreadMessage> messages,
+  MailMessage? listMessage,
+) {
+  if (listMessage == null || listMessage.attachments.isEmpty) {
+    return messages;
+  }
+  final List<MailThreadAttachment> fromInbox = listMessage.attachments
+      .map(
+        (MailAttachmentRef ref) => MailThreadAttachment(
+          name: ref.name,
+          id: ref.id,
+          repositoryDocumentId: ref.repositoryDocumentId,
+        ),
+      )
+      .toList(growable: false);
+  if (fromInbox.isEmpty) {
+    return messages;
+  }
+
+  int matchIndex = -1;
+  for (int i = 0; i < messages.length; i++) {
+    final MailThreadMessage message = messages[i];
+    if (message.mailId == listMessage.mailId ||
+        message.id == listMessage.mailId ||
+        message.id == listMessage.id) {
+      matchIndex = i;
+      break;
+    }
+  }
+  if (matchIndex < 0 && messages.length == 1) {
+    matchIndex = 0;
+  } else if (matchIndex < 0 && messages.isNotEmpty) {
+    matchIndex = messages.length - 1;
+  }
+  if (matchIndex < 0) {
+    return messages;
+  }
+
+  final MailThreadMessage target = messages[matchIndex];
+  final List<MailThreadAttachment> merged =
+      _mergeThreadAttachments(target.attachments, fromInbox);
+  if (_sameAttachments(target.attachments, merged)) {
+    return messages;
+  }
+  final List<MailThreadMessage> out = List<MailThreadMessage>.from(messages);
+  out[matchIndex] = target.copyWith(attachments: merged);
+  return out;
+}
+
+List<MailThreadAttachment> _mergeThreadAttachments(
+  List<MailThreadAttachment> fromThread,
+  List<MailThreadAttachment> fromInbox,
+) {
+  if (fromThread.isEmpty) {
+    return fromInbox;
+  }
+  if (fromInbox.isEmpty) {
+    return fromThread;
+  }
+  final Map<String, MailThreadAttachment> inboxByName = <String, MailThreadAttachment>{
+    for (final MailThreadAttachment file in fromInbox)
+      file.name.toLowerCase(): file,
+  };
+  final List<MailThreadAttachment> enriched = fromThread
+      .map((MailThreadAttachment file) {
+        if (file.canPreviewOrDownload) {
+          return file;
+        }
+        final MailThreadAttachment? match = inboxByName[file.name.toLowerCase()];
+        if (match == null) {
+          return file;
+        }
+        return MailThreadAttachment(
+          name: file.name,
+          id: file.id ?? match.id,
+          repositoryDocumentId:
+              file.repositoryDocumentId ?? match.repositoryDocumentId,
+        );
+      })
+      .toList(growable: false);
+  if (enriched.any((MailThreadAttachment a) => a.canPreviewOrDownload)) {
+    return enriched;
+  }
+  return fromInbox;
+}
+
+bool _sameAttachments(
+  List<MailThreadAttachment> a,
+  List<MailThreadAttachment> b,
+) {
+  if (a.length != b.length) {
+    return false;
+  }
+  for (int i = 0; i < a.length; i++) {
+    if (a[i].name != b[i].name ||
+        a[i].id != b[i].id ||
+        a[i].repositoryDocumentId != b[i].repositoryDocumentId) {
+      return false;
+    }
+  }
+  return true;
+}
+
 List<MailThreadAttachment> _threadAttachments(dynamic listValue) {
+  return _parseMailAttachmentItems(listValue);
+}
+
+List<MailThreadAttachment> _parseMailAttachmentItems(dynamic listValue) {
   if (listValue is! List || listValue.isEmpty) {
     return const <MailThreadAttachment>[];
   }
@@ -275,9 +391,18 @@ List<MailThreadAttachment> _threadAttachments(dynamic listValue) {
       final String name = _display(
         item['name'] ?? item['fileName'] ?? item['title'],
       );
-      if (name.isNotEmpty) {
-        out.add(MailThreadAttachment(name: name));
+      if (name.isEmpty) {
+        continue;
       }
+      out.add(
+        MailThreadAttachment(
+          name: name,
+          id: _int(item['id']) ??
+              _int(item['attachmentId']) ??
+              _int(item['attachment_id']),
+          repositoryDocumentId: _repositoryDocIdFromAttachment(item),
+        ),
+      );
     } else {
       final String name = item.toString().trim();
       if (name.isNotEmpty) {
@@ -286,6 +411,30 @@ List<MailThreadAttachment> _threadAttachments(dynamic listValue) {
     }
   }
   return out;
+}
+
+int? _repositoryDocIdFromAttachment(Map<dynamic, dynamic> item) {
+  final int? direct = _int(item['repositoryDocumentId']) ??
+      _int(item['repository_document_id']);
+  if (direct != null) {
+    return direct;
+  }
+  for (final String key in <String>[
+    'repositoryDocuments',
+    'linkedDocuments',
+  ]) {
+    final dynamic docs = item[key];
+    if (docs is List && docs.isNotEmpty) {
+      final dynamic first = docs.first;
+      if (first is Map) {
+        final int? id = _int(first['id']);
+        if (id != null) {
+          return id;
+        }
+      }
+    }
+  }
+  return null;
 }
 
 List<MailMessage> _parseMessages(
@@ -470,26 +619,17 @@ MailMessage? _starredMessage(Map<String, dynamic> json) {
 }
 
 List<MailAttachmentRef> _attachments(dynamic listValue, dynamic flag) {
-  if (listValue is List && listValue.isNotEmpty) {
-    final List<MailAttachmentRef> out = <MailAttachmentRef>[];
-    for (final dynamic item in listValue) {
-      if (item is Map) {
-        final String name = _display(
-          item['name'] ?? item['fileName'] ?? item['title'],
-        );
-        if (name.isNotEmpty) {
-          out.add(MailAttachmentRef(name: name));
-        }
-      } else {
-        final String name = item.toString().trim();
-        if (name.isNotEmpty) {
-          out.add(MailAttachmentRef(name: name));
-        }
-      }
-    }
-    if (out.isNotEmpty) {
-      return out;
-    }
+  final List<MailThreadAttachment> parsed = _parseMailAttachmentItems(listValue);
+  if (parsed.isNotEmpty) {
+    return parsed
+        .map(
+          (MailThreadAttachment item) => MailAttachmentRef(
+            name: item.name,
+            id: item.id,
+            repositoryDocumentId: item.repositoryDocumentId,
+          ),
+        )
+        .toList(growable: false);
   }
   if (_bool(flag)) {
     return const <MailAttachmentRef>[MailAttachmentRef(name: 'Attachment')];
@@ -533,13 +673,22 @@ bool _bool(dynamic value) {
 }
 
 Iterable<Map<String, dynamic>> _maps(dynamic data) sync* {
-  final dynamic list = data is Map
+  dynamic list = data is Map
       ? (data['items'] ??
           data['data'] ??
           data['mails'] ??
           data['aaData'] ??
+          data['content'] ??
           data)
       : data;
+  if (list is Map) {
+    final Map<dynamic, dynamic> map = list;
+    list = map['messages'] ??
+        map['items'] ??
+        map['mails'] ??
+        map['content'] ??
+        map['data'];
+  }
   if (list is! List) {
     return;
   }

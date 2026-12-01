@@ -137,6 +137,112 @@ void main() {
     );
   });
 
+  test('parseMailInboxList maps QA attachment objects with ids', () {
+    final List<MailMessage> inbox = parseMailInboxList(<dynamic>[
+      <String, dynamic>{
+        'id': 571,
+        'mailId': 429,
+        'subject': 'Re: Testing 1',
+        'body': 'See attached',
+        'senderEmail': 'user@example.com',
+        'createdAt': <dynamic>[2026, 11, 26, 14, 45, 14, 261561000],
+        'attachments': <dynamic>[
+          <String, dynamic>{
+            'id': 421,
+            'mailId': null,
+            'attachmentType': 'LOCAL',
+            'fileName':
+                'RFI_QA_MNB_25475_EXCLVL_PCC_LVL_0001_Details_Pdf.pdf',
+            'fileType': 'application/pdf',
+            'fileExtension': 'pdf',
+            'fileSize': 696588,
+            'repositoryDocuments': null,
+            'linkedDocuments': null,
+          },
+        ],
+      },
+    ]);
+    expect(inbox.single.hasAttachments, isTrue);
+    expect(
+      inbox.single.attachments.single.name,
+      'RFI_QA_MNB_25475_EXCLVL_PCC_LVL_0001_Details_Pdf.pdf',
+    );
+    expect(inbox.single.attachments.single.id, 421);
+  });
+
+  test('applyListMessageAttachmentsToThread fills thread from inbox row', () {
+    final MailMessage inboxItem = parseMailInboxList(<dynamic>[
+      <String, dynamic>{
+        'id': 571,
+        'mailId': 429,
+        'subject': 'Re: Testing 1',
+        'body': 'See attached',
+        'senderEmail': 'user@example.com',
+        'attachments': <dynamic>[
+          <String, dynamic>{
+            'id': 421,
+            'fileName':
+                'RFI_QA_MNB_25475_EXCLVL_PCC_LVL_0001_Details_Pdf.pdf',
+          },
+        ],
+      },
+    ]).single;
+
+    final List<MailThreadMessage> merged = applyListMessageAttachmentsToThread(
+      <MailThreadMessage>[
+        MailThreadMessage(
+          id: 429,
+          mailId: 429,
+          threadId: 400,
+          parentMessageId: null,
+          senderId: 'PMIS_SU_008',
+          senderName: 'Tester',
+          subject: 'Re: Testing 1',
+          body: 'See attached',
+          action: 'REPLY',
+          sentAt: null,
+          toUserIds: const <String>['PMIS_IT_001'],
+          ccUserIds: const <String>[],
+          bccUserIds: const <String>[],
+          attachments: const <MailThreadAttachment>[],
+        ),
+      ],
+      inboxItem,
+    );
+
+    expect(merged.single.attachments, hasLength(1));
+    expect(merged.single.attachments.single.id, 421);
+    expect(merged.single.attachments.single.canOpenFromServer, isTrue);
+  });
+
+  test('parseMailThread maps QA attachment fileName on thread messages', () {
+    final List<MailThreadMessage> thread = parseMailThread(<String, dynamic>{
+      'data': <dynamic>[
+        <String, dynamic>{
+          'id': 429,
+          'mailId': 429,
+          'threadId': 400,
+          'senderId': 'PMIS_SU_008',
+          'senderName': 'Tester',
+          'subject': 'Re: Testing 1',
+          'body': 'See attached',
+          'action': 'REPLY',
+          'attachments': <dynamic>[
+            <String, dynamic>{
+              'id': 421,
+              'fileName':
+                  'RFI_QA_MNB_25475_EXCLVL_PCC_LVL_0001_Details_Pdf.pdf',
+              'fileType': 'application/pdf',
+            },
+          ],
+        },
+      ],
+    });
+
+    expect(thread.single.attachments.single.name, contains('RFI_QA_MNB'));
+    expect(thread.single.attachments.single.id, 421);
+  });
+
   test('parseMailThread maps action badges and recipients', () {
     final List<MailThreadMessage> thread = parseMailThread(<String, dynamic>{
       'success': true,
@@ -170,7 +276,10 @@ void main() {
           'toUserIds': <String>['PMIS_IT_001'],
           'ccUserIds': <dynamic>[],
           'attachments': <dynamic>[
-            <String, dynamic>{'name': 'Blanketing_72 (1).pdf'},
+            <String, dynamic>{
+              'id': 512,
+              'name': 'Blanketing_72 (1).pdf',
+            },
           ],
         },
       ],
@@ -183,6 +292,8 @@ void main() {
     expect(thread.first.toUserIds, <String>['PMIS_RU_001', 'PMIS_SU_008']);
     expect(thread.last.action, 'REPLY');
     expect(thread.last.attachments.single.name, 'Blanketing_72 (1).pdf');
+    expect(thread.last.attachments.single.id, 512);
+    expect(thread.last.attachments.single.canOpenFromServer, isTrue);
     expect(formatMailThreadTimestamp(thread.first.sentAt), contains('25/11/2026'));
   });
 }

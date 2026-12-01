@@ -28,9 +28,15 @@ class MailLabel {
 
 @immutable
 class MailAttachmentRef {
-  const MailAttachmentRef({required this.name});
+  const MailAttachmentRef({
+    required this.name,
+    this.id,
+    this.repositoryDocumentId,
+  });
 
   final String name;
+  final int? id;
+  final int? repositoryDocumentId;
 }
 
 @immutable

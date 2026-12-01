@@ -12,6 +12,7 @@ import 'package:swr_pmis_mobile/src/features/mail/domain/mail_parse.dart';
 import 'package:swr_pmis_mobile/src/features/mail/domain/mail_thread.dart';
 import 'package:swr_pmis_mobile/src/features/mail/presentation/pages/mail_compose_page.dart';
 import 'package:swr_pmis_mobile/src/features/mail/presentation/providers/mail_providers.dart';
+import 'package:swr_pmis_mobile/src/features/mail/presentation/widgets/mail_thread_attachments.dart';
 import 'package:swr_pmis_mobile/src/features/mail/presentation/widgets/mail_ui_helpers.dart';
 
 /// Opens the shared mail thread preview page.
@@ -35,6 +36,7 @@ Future<void> openMailThreadPage(
       builder: (BuildContext context) => MailThreadPage(
         mailId: id,
         meta: header,
+        listMessage: message,
         markAsRead: markAsRead,
         localMessages: localMessages,
       ),
@@ -47,12 +49,14 @@ class MailThreadPage extends ConsumerStatefulWidget {
     super.key,
     this.mailId,
     this.meta,
+    this.listMessage,
     this.markAsRead = false,
     this.localMessages,
   });
 
   final int? mailId;
   final MailThreadHeaderMeta? meta;
+  final MailMessage? listMessage;
   final bool markAsRead;
   final List<MailThreadMessage>? localMessages;
 
@@ -102,7 +106,7 @@ class _MailThreadPageState extends ConsumerState<MailThreadPage> {
     if (local != null) {
       return _ThreadScaffold(
         meta: widget.meta,
-        messages: local,
+        messages: applyListMessageAttachmentsToThread(local, widget.listMessage),
         loading: false,
         error: null,
         onRetry: null,
@@ -146,7 +150,10 @@ class _MailThreadPageState extends ConsumerState<MailThreadPage> {
       ),
       data: (List<MailThreadMessage> messages) => _ThreadScaffold(
         meta: widget.meta,
-        messages: messages,
+        messages: applyListMessageAttachmentsToThread(
+          messages,
+          widget.listMessage,
+        ),
         loading: false,
         error: null,
         onRetry: null,
@@ -501,24 +508,7 @@ class _ThreadMessageCard extends StatelessWidget {
         ),
         if (message.attachments.isNotEmpty) ...<Widget>[
           const SizedBox(height: 12),
-          Text(
-            'Attachments',
-            style: TextStyle(
-              fontWeight: FontWeight.w700,
-              color: MailTheme.heading(context),
-            ),
-          ),
-          const SizedBox(height: 6),
-          for (final MailThreadAttachment file in message.attachments)
-            ListTile(
-              dense: true,
-              contentPadding: EdgeInsets.zero,
-              leading: Icon(
-                Icons.insert_drive_file_outlined,
-                color: MailTheme.pillForeground(context),
-              ),
-              title: Text(file.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-            ),
+          MailThreadAttachmentsSection(attachments: message.attachments),
         ],
       ],
     );

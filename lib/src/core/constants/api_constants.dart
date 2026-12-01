@@ -684,6 +684,14 @@ class ApiConstants {
   /// Thread messages for preview: `GET /api/mail/{mailId}/thread`.
   static String mailThreadPath(int mailId) => '/api/mail/$mailId/thread';
 
+  /// Mail attachment bytes for preview: `GET /api/mail/attachment/{attachmentId}`.
+  static String mailAttachmentPath(int attachmentId) =>
+      '/api/mail/attachment/$attachmentId';
+
+  /// Mail attachment download: `GET /api/mail/attachment/{attachmentId}/download`.
+  static String mailAttachmentDownloadPath(int attachmentId) =>
+      '/api/mail/attachment/$attachmentId/download';
+
   static String documentsRepositoryFolderPath(int folderId) =>
       '/api/documents/repository/folder/$folderId';
 

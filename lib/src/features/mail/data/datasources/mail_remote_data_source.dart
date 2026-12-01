@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -106,6 +107,71 @@ class MailRemoteDataSource {
       ApiConstants.mailThreadPath(mailId),
     );
     return parseMailThread(response.data);
+  }
+
+  Future<({Uint8List bytes, String fileName})> fetchAttachment({
+    required int attachmentId,
+    required bool preview,
+    required String fallbackName,
+  }) async {
+    if (attachmentId <= 0) {
+      throw StateError('Attachment is not available.');
+    }
+    final String path = preview
+        ? ApiConstants.mailAttachmentPath(attachmentId)
+        : ApiConstants.mailAttachmentDownloadPath(attachmentId);
+    final Response<List<int>> response = await _dio.get<List<int>>(
+      path,
+      options: Options(responseType: ResponseType.bytes),
+    );
+    final List<int>? data = response.data;
+    if (data == null || data.isEmpty) {
+      throw StateError(
+        preview
+            ? 'Unable to preview this file.'
+            : 'Unable to download this file.',
+      );
+    }
+    return (
+      bytes: Uint8List.fromList(data),
+      fileName: _fileNameFromResponse(response, fallback: fallbackName),
+    );
+  }
+
+  String _fileNameFromResponse(
+    Response<List<int>> response, {
+    required String fallback,
+  }) {
+    final Object? raw = response.headers.value('content-disposition');
+    if (raw is! String || raw.trim().isEmpty) {
+      return fallback;
+    }
+    final RegExpMatch? utf8Match = RegExp(
+      "filename\\*=UTF-8''([^;]+)",
+      caseSensitive: false,
+    ).firstMatch(raw);
+    if (utf8Match != null) {
+      final String encoded = utf8Match.group(1)?.trim() ?? '';
+      if (encoded.isNotEmpty) {
+        try {
+          final String decoded = Uri.decodeComponent(encoded);
+          if (decoded.isNotEmpty) {
+            return decoded;
+          }
+        } on Object {
+          // Fall through.
+        }
+      }
+    }
+    final RegExpMatch? plainMatch = RegExp(
+      r'filename="?([^";]+)"?',
+      caseSensitive: false,
+    ).firstMatch(raw);
+    final String? plain = plainMatch?.group(1)?.trim();
+    if (plain != null && plain.isNotEmpty) {
+      return plain;
+    }
+    return fallback;
   }
 
   Future<String> moveToTrash({required int mailId}) async {
