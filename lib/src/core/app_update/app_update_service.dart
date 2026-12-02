@@ -4,8 +4,10 @@ import 'package:firebase_remote_config/firebase_remote_config.dart';
 import 'package:flutter/foundation.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:swr_pmis_mobile/src/core/app_update/app_update_check_gate.dart';
 import 'package:swr_pmis_mobile/src/core/app_update/app_update_config.dart';
 import 'package:swr_pmis_mobile/src/core/app_update/app_version_utils.dart';
+import 'package:swr_pmis_mobile/src/core/config/environment.dart';
 import 'package:swr_pmis_mobile/src/core/firebase/remote_config_initializer.dart';
 
 class AppUpdateService {
@@ -19,6 +21,13 @@ class AppUpdateService {
   Future<AppUpdateConfig> evaluate() async {
     final PackageInfo info = await PackageInfo.fromPlatform();
     final String currentVersion = info.version.trim();
+
+    if (!shouldCheckForAppUpdate(
+      isQa: Environment.isQa,
+      isReleaseMode: kReleaseMode,
+    )) {
+      return _none(currentVersion);
+    }
 
     if (kIsWeb || (!Platform.isAndroid && !Platform.isIOS)) {
       return _none(currentVersion);
