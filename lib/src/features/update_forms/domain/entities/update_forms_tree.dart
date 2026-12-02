@@ -10,7 +10,9 @@ class UpdateFormsTree {
 
   factory UpdateFormsTree.fromApi(List<Map<String, dynamic>> items) {
     return UpdateFormsTree(
-      forms: filterHiddenUpdateForms(parseFormMenu(items)),
+      forms: filterHiddenUpdateForms(
+        parseFormMenu(items, promoteParentsWithMobileChildren: true),
+      ),
     );
   }
 }

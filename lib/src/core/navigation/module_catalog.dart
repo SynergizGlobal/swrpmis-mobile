@@ -303,6 +303,20 @@ class ModuleCatalog {
 
   static const Set<String> _hiddenMenuIds = <String>{'help', 'land'};
 
+  /// Update Forms folder modules (Material Receipts, QTR, NCR, …).
+  static AppModule? moduleById(String id) {
+    final String key = id.trim().toLowerCase();
+    if (key.isEmpty) {
+      return null;
+    }
+    for (final AppModule module in all) {
+      if (module.id.toLowerCase() == key) {
+        return module;
+      }
+    }
+    return null;
+  }
+
   static List<AppModule> byGroup(ModuleGroup group) {
     return all
         .where((AppModule module) => module.group == group)

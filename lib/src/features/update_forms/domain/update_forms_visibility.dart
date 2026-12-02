@@ -10,10 +10,30 @@ const Set<String> _hiddenQualityInspectionKeys = <String>{
   'qualityobservations',
 };
 
+/// Top-level Update Forms modules hidden on mobile (QA and prod).
+const Set<String> _hiddenUpdateFormModuleKeys = <String>{
+  'landacquisition',
+  'landacquisation',
+};
+
 List<FormMenuNode> filterHiddenUpdateForms(List<FormMenuNode> forms) {
   return <FormMenuNode>[
-    for (final FormMenuNode node in forms) _filterNode(node),
+    for (final FormMenuNode node in forms)
+      if (!_isHiddenUpdateFormModule(node)) _filterNode(node),
   ];
+}
+
+bool _isHiddenUpdateFormModule(FormMenuNode node) {
+  for (final String key in <String>[
+    _compact(node.webFormUrl),
+    _compact(node.mobileFormUrl),
+    _compact(node.formName),
+  ]) {
+    if (key.isNotEmpty && _hiddenUpdateFormModuleKeys.contains(key)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 FormMenuNode _filterNode(FormMenuNode node) {
@@ -50,7 +70,9 @@ bool _isQualityInspectionsGroup(FormMenuNode node) {
   final String compactName = _compact(name);
   final String compactUrl = _compact(node.webFormUrl);
   return name == 'quality inspections' ||
+      name == 'quality inspection' ||
       compactName == 'qualityinspections' ||
+      compactName == 'qualityinspection' ||
       compactUrl == 'quality' ||
       compactUrl == 'qualityinspections';
 }

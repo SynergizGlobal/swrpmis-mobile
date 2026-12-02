@@ -32,9 +32,15 @@ const Map<String, String> _updateFormAliases = <String, String>{
   'p6newdata': 'forms-p6',
   'p6-new-data': 'forms-p6',
   'p6': 'forms-p6',
+  'materialreceipts': 'forms-quality',
+  'material-receipts': 'forms-quality',
 };
 
 String? updateFormRouteName(FormMenuNode node) {
+  if (node.isExpandable) {
+    return null;
+  }
+
   final String url = _segment(node.webFormUrl);
   final String compactUrl = _compact(url);
   final String mobileUrl = _segment(node.mobileFormUrl);
@@ -64,6 +70,8 @@ String? updateFormRouteName(FormMenuNode node) {
     final String path = _segment(module.routePath);
     final String compactId = _compact(id);
     final String compactPath = _compact(path);
+    final String title = module.title.trim().toLowerCase();
+    final String compactTitle = _compact(title);
     if (_urlMatchesModule(
       url: url,
       compactUrl: compactUrl,
@@ -84,7 +92,8 @@ String? updateFormRouteName(FormMenuNode node) {
     )) {
       return module.routeName;
     }
-    if (name.isNotEmpty && name == module.title.trim().toLowerCase()) {
+    if (name.isNotEmpty &&
+        (name == title || compactName == compactTitle)) {
       return module.routeName;
     }
   }

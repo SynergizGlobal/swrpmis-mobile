@@ -7,18 +7,21 @@ class ModuleGridPage extends StatelessWidget {
   const ModuleGridPage({
     super.key,
     required this.title,
-    required this.group,
-  });
+    this.group,
+    this.modules,
+  }) : assert(group != null || modules != null);
 
   final String title;
-  final ModuleGroup group;
+  final ModuleGroup? group;
+  final List<AppModule>? modules;
 
   @override
   Widget build(BuildContext context) {
-    final List<AppModule> modules = ModuleCatalog.byGroup(group);
+    final List<AppModule> moduleList =
+        modules ?? ModuleCatalog.byGroup(group!);
     return ListView.separated(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
-      itemCount: modules.length + 1,
+      itemCount: moduleList.length + 1,
       separatorBuilder: (_, _) => const SizedBox(height: 10),
       itemBuilder: (BuildContext context, int index) {
         if (index == 0) {
@@ -32,7 +35,7 @@ class ModuleGridPage extends StatelessWidget {
             ),
           );
         }
-        final AppModule module = modules[index - 1];
+        final AppModule module = moduleList[index - 1];
         return AppActionCard(
           title: module.title,
           subtitle: module.subtitle,

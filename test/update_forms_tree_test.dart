@@ -9,11 +9,10 @@ void main() {
     final UpdateFormsTree tree = UpdateFormsTree.fromApi(_sampleForms());
     final Set<String> names = _names(tree.forms);
 
-    expect(names, isNot(contains('Quality Inspections')));
     expect(names, isNot(contains('Modify Actuals')));
+    expect(names, isNot(contains('Land Acquisition')));
     expect(names, isNot(contains('Land Acquisition process')));
     expect(names, isNot(contains('Add Land Details')));
-    expect(names, isNot(contains('Inspection Checklist')));
     expect(names, isNot(contains('Closed Update')));
     expect(names, isNot(contains('Blank Mobile')));
 
@@ -24,7 +23,17 @@ void main() {
         'Works',
         'Execution & Monitoring',
         'Design & Drawing',
+        'Quality Inspections',
       ]),
+    );
+
+    final FormMenuNode quality = tree.forms.firstWhere(
+      (FormMenuNode node) => node.formName == 'Quality Inspections',
+    );
+    expect(quality.isExpandable, isTrue);
+    expect(
+      quality.children.map((FormMenuNode node) => node.formName),
+      <String>['Inspection Checklist'],
     );
 
     final FormMenuNode works = tree.forms.firstWhere(
@@ -51,13 +60,6 @@ void main() {
       ],
     );
 
-    final FormMenuNode land = tree.forms.firstWhere(
-      (FormMenuNode node) => node.formName == 'Land Acquisition',
-    );
-    expect(land.webFormUrl, 'land-acquisition');
-    expect(land.children, isEmpty);
-    expect(land.isExpandable, isFalse);
-
     final FormMenuNode design = tree.forms.firstWhere(
       (FormMenuNode node) => node.formName == 'Design & Drawing',
     );
@@ -82,8 +84,13 @@ void main() {
     final FormMenuNode design = tree.forms.firstWhere(
       (FormMenuNode node) => node.formName == 'Design & Drawing',
     );
-    final FormMenuNode land = tree.forms.firstWhere(
-      (FormMenuNode node) => node.formName == 'Land Acquisition',
+    const FormMenuNode land = FormMenuNode(
+      formId: '9',
+      formName: 'Land Acquisition',
+      webFormUrl: 'land-acquisition',
+      mobileFormUrl: '',
+      priority: 9,
+      children: <FormMenuNode>[],
     );
 
     expect(updateFormRouteName(projects.children.single), 'works-projects');
@@ -152,6 +159,53 @@ void main() {
       ModuleCatalog.byRouteName('forms-structure-form')?.routePath,
       '/module/structure-form',
     );
+  });
+
+  test('Quality Inspections parent does not open hub route', () {
+    final UpdateFormsTree tree = UpdateFormsTree.fromApi(_qualityInspectionForms());
+    final FormMenuNode quality = tree.forms.single;
+
+    expect(quality.formName, 'Quality Inspections');
+    expect(quality.isExpandable, isTrue);
+    expect(quality.webFormUrl, isEmpty);
+    expect(
+      quality.children.map((FormMenuNode node) => node.formName),
+      <String>[
+        'Material Receipts',
+        'Quality Test Register',
+        'NCR/Observations',
+      ],
+    );
+    expect(updateFormRouteName(quality), isNull);
+
+    const FormMenuNode leafByUrl = FormMenuNode(
+      formId: '8',
+      formName: 'Other label',
+      webFormUrl: 'quality',
+      mobileFormUrl: '',
+      priority: 1,
+      children: <FormMenuNode>[],
+    );
+    const FormMenuNode leafByName = FormMenuNode(
+      formId: '8',
+      formName: 'Quality Inspections',
+      webFormUrl: '',
+      mobileFormUrl: '',
+      priority: 1,
+      children: <FormMenuNode>[],
+    );
+    const FormMenuNode leafSingular = FormMenuNode(
+      formId: '8',
+      formName: 'Quality Inspection',
+      webFormUrl: '',
+      mobileFormUrl: '',
+      priority: 1,
+      children: <FormMenuNode>[],
+    );
+
+    expect(updateFormRouteName(leafByUrl), isNull);
+    expect(updateFormRouteName(leafByName), isNull);
+    expect(updateFormRouteName(leafSingular), isNull);
   });
 
   test('Material Receipts under Quality Inspections routes to forms-quality', () {
@@ -307,6 +361,93 @@ void main() {
       isTrue,
     );
   });
+}
+
+List<Map<String, dynamic>> _qualityInspectionForms() {
+  return <Map<String, dynamic>>[
+  // Live getUpdateForms Quality Inspections (formId 1394).
+    _form(
+      formId: 1394,
+      formName: 'Quality Inspections',
+      webFormUrl: null,
+      mobileFormUrl: null,
+      priority: 8,
+      displayInMobile: 'Yes',
+      parentId: 1394,
+      formsSubMenu: <Map<String, dynamic>>[
+        _form(
+          formId: 1396,
+          formName: 'Material Receipts',
+          webFormUrl: 'materialreceipts',
+          mobileFormUrl: null,
+          priority: 1,
+          displayInMobile: null,
+          parentId: 1394,
+          parentName: 'Quality Inspections',
+        ),
+        _form(
+          formId: 1397,
+          formName: 'Quality Test Master',
+          webFormUrl: 'quality-test-master',
+          mobileFormUrl: null,
+          priority: 2,
+          displayInMobile: null,
+          parentId: 1394,
+          parentName: 'Quality Inspections',
+        ),
+        _form(
+          formId: 1399,
+          formName: 'Structure Reference Master',
+          webFormUrl: 'structure-reference-master',
+          mobileFormUrl: null,
+          priority: 3,
+          displayInMobile: null,
+          parentId: 1394,
+          parentName: 'Quality Inspections',
+        ),
+        _form(
+          formId: 1402,
+          formName: 'Test Generation Simulator',
+          webFormUrl: 'test-generation-simulator',
+          mobileFormUrl: null,
+          priority: 4,
+          displayInMobile: null,
+          parentId: 1394,
+          parentName: 'Quality Inspections',
+        ),
+        _form(
+          formId: 1403,
+          formName: 'Quality Obligations',
+          webFormUrl: 'quality-obligations',
+          mobileFormUrl: null,
+          priority: 5,
+          displayInMobile: null,
+          parentId: 1394,
+          parentName: 'Quality Inspections',
+        ),
+        _form(
+          formId: 1398,
+          formName: 'Quality Test Register',
+          webFormUrl: 'qualitytestregister',
+          mobileFormUrl: null,
+          priority: 6,
+          displayInMobile: null,
+          parentId: 1394,
+          parentName: 'Quality Inspections',
+        ),
+        _form(
+          formId: 1400,
+          formName: 'NCR/Observations',
+          webFormUrl: 'ncr-observations',
+          mobileFormUrl: null,
+          priority: 7,
+          displayInMobile: null,
+          parentId: 1394,
+          parentName: 'Quality Inspections',
+        ),
+      ],
+    ),
+  ];
 }
 
 Set<String> _names(List<FormMenuNode> nodes) {
@@ -499,8 +640,8 @@ List<Map<String, dynamic>> _sampleForms() {
 Map<String, dynamic> _form({
   required int formId,
   required String formName,
-  String webFormUrl = '',
-  String mobileFormUrl = '',
+  Object? webFormUrl = '',
+  Object? mobileFormUrl = '',
   Object? priority,
   String statusId = 'Active',
   Object? displayInMobile = 'Yes',

@@ -44,6 +44,7 @@ import 'package:swr_pmis_mobile/src/features/mail/domain/mail_list.dart';
 import 'package:swr_pmis_mobile/src/features/mail/presentation/pages/mail_compose_page.dart';
 import 'package:swr_pmis_mobile/src/features/mail/presentation/pages/mail_module_page.dart';
 import 'package:swr_pmis_mobile/src/features/mail/presentation/pages/mail_repository_page.dart';
+import 'package:swr_pmis_mobile/src/features/modules/presentation/pages/module_grid_page.dart';
 import 'package:swr_pmis_mobile/src/features/modules/presentation/pages/module_placeholder_page.dart';
 import 'package:swr_pmis_mobile/src/features/modules/presentation/pages/update_forms_page.dart';
 import 'package:swr_pmis_mobile/src/features/more/presentation/pages/more_page.dart';
@@ -908,6 +909,20 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             },
           ),
         ],
+      ),
+      GoRoute(
+        path: '/module/quality',
+        name: 'forms-quality-group',
+        pageBuilder: (BuildContext context, GoRouterState state) {
+          final AppModule quality = ModuleCatalog.moduleById('quality')!;
+          return fadeSlidePage(
+            key: state.pageKey,
+            child: ModuleGridPage(
+              title: quality.title,
+              modules: quality.children,
+            ),
+          );
+        },
       ),
       ...ModuleCatalog.routable.where((AppModule module) => module.id != 'mail').map((
         AppModule module,

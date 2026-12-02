@@ -88,6 +88,15 @@ class _UpdateFormsPageState extends ConsumerState<UpdateFormsPage> {
   Future<void> _open(FormMenuNode node) async {
     final String? routeName = updateFormRouteName(node);
     if (routeName == null) {
+      if (!mounted) {
+        return;
+      }
+      final String label = node.formName.trim().isEmpty
+          ? 'This form'
+          : node.formName.trim();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('$label is not available on mobile yet.')),
+      );
       return;
     }
     context.pushNamed(routeName);

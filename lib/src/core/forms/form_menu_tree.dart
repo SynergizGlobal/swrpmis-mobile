@@ -21,12 +21,14 @@ class FormMenuNode {
 List<FormMenuNode> parseFormMenu(
   List<Map<String, dynamic>> items, {
   bool includeNullDisplayInMobile = false,
+  bool promoteParentsWithMobileChildren = false,
 }) {
   final List<FormMenuNode> forms = <FormMenuNode>[];
   for (final Map<String, dynamic> item in items) {
     final FormMenuNode? node = _visibleParent(
       item,
       includeNullDisplayInMobile: includeNullDisplayInMobile,
+      promoteParentsWithMobileChildren: promoteParentsWithMobileChildren,
     );
     if (node != null) {
       forms.add(node);
@@ -39,20 +41,22 @@ List<FormMenuNode> parseFormMenu(
 FormMenuNode? _visibleParent(
   Map<String, dynamic> json, {
   required bool includeNullDisplayInMobile,
+  required bool promoteParentsWithMobileChildren,
 }) {
+  final List<FormMenuNode> children = _childrenFromSubMenu(
+    json,
+    includeNullDisplayInMobile: includeNullDisplayInMobile,
+  );
   if (!_isListed(
     json,
     includeNullDisplayInMobile: includeNullDisplayInMobile,
   )) {
-    return null;
+    if (!promoteParentsWithMobileChildren || children.isEmpty) {
+      return null;
+    }
+    return _node(json, children);
   }
-  return _node(
-    json,
-    _childrenFromSubMenu(
-      json,
-      includeNullDisplayInMobile: includeNullDisplayInMobile,
-    ),
-  );
+  return _node(json, children);
 }
 
 List<FormMenuNode> _childrenFromSubMenu(
@@ -61,9 +65,10 @@ List<FormMenuNode> _childrenFromSubMenu(
 }) {
   final List<FormMenuNode> children = <FormMenuNode>[];
   for (final Map<String, dynamic> child in _maps(json['formsSubMenu'])) {
+    // Unset displayInMobile on submenu rows inherits visibility from the parent.
     final FormMenuNode? node = _visibleChild(
       child,
-      includeNullDisplayInMobile: includeNullDisplayInMobile,
+      includeNullDisplayInMobile: true,
     );
     if (node != null) {
       children.add(node);
