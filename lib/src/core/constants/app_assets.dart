@@ -35,6 +35,9 @@ class AppAssets {
   static const String loaderSuccessWhiteLottie =
       'assets/animations/loader-success-white.json';
 
+  static const String chainageCoordinatesTemplate =
+      'assets/templates/Chainage_wise_Coordinates_Template.xlsx';
+
   static const List<String> loginSlides = <String>[
     'assets/login_slides/train1.jpg',
     'assets/login_slides/train2.jpg',

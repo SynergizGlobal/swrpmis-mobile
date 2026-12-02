@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:swr_pmis_mobile/src/core/network/api_response_reader.dart';
 
 String userFriendlyErrorMessage(DioException error) {
   switch (error.type) {
@@ -15,6 +16,10 @@ String userFriendlyErrorMessage(DioException error) {
       }
       if (code != null && code >= 500) {
         return 'Server error. Please try again later.';
+      }
+      final String? fromBody = messageFromDioErrorBody(error);
+      if (fromBody != null && fromBody.isNotEmpty) {
+        return fromBody;
       }
       final dynamic data = error.response?.data;
       if (data is Map && data['message'] != null) {

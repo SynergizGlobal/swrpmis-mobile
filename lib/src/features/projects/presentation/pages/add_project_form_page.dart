@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:dio/dio.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -6,12 +8,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:swr_pmis_mobile/src/app/theme/app_theme.dart';
+import 'package:swr_pmis_mobile/src/core/constants/app_assets.dart';
 import 'package:swr_pmis_mobile/src/core/network/user_friendly_error_message.dart';
 import 'package:swr_pmis_mobile/src/core/widgets/app_button_lottie.dart';
 import 'package:swr_pmis_mobile/src/core/widgets/app_fullscreen_loader.dart';
 import 'package:swr_pmis_mobile/src/core/widgets/app_dialog.dart';
 import 'package:swr_pmis_mobile/src/features/projects/data/datasources/project_remote_data_source.dart';
+import 'package:swr_pmis_mobile/src/features/projects/domain/project_add_payload.dart';
 import 'package:swr_pmis_mobile/src/features/projects/domain/project_form.dart';
 import 'package:swr_pmis_mobile/src/features/projects/domain/project_list.dart';
 import 'package:swr_pmis_mobile/src/features/projects/presentation/providers/project_form_provider.dart';
@@ -80,6 +86,7 @@ class _AddProjectFormPageState extends ConsumerState<AddProjectFormPage> {
   bool _saving = false;
   bool _checkingName = false;
   bool _uploadingKmz = false;
+  bool _downloadingTemplate = false;
   String? _nameExistsError;
   String _originalName = '';
 
@@ -353,89 +360,51 @@ class _AddProjectFormPageState extends ConsumerState<AddProjectFormPage> {
     return null;
   }
 
-  Map<String, dynamic> _buildPayload() {
-    final List<String> blockNames = <String>[];
-    final List<String> blockFrom = <String>[];
-    final List<String> blockTo = <String>[];
-    final List<dynamic> blockDates = <dynamic>[];
-    for (final _BlockDraft draft in _blocks) {
-      final String name = draft.name.text.trim();
-      final String from = draft.from.text.trim();
-      final String to = draft.to.text.trim();
-      if (name.isEmpty && from.isEmpty && to.isEmpty) {
-        continue;
-      }
-      blockNames.add(name);
-      blockFrom.add(from);
-      blockTo.add(to);
-      blockDates.add(draft.commissioningDate);
-    }
-    final List<dynamic> completionDates = <dynamic>[];
-    final List<dynamic> estimatedCosts = <dynamic>[];
-    final List<dynamic> revisedDates = <dynamic>[];
-    for (final _CostDraft draft in _costs) {
-      final String cost = draft.estimatedCost.text.trim();
-      if (draft.date == null && cost.isEmpty && draft.revisedDate == null) {
-        continue;
-      }
-      completionDates.add(
-        draft.date == null ? null : formatProjectApiDate(draft.date),
-      );
-      estimatedCosts.add(parseProjectNumber(cost));
-      revisedDates.add(
-        draft.revisedDate == null
-            ? null
-            : formatProjectApiDate(draft.revisedDate),
-      );
-    }
-    if (completionDates.isEmpty) {
-      completionDates.add(null);
-      estimatedCosts.add(null);
-      revisedDates.add(null);
-    }
-    final Map<String, dynamic> body = <String, dynamic>{
-      'project_name': _name.text.trim(),
-      'plan_head_number': _planHead.text.trim(),
-      'project_status': _status.trim(),
-      'project_type_id': _typeId.trim(),
-      'railway_zone': _railwayZone.trim(),
-      'pb_item_number': _nullableString(_pbItem.text),
-      'sanctioned_year': _sanctionedYear.trim(),
-      'sanctioned_amount': parseProjectNumber(_sanctionedAmount.text),
-      'sanctioned_commissioning_date': formatProjectApiDate(_sanctionedDate),
-      'actual_completion_cost': parseProjectNumber(_actualCost.text),
-      'actual_completion_date': _actualCompletionDate == null
-          ? null
-          : formatProjectApiDate(_actualCompletionDate),
-      'benefits': _nullableString(_benefits.text),
-      'remarks': _nullableString(_remarks.text),
-      'division_id': _nullableString(_divisionId),
-      'section_id': _nullableString(_sectionId),
-      'from_chainage': parseProjectNumber(_fromChainage.text),
-      'to_chainage': parseProjectNumber(_toChainage.text),
-      'proposed_length': _nullableString(_proposedLength.text),
-      'block_section_names': blockNames,
-      'block_from_chainages': blockFrom,
-      'block_to_chainages': blockTo,
-      'block_commissioning_dates': blockDates.isEmpty
-          ? <dynamic>[null]
-          : blockDates,
-      'completion_dates': completionDates,
-      'estimated_completion_costs': estimatedCosts,
-      'revised_completion_dates': revisedDates,
-      'financial_years': <dynamic>[null],
-      'railways': <dynamic>[null],
-      'pink_book_item_numbers': <dynamic>[null],
-    };
-    if (_editing) {
-      body['project_id'] = _projectId;
-    }
-    return body;
+  ProjectAddPayloadInput _payloadInput() {
+    return ProjectAddPayloadInput(
+      projectName: _name.text,
+      planHeadNumber: _planHead.text,
+      projectStatus: _status,
+      projectTypeId: _typeId,
+      railwayZone: _railwayZone,
+      sanctionedYear: _sanctionedYear,
+      sanctionedAmount: parseProjectNumber(_sanctionedAmount.text),
+      sanctionedCommissioningDate: _sanctionedDate,
+      pbItemNumber: _pbItem.text,
+      actualCompletionCost: parseProjectNumber(_actualCost.text),
+      actualCompletionDate: _actualCompletionDate,
+      benefits: _benefits.text,
+      remarks: _remarks.text,
+      divisionId: _editing ? _divisionId : '',
+      sectionId: _editing ? _sectionId : '',
+      fromChainage: parseProjectNumber(_fromChainage.text),
+      toChainage: parseProjectNumber(_toChainage.text),
+      proposedLength: _proposedLength.text,
+      blockSections: _blocks
+          .map(
+            (_BlockDraft draft) => ProjectBlockSectionInput(
+              name: draft.name.text,
+              fromChainage: draft.from.text,
+              toChainage: draft.to.text,
+              commissioningDate: draft.commissioningDate,
+            ),
+          )
+          .toList(growable: false),
+      completionCosts: _costs
+          .map(
+            (_CostDraft draft) => ProjectCompletionCostInput(
+              date: draft.date,
+              estimatedCost: draft.estimatedCost.text,
+              revisedDate: draft.revisedDate,
+            ),
+          )
+          .toList(growable: false),
+      projectId: _editing ? _projectId : null,
+    );
   }
 
-  String? _nullableString(String raw) {
-    final String text = raw.trim();
-    return text.isEmpty ? null : text;
+  Map<String, dynamic> _buildPayload() {
+    return buildProjectAddRequestBody(_payloadInput());
   }
 
   Future<void> _submit() async {
@@ -469,7 +438,7 @@ class _AddProjectFormPageState extends ConsumerState<AddProjectFormPage> {
           _pendingKmzPath != null &&
           _pendingKmzPath!.isNotEmpty) {
         await remote.uploadChainages(
-          projectId: _projectId,
+          projectId: _editing ? _projectId : null,
           filePath: _pendingKmzPath!,
         );
       }
@@ -508,32 +477,116 @@ class _AddProjectFormPageState extends ConsumerState<AddProjectFormPage> {
   }
 
   Future<void> _downloadKmzTemplate() async {
-    await AppDialog.show(
-      context,
-      variant: AppDialogVariant.info,
-      title: 'Download Template',
-      message:
-          'KMZ / chainage template download API is not available yet.',
-    );
+    if (_downloadingTemplate || _saving || _uploadingKmz) {
+      return;
+    }
+    setState(() => _downloadingTemplate = true);
+    try {
+      final ByteData data = await rootBundle.load(
+        AppAssets.chainageCoordinatesTemplate,
+      );
+      final Uint8List bytes = data.buffer.asUint8List();
+      const String fileName = 'Chainage_wise_Coordinates_Template.xlsx';
+      final Directory directory = await getTemporaryDirectory();
+      final File local = File('${directory.path}/$fileName');
+      await local.writeAsBytes(bytes, flush: true);
+      if (!mounted) {
+        return;
+      }
+      await SharePlus.instance.share(
+        ShareParams(
+          files: <XFile>[
+            XFile(
+              local.path,
+              name: fileName,
+              mimeType:
+                  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            ),
+          ],
+        ),
+      );
+    } on Object catch (error) {
+      if (!mounted) {
+        return;
+      }
+      await AppDialog.show(
+        context,
+        variant: AppDialogVariant.error,
+        title: 'Download Template',
+        message: error.toString(),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _downloadingTemplate = false);
+      }
+    }
   }
 
   Future<void> _uploadKmz() async {
     if (_uploadingKmz || _saving) {
       return;
     }
-    if (!_editing) {
-      await AppDialog.show(
-        context,
-        variant: AppDialogVariant.info,
-        title: 'Upload',
-        message:
-            'Save the project first, then open Edit to upload a KMZ / chainage file.',
-      );
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (BuildContext sheetContext) {
+        return Padding(
+          padding: EdgeInsets.fromLTRB(
+            20,
+            16,
+            20,
+            16 + MediaQuery.paddingOf(sheetContext).bottom,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Text(
+                'KMZ file / Chainage-wise Coordinates Upload',
+                textAlign: TextAlign.center,
+                style: Theme.of(sheetContext).textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'Choose an .xlsx, .xls, .kmz, or .kml file to upload.',
+                textAlign: TextAlign.center,
+                style: Theme.of(sheetContext).textTheme.bodySmall,
+              ),
+              const SizedBox(height: 16),
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(0, AppTheme.fieldHeight),
+                ),
+                onPressed: () {
+                  Navigator.of(sheetContext).pop();
+                  _pickAndUploadChainagesFile();
+                },
+                child: const Text('Choose file & upload'),
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton(
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(0, AppTheme.fieldHeight),
+                ),
+                onPressed: () => Navigator.of(sheetContext).pop(),
+                child: const Text('Cancel'),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _pickAndUploadChainagesFile() async {
+    if (_uploadingKmz || _saving) {
       return;
     }
     final FilePickerResult? picked = await FilePicker.platform.pickFiles(
-      type: FileType.custom,
-      allowedExtensions: const <String>['kmz', 'kml', 'xlsx', 'xls', 'csv'],
+      type: FileType.any,
       withData: false,
     );
     final String? path = picked?.files.single.path;
@@ -549,16 +602,17 @@ class _AddProjectFormPageState extends ConsumerState<AddProjectFormPage> {
       _uploadingKmz = true;
     });
     try {
+      final String? id = _editing ? _projectId : null;
       final String message = await ref
           .read(projectRemoteDataSourceProvider)
-          .uploadChainages(projectId: _projectId, filePath: path);
+          .uploadChainages(projectId: id, filePath: path);
       if (!mounted) {
         return;
       }
       await AppDialog.show(
         context,
-        variant: AppDialogVariant.success,
-        title: 'Upload',
+        variant: AppDialogVariant.info,
+        title: 'KMZ file / Chainage-wise Coordinates Upload',
         message: message,
       );
       setState(() {
@@ -572,7 +626,7 @@ class _AddProjectFormPageState extends ConsumerState<AddProjectFormPage> {
       await AppDialog.show(
         context,
         variant: AppDialogVariant.error,
-        title: 'Upload',
+        title: 'KMZ file / Chainage-wise Coordinates Upload',
         message: error is DioException
             ? userFriendlyErrorMessage(error)
             : error is StateError
@@ -638,7 +692,7 @@ class _AddProjectFormPageState extends ConsumerState<AddProjectFormPage> {
   }
 
   Widget _form() {
-    final bool busy = _saving || _uploadingKmz;
+    final bool busy = _saving || _uploadingKmz || _downloadingTemplate;
     return Column(
       children: <Widget>[
         Expanded(
@@ -678,7 +732,9 @@ class _AddProjectFormPageState extends ConsumerState<AddProjectFormPage> {
                   selectedId: _railwayZone,
                   onPick: (String id) async {
                     setState(() => _railwayZone = id);
-                    await _loadZoneDivisions(id, preserveSelection: false);
+                    if (_editing) {
+                      await _loadZoneDivisions(id, preserveSelection: false);
+                    }
                   },
                 ),
                 _text(
@@ -747,7 +803,8 @@ class _AddProjectFormPageState extends ConsumerState<AddProjectFormPage> {
                     decimal: true,
                   ),
                 ),
-                if (_zoneDivisions.isNotEmpty || _divisionId.isNotEmpty)
+                if (_editing &&
+                    (_zoneDivisions.isNotEmpty || _divisionId.isNotEmpty))
                   _dropdown(
                     label: 'Division',
                     options: _zoneDivisions.isNotEmpty
@@ -761,7 +818,8 @@ class _AddProjectFormPageState extends ConsumerState<AddProjectFormPage> {
                       });
                     },
                   ),
-                if (_master.sections.isNotEmpty || _sectionId.isNotEmpty)
+                if (_editing &&
+                    (_master.sections.isNotEmpty || _sectionId.isNotEmpty))
                   _dropdown(
                     label: 'Section',
                     options: _sectionOptions,
@@ -805,19 +863,30 @@ class _AddProjectFormPageState extends ConsumerState<AddProjectFormPage> {
                 ),
               ],
               const SizedBox(height: 12),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
+              Row(
                 children: <Widget>[
-                  FilledButton(
-                    onPressed: busy ? null : _downloadKmzTemplate,
-                    child: const Text('Download Template'),
+                  Expanded(
+                    child: FilledButton(
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(0, AppTheme.fieldHeight),
+                      ),
+                      onPressed: busy ? null : _downloadKmzTemplate,
+                      child: _downloadingTemplate
+                          ? const AppButtonLoader.white(height: 18)
+                          : const Text('Download Template'),
+                    ),
                   ),
-                  FilledButton(
-                    onPressed: busy ? null : _uploadKmz,
-                    child: _uploadingKmz
-                        ? const AppButtonLoader.white(height: 18)
-                        : const Text('Upload'),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: FilledButton(
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(0, AppTheme.fieldHeight),
+                      ),
+                      onPressed: busy ? null : _uploadKmz,
+                      child: _uploadingKmz
+                          ? const AppButtonLoader.white(height: 18)
+                          : const Text('Upload'),
+                    ),
                   ),
                 ],
               ),
@@ -826,6 +895,9 @@ class _AddProjectFormPageState extends ConsumerState<AddProjectFormPage> {
                 children: <Widget>[
                   Expanded(
                     child: FilledButton(
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(0, AppTheme.fieldHeight),
+                      ),
                       onPressed: busy ? null : _submit,
                       child: _saving
                           ? const AppButtonLoader.white(height: 18)
@@ -835,6 +907,9 @@ class _AddProjectFormPageState extends ConsumerState<AddProjectFormPage> {
                   const SizedBox(width: 12),
                   Expanded(
                     child: OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, AppTheme.fieldHeight),
+                      ),
                       onPressed: busy ? null : () => context.pop(false),
                       child: const Text('Cancel'),
                     ),
@@ -1013,7 +1088,7 @@ class _AddProjectFormPageState extends ConsumerState<AddProjectFormPage> {
                 controller: _blocks[i].name,
                 decoration: const InputDecoration(
                   isDense: true,
-                  hintText: 'Name',
+                  hintText: 'Enter Section Name',
                 ),
               ),
               TextField(

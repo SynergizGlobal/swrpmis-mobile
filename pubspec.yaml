@@ -59,6 +59,7 @@ flutter:
     - assets/brand/
     - assets/login_slides/
     - assets/animations/
+    - assets/templates/Chainage_wise_Coordinates_Template.xlsx
     - docs/swr-pmis-privacy-policy.html
 
 flutter_launcher_icons:

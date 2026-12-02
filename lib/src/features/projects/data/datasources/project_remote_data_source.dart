@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:swr_pmis_mobile/src/core/constants/api_constants.dart';
+import 'package:swr_pmis_mobile/src/core/network/api_response_reader.dart';
 import 'package:swr_pmis_mobile/src/core/network/dio_client.dart';
 import 'package:swr_pmis_mobile/src/features/projects/domain/project_form.dart';
 import 'package:swr_pmis_mobile/src/features/projects/domain/project_list.dart';
@@ -38,6 +39,8 @@ class ProjectRemoteDataSource {
       _get(ApiConstants.projectYearListPath),
       _safeGet(ApiConstants.projectDivisionsPath),
       _safeGet(ApiConstants.projectSectionsPath),
+      // Web Add Project also loads the full list on open (name/context parity).
+      _safeGet(ApiConstants.projectsListPath),
     ]);
     return ProjectFormMaster(
       projectTypes: parseProjectTypes(results[0]),
@@ -57,14 +60,21 @@ class ProjectRemoteDataSource {
     if (zone.isEmpty) {
       return const <ProjectOption>[];
     }
-    final Response<dynamic> response = await _dio.post<dynamic>(
+    Response<dynamic> response = await _dio.get<dynamic>(
       ApiConstants.projectGetDivisionsPath,
-      data: <String, dynamic>{'railwayZone': zone},
-      options: Options(
-        contentType: Headers.formUrlEncodedContentType,
-        validateStatus: (int? status) => status != null && status < 500,
-      ),
+      queryParameters: <String, dynamic>{'railwayZone': zone},
+      options: Options(validateStatus: (int? status) => status != null && status < 500),
     );
+    if (response.statusCode == 404 || response.statusCode == 405) {
+      response = await _dio.post<dynamic>(
+        ApiConstants.projectGetDivisionsPath,
+        data: <String, dynamic>{'railwayZone': zone},
+        options: Options(
+          contentType: Headers.formUrlEncodedContentType,
+          validateStatus: (int? status) => status != null && status < 500,
+        ),
+      );
+    }
     _ensureOk(response);
     return parseDivisions(response.data);
   }
@@ -120,36 +130,73 @@ class ProjectRemoteDataSource {
     final Response<dynamic> response = await _dio.delete<dynamic>(
       '${ApiConstants.projectDeletePath}/$id',
     );
-    return parseProjectMutationMessage(
-      response.data,
-      fallback: 'Project deleted successfully',
+    return messageFromResponse(
+      response,
+      fallback: 'Project deleted successfully.',
     );
   }
 
   Future<String> uploadChainages({
-    required String projectId,
+    String? projectId,
     required String filePath,
   }) async {
-    final String id = projectId.trim();
-    if (id.isEmpty) {
-      throw StateError('Missing project id for KMZ upload.');
-    }
     final String name = p.basename(filePath);
-    final FormData form = FormData.fromMap(<String, dynamic>{
-      'project_id_fk': id,
+    final Map<String, dynamic> fields = <String, dynamic>{
       'ProjectChainagesFile': await MultipartFile.fromFile(
         filePath,
         filename: name,
+        contentType: DioMediaType.parse(_chainagesMimeType(name)),
       ),
-    });
-    final Response<dynamic> response = await _dio.post<dynamic>(
-      ApiConstants.projectUploadChainagesPath,
-      data: form,
-    );
-    return parseProjectMutationMessage(
-      response.data,
-      fallback: 'Chainages uploaded successfully',
-    );
+    };
+    final String id = projectId?.trim() ?? '';
+    if (id.isNotEmpty) {
+      fields['project_id_fk'] = id;
+    }
+    final FormData form = FormData.fromMap(fields);
+    try {
+      final Response<dynamic> response = await _dio.post<dynamic>(
+        ApiConstants.projectUploadChainagesPath,
+        data: form,
+        options: Options(
+          sendTimeout: const Duration(minutes: 5),
+          receiveTimeout: const Duration(minutes: 5),
+        ),
+      );
+      return parseProjectMutationMessage(
+        response.data,
+        fallback: 'Chainages uploaded successfully',
+      );
+    } on DioException catch (error) {
+      final dynamic body = error.response?.data;
+      if (body != null) {
+        try {
+          return parseProjectMutationMessage(
+            body,
+            fallback: 'Chainages uploaded successfully',
+          );
+        } on StateError catch (stateError) {
+          throw StateError(stateError.message);
+        }
+      }
+      rethrow;
+    }
+  }
+
+  static String _chainagesMimeType(String fileName) {
+    switch (p.extension(fileName).toLowerCase()) {
+      case '.xlsx':
+        return 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+      case '.xls':
+        return 'application/vnd.ms-excel';
+      case '.kmz':
+        return 'application/vnd.google-earth.kmz';
+      case '.kml':
+        return 'application/vnd.google-earth.kml+xml';
+      case '.csv':
+        return 'text/csv';
+      default:
+        return 'application/octet-stream';
+    }
   }
 
   Future<dynamic> _get(String path) async {
