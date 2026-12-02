@@ -189,6 +189,33 @@ class _AddContractFormPageState extends ConsumerState<AddContractFormPage> {
     return value;
   }
 
+  List<ContractFormOption> _workStatusOptions() {
+    final List<ContractFormOption> base = _workStatuses.isNotEmpty
+        ? _workStatuses
+        : _master.workStatuses.isNotEmpty
+        ? _master.workStatuses
+        : contractWorkStatusOptions;
+    return _withOptionId(base, _workStatus);
+  }
+
+  List<ContractFormOption> _withOptionId(
+    List<ContractFormOption> options,
+    String selectedId,
+  ) {
+    final String id = selectedId.trim();
+    if (id.isEmpty ||
+        options.any(
+          (ContractFormOption option) =>
+              option.id.toLowerCase() == id.toLowerCase(),
+        )) {
+      return options;
+    }
+    return <ContractFormOption>[
+      ...options,
+      ContractFormOption(id: id, label: id),
+    ];
+  }
+
   String? _validateStep(AddContractStep step) {
     switch (step) {
       case AddContractStep.managers:
@@ -682,12 +709,14 @@ class _AddContractFormPageState extends ConsumerState<AddContractFormPage> {
       if (_bankFunded == 'Yes') ...<Widget>[
         _dropdown(
           label: 'Bank Name',
+          hintText: 'Select Bank',
           options: _master.banks,
           selectedId: _bankName,
           onPick: (String id) => setState(() => _bankName = id),
         ),
         _dropdown(
           label: 'Type of Review',
+          hintText: 'Select Type',
           options: _master.reviewTypes,
           selectedId: _reviewType,
           onPick: (String id) => setState(() => _reviewType = id),
@@ -831,9 +860,8 @@ class _AddContractFormPageState extends ConsumerState<AddContractFormPage> {
           ),
           _dropdown(
             label: 'Status of Work *',
-            options: _workStatuses.isNotEmpty
-                ? _workStatuses
-                : _master.workStatuses,
+            hintText: 'Select Status',
+            options: _workStatusOptions(),
             selectedId: _workStatus,
             onPick: (String id) => setState(() => _workStatus = id),
           ),
@@ -1418,11 +1446,21 @@ class _AddContractFormPageState extends ConsumerState<AddContractFormPage> {
     required List<ContractFormOption> options,
     required String selectedId,
     required ValueChanged<String> onPick,
+    String hintText = 'Select',
   }) {
-    final String? value = selectedId.isEmpty
+    final String trimmed = selectedId.trim();
+    final String? value = trimmed.isEmpty
         ? null
-        : options.any((ContractFormOption option) => option.id == selectedId)
-        ? selectedId
+        : options.any(
+            (ContractFormOption option) =>
+                option.id.toLowerCase() == trimmed.toLowerCase(),
+          )
+        ? options
+              .firstWhere(
+                (ContractFormOption option) =>
+                    option.id.toLowerCase() == trimmed.toLowerCase(),
+              )
+              .id
         : null;
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -1430,7 +1468,7 @@ class _AddContractFormPageState extends ConsumerState<AddContractFormPage> {
         key: ValueKey<String>('$label|$selectedId|${options.length}'),
         initialValue: value,
         isExpanded: true,
-        decoration: InputDecoration(labelText: label, hintText: 'Select'),
+        decoration: InputDecoration(labelText: label, hintText: hintText),
         items: <DropdownMenuItem<String>>[
           for (final ContractFormOption option in options)
             DropdownMenuItem<String>(

@@ -156,3 +156,20 @@ const List<ContractFormOption> contractCostUnitOptions = <ContractFormOption>[
   ContractFormOption(id: 'Lakh', label: 'Lakh'),
   ContractFormOption(id: 'Crore', label: 'Crore'),
 ];
+
+/// Matches web when the add-contract form master omits review types.
+const List<ContractFormOption> contractReviewTypeOptions =
+    <ContractFormOption>[
+  ContractFormOption(id: 'Prior', label: 'Prior'),
+  ContractFormOption(id: 'Post', label: 'Post'),
+];
+
+/// Matches web Status of Work when the form master omits the list.
+const List<ContractFormOption> contractWorkStatusOptions =
+    <ContractFormOption>[
+  ContractFormOption(id: 'Completed', label: 'Completed'),
+  ContractFormOption(id: 'In Progress', label: 'In Progress'),
+  ContractFormOption(id: 'Not Awarded', label: 'Not Awarded'),
+  ContractFormOption(id: 'Not Started', label: 'Not Started'),
+  ContractFormOption(id: 'Almost Completed', label: 'Almost Completed'),
+];

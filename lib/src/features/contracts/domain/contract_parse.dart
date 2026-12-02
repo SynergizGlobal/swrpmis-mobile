@@ -103,17 +103,33 @@ List<ContractOption> parseContractStatuses(dynamic data) {
 }
 
 List<ContractOption> parseContractWorkStatuses(dynamic data) {
-  return _options(data, (Map<String, dynamic> json) {
-    final String? value =
-        _text(json['status']) ??
-        _text(json['work_status_fk']) ??
-        _text(json['work_status']) ??
-        _text(json['status_of_work']);
-    if (value == null) {
-      return null;
-    }
-    return ContractOption(value: value, label: value);
-  });
+  final List<ContractFormOption> options = _formOptions(
+    data,
+    idKeys: const <String>[
+      'status',
+      'work_status_fk',
+      'work_status',
+      'status_of_work',
+      'id',
+      'name',
+    ],
+    labelKeys: const <String>[
+      'status',
+      'work_status',
+      'status_of_work',
+      'name',
+      'label',
+    ],
+    sortAlphabetically: false,
+  );
+  return options
+      .map(
+        (ContractFormOption option) => ContractOption(
+          value: option.id,
+          label: option.label,
+        ),
+      )
+      .toList(growable: false);
 }
 
 ({List<ContractRow> rows, int total}) parseContractList(dynamic data) {
@@ -196,6 +212,7 @@ ContractFormMaster parseContractFormMaster(dynamic data) {
     required List<String> idKeys,
     required List<String> labelKeys,
     List<String> metaKeys = const <String>[],
+    bool sortAlphabetically = true,
   }) {
     final Object? raw = _findList(root, keys);
     return _formOptions(
@@ -203,6 +220,7 @@ ContractFormMaster parseContractFormMaster(dynamic data) {
       idKeys: idKeys,
       labelKeys: labelKeys,
       metaKeys: metaKeys,
+      sortAlphabetically: sortAlphabetically,
     );
   }
 
@@ -331,29 +349,67 @@ ContractFormMaster parseContractFormMaster(dynamic data) {
     ],
     labelKeys: const <String>['contract_type', 'name', 'label'],
   );
-  final List<ContractFormOption> workStatuses = take(
+  final List<ContractFormOption> parsedWorkStatuses = take(
     const <String>[
       'statusList',
       'workStatusList',
+      'workStatusesList',
+      'workStatuses',
       'statuses',
-      'status_of_work',
+      'status_of_work_list',
+      'statusOfWorkList',
+      'work_status_list',
+      'executionStatusList',
     ],
     idKeys: const <String>[
       'status',
       'work_status_fk',
       'work_status',
+      'status_of_work',
       'id',
       'name',
     ],
-    labelKeys: const <String>['status', 'work_status', 'name', 'label'],
+    labelKeys: const <String>[
+      'status',
+      'work_status',
+      'status_of_work',
+      'name',
+      'label',
+    ],
+    sortAlphabetically: false,
   );
+  final List<ContractFormOption> workStatuses = parsedWorkStatuses.isNotEmpty
+      ? parsedWorkStatuses
+      : contractWorkStatusOptions;
   final List<ContractFormOption> banks = take(
-    const <String>['banksList', 'bankList', 'banks'],
-    idKeys: const <String>['bank_name', 'bank', 'id', 'name'],
+    const <String>[
+      'banksList',
+      'bankList',
+      'banks',
+      'bank_name_list',
+      'bankNameList',
+      'bank_names',
+      'bankNames',
+    ],
+    idKeys: const <String>[
+      'bank_name',
+      'bank_name_fk',
+      'bank',
+      'id',
+      'name',
+    ],
     labelKeys: const <String>['bank_name', 'bank', 'name', 'label'],
+    sortAlphabetically: false,
   );
-  final List<ContractFormOption> reviewTypes = take(
-    const <String>['reviewTypeList', 'reviewTypes', 'typeOfReviewList'],
+  final List<ContractFormOption> parsedReviewTypes = take(
+    const <String>[
+      'reviewTypeList',
+      'reviewTypes',
+      'typeOfReviewList',
+      'type_of_review_list',
+      'typeOfReview',
+      'review_type_list',
+    ],
     idKeys: const <String>['review_type', 'type_of_review', 'id', 'name'],
     labelKeys: const <String>[
       'review_type',
@@ -361,7 +417,11 @@ ContractFormMaster parseContractFormMaster(dynamic data) {
       'name',
       'label',
     ],
+    sortAlphabetically: false,
   );
+  final List<ContractFormOption> reviewTypes = parsedReviewTypes.isNotEmpty
+      ? parsedReviewTypes
+      : contractReviewTypeOptions;
   final List<ContractFormOption> bgTypes = take(
     const <String>['bgTypeList', 'bankGuaranteeTypes', 'bgTypes'],
     idKeys: const <String>['bg_type', 'bank_guarantee_type', 'id', 'name'],
@@ -492,38 +552,98 @@ List<ContractFormOption> _formOptions(
   required List<String> idKeys,
   required List<String> labelKeys,
   List<String> metaKeys = const <String>[],
+  bool sortAlphabetically = true,
 }) {
   final Map<String, ContractFormOption> unique =
       <String, ContractFormOption>{};
-  for (final Map<String, dynamic> json in _records(data)) {
-    final String id = _first(json, idKeys);
-    if (id.isEmpty) {
+  for (final dynamic row in _formRows(data)) {
+    final ContractFormOption? option = _contractFormOptionFromRow(
+      row,
+      idKeys: idKeys,
+      labelKeys: labelKeys,
+      metaKeys: metaKeys,
+    );
+    if (option == null) {
       continue;
     }
+    unique.putIfAbsent(
+      _contractOptionDedupeKey(option.id),
+      () => option,
+    );
+  }
+  final List<ContractFormOption> values = unique.values.toList();
+  if (sortAlphabetically) {
+    values.sort(
+      (ContractFormOption a, ContractFormOption b) =>
+          a.label.toLowerCase().compareTo(b.label.toLowerCase()),
+    );
+  }
+  return values;
+}
+
+String _contractOptionDedupeKey(String id) => id.trim().toLowerCase();
+
+ContractFormOption? _contractFormOptionFromRow(
+  dynamic row, {
+  required List<String> idKeys,
+  required List<String> labelKeys,
+  List<String> metaKeys = const <String>[],
+}) {
+  if (row is Map) {
+    final Map<String, dynamic> json = Map<String, dynamic>.from(row);
+    String id = _first(json, idKeys);
     String label = _first(json, labelKeys);
+    if (id.isEmpty) {
+      id = label;
+    }
     if (label.isEmpty) {
       label = id;
-    } else if (idKeys.contains('project_id_fk') ||
-        idKeys.contains('project_id')) {
+    }
+    if (id.isEmpty) {
+      return null;
+    }
+    if (idKeys.contains('project_id_fk') || idKeys.contains('project_id')) {
       if (label != id && !label.startsWith('$id ')) {
         label = '$id - $label';
       }
     }
-    unique.putIfAbsent(
-      id,
-      () => ContractFormOption(
-        id: id,
-        label: label,
-        meta: _first(json, metaKeys),
-      ),
+    return ContractFormOption(
+      id: id,
+      label: label,
+      meta: _first(json, metaKeys),
     );
   }
-  final List<ContractFormOption> values = unique.values.toList()
-    ..sort(
-      (ContractFormOption a, ContractFormOption b) =>
-          a.label.toLowerCase().compareTo(b.label.toLowerCase()),
-    );
-  return values;
+  final String? text = _text(row);
+  if (text == null) {
+    return null;
+  }
+  return ContractFormOption(id: text, label: text);
+}
+
+Iterable<dynamic> _formRows(dynamic data) sync* {
+  if (data == null) {
+    return;
+  }
+  if (data is List) {
+    for (final dynamic item in data) {
+      yield item;
+    }
+    return;
+  }
+  if (data is Map) {
+    final Map<String, dynamic> map = Map<String, dynamic>.from(data);
+    final Object? nested =
+        map['aaData'] ?? map['data'] ?? map['result'] ?? map['payload'];
+    if (nested != null && nested != data) {
+      yield* _formRows(nested);
+      if (nested is List ||
+          (nested is Map &&
+              (nested.containsKey('aaData') || nested.containsKey('data')))) {
+        return;
+      }
+    }
+    yield map;
+  }
 }
 
 List<ContractOption> _options(
@@ -656,6 +776,23 @@ Object? _findList(Map<String, dynamic> root, List<String> keys) {
       if (entry.key.toLowerCase() == lower && entry.value != null) {
         return entry.value;
       }
+    }
+  }
+  final List<String> hints = keys
+      .map(
+        (String key) => key.toLowerCase().replaceAll(RegExp(r'list$'), ''),
+      )
+      .where((String hint) => hint.length >= 3)
+      .toList(growable: false);
+  for (final MapEntry<String, dynamic> entry in root.entries) {
+    if (entry.value is! List) {
+      continue;
+    }
+    final String keyLower = entry.key.toLowerCase();
+    if (hints.any(
+      (String hint) => keyLower.contains(hint) || hint.contains(keyLower),
+    )) {
+      return entry.value;
     }
   }
   return null;

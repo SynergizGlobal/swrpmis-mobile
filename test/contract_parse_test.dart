@@ -82,6 +82,104 @@ void main() {
     expect(master.units.single.id, 'Lakh');
   });
 
+  test('parseContractFormMaster parses scalar bank and review lists', () {
+    final master = parseContractFormMaster(<String, dynamic>{
+      'bankList': <dynamic>['SBI', 'ICICI', 'Yono', 'SBI', 'ICICI'],
+      'typeOfReviewList': <dynamic>['Prior', 'Post'],
+    });
+
+    expect(master.banks, hasLength(3));
+    expect(
+      master.banks.map((o) => o.label),
+      <String>['SBI', 'ICICI', 'Yono'],
+    );
+    expect(master.reviewTypes, hasLength(2));
+    expect(master.reviewTypes.map((o) => o.id), <String>['Prior', 'Post']);
+  });
+
+  test('parseContractFormMaster dedupes banks preserving server order', () {
+    final master = parseContractFormMaster(<String, dynamic>{
+      'bankList': <dynamic>[
+        'SBI',
+        'ICICI',
+        'Yono',
+        'Canara Bank',
+        'aaaa',
+        'SBI',
+        'ICICI',
+      ],
+    });
+
+    expect(
+      master.banks.map((o) => o.label),
+      <String>[
+        'SBI',
+        'ICICI',
+        'Yono',
+        'Canara Bank',
+        'aaaa',
+      ],
+    );
+  });
+
+  test('parseContractFormMaster parses scalar work status lists', () {
+    final master = parseContractFormMaster(<String, dynamic>{
+      'statusList': <dynamic>[
+        'Completed',
+        'In Progress',
+        'Not Awarded',
+        'Completed',
+      ],
+    });
+
+    expect(master.workStatuses, hasLength(3));
+    expect(
+      master.workStatuses.map((o) => o.id),
+      <String>['Completed', 'In Progress', 'Not Awarded'],
+    );
+  });
+
+  test('parseContractFormMaster falls back work statuses when list missing', () {
+    final master = parseContractFormMaster(<String, dynamic>{});
+
+    expect(master.workStatuses, hasLength(5));
+    expect(master.workStatuses.first.id, 'Completed');
+    expect(master.workStatuses[1].id, 'In Progress');
+    expect(master.workStatuses[2].id, 'Not Awarded');
+  });
+
+  test('parseContractWorkStatuses parses scalar and map rows', () {
+    final List<dynamic> options = parseContractWorkStatuses(<dynamic>[
+      'Completed',
+      <String, dynamic>{'status_of_work': 'In Progress'},
+      'Not Awarded',
+    ]);
+
+    expect(options, hasLength(3));
+    expect(options.map((o) => o.value), <String>[
+      'Completed',
+      'In Progress',
+      'Not Awarded',
+    ]);
+  });
+
+  test('parseContractFormMaster falls back review types when list missing', () {
+    final master = parseContractFormMaster(<String, dynamic>{
+      'bank_name_list': <dynamic>[
+        <String, dynamic>{'bank_name': 'Canara Bank'},
+        <String, dynamic>{'bank_name': 'aaaa'},
+      ],
+    });
+
+    expect(
+      master.banks.map((o) => o.label),
+      <String>['Canara Bank', 'aaaa'],
+    );
+    expect(master.reviewTypes, hasLength(2));
+    expect(master.reviewTypes.first.id, 'Prior');
+    expect(master.reviewTypes.last.id, 'Post');
+  });
+
   test('parseContractProjects builds id-name labels', () {
     final options = parseContractProjects(<Map<String, dynamic>>[
       <String, dynamic>{
