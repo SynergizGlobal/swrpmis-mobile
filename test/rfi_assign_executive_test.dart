@@ -56,6 +56,91 @@ void main() {
     expect(many.last.contractShortName, 'Second contract');
   });
 
+  test('parses structure types from list, map, and string shapes', () {
+    expect(
+      parseRfiAssignStructureTypes(<dynamic>[
+        <String, dynamic>{'structureType': 'Blanketing'},
+        'Earthwork',
+      ]),
+      <String>['Blanketing', 'Earthwork'],
+    );
+    expect(
+      parseRfiAssignStructureTypes(
+        <String, dynamic>{'structureType': 'Major Bridge'},
+      ),
+      <String>['Major Bridge'],
+    );
+    expect(parseRfiAssignStructureTypes('Track work'), <String>['Track work']);
+  });
+
+  test('parses structures and executives', () {
+    final List<RfiAssignStructureOption> structures = parseRfiAssignStructures(
+      <dynamic>[
+        <String, dynamic>{
+          'contractId': 'P01EN01',
+          'structureTypeFk': 'Blanketing',
+          'structureId': 170,
+          'structure': 'CH 25400 to CH 34000',
+        },
+      ],
+    );
+    expect(structures, hasLength(1));
+    expect(structures.single.structureId, 170);
+    expect(structures.single.structureType, 'Blanketing');
+
+    final List<RfiAssignExecutiveOption> executives = parseRfiAssignExecutives(
+      <dynamic>[
+        <String, dynamic>{
+          'userName': 'AHMKAM ALI',
+          'userId': 'PMIS_RU_007',
+          'department': 'Engineering',
+        },
+      ],
+    );
+    expect(executives.single.userName, 'AHMKAM ALI');
+    expect(executives.single.userId, 'PMIS_RU_007');
+  });
+
+  test('builds assign executive submit body like web', () {
+    final Map<String, dynamic> body = buildRfiAssignExecutiveSubmitBody(
+      contracts: const <RfiAssignContract>[
+        RfiAssignContract(
+          contractIdFk: 'P01EN01',
+          contractShortName: 'New Broad gauge line Bet...',
+        ),
+      ],
+      structures: const <RfiAssignStructureOption>[
+        RfiAssignStructureOption(
+          structureId: 170,
+          structure: 'CH 25400 to CH 34000',
+          contractId: 'P01EN01',
+          structureType: 'Blanketing',
+        ),
+      ],
+      executives: const <RfiAssignExecutiveOption>[
+        RfiAssignExecutiveOption(
+          userId: 'PMIS_RU_007',
+          userName: 'AHMKAM ALI',
+          department: 'Engineering',
+        ),
+        RfiAssignExecutiveOption(
+          userId: 'PMIS_RU_005',
+          userName: 'AJIT KUMAR TIWARI',
+          department: 'Engineering',
+        ),
+      ],
+    );
+
+    expect(body['contract'], <String>['New Broad gauge line Bet...']);
+    expect(body['contractId'], <String>['P01EN01']);
+    expect(body['assignedPersonClient'], 'AHMKAM ALI,AJIT KUMAR TIWARI');
+    expect(body['userId'], 'PMIS_RU_007,PMIS_RU_005');
+    expect(body['department'], 'Engineering,Engineering');
+    final List<dynamic> mappings = body['structureMappings'] as List<dynamic>;
+    expect(mappings.single['structureId'], '170');
+    expect(mappings.single['structureType'], 'Blanketing');
+  });
+
   test('parses assigned executive logs and keeps the executives string', () {
     final List<RfiAssignExecutiveLog>
     rows = parseRfiAssignExecutiveLogs(<dynamic>[

@@ -555,6 +555,19 @@ class ApiConstants {
   static const String rfiStatusCountsPath = '/rfi/status-counts';
   static const String rfiProjectNamesPath = '/rfi/projectNames';
   static const String rfiContractNamesPath = '/rfi/contractNames';
+
+  /// Assign Executive form (web parity).
+  static const String rfiAssignExecutiveProjectsPath =
+      '/rfi/assign-executive/projects';
+  static const String rfiAssignExecutiveContractsPath =
+      '/rfi/assign-executive/contracts';
+  static const String rfiAssignExecutiveStructureTypesPath =
+      '/rfi/assign-executive/structureType';
+  static const String rfiAssignExecutiveStructuresPath =
+      '/rfi/assign-executive/structure';
+  static const String rfiAssignExecutiveExecutivesPath =
+      '/rfi/getExecutivesList';
+  static const String rfiAssignExecutiveSubmitPath = '/rfi/assign-executive';
   static const String rfiLayerRangePath =
       '/rfi/api/ajax/getLayerRangeForStructureType';
   static const String rfiAssignedExecutiveLogsPath =
