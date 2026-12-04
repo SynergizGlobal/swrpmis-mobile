@@ -170,7 +170,13 @@ class _AddUtilityShiftingFormPageState
     _completed.text = record.completed;
     _remarks.text = record.remarks;
 
-    final String projectId = _match(master.projects, record.projectIdFk);
+    String projectId = _match(master.projects, record.projectIdFk);
+    if (!master.projects.any((UtilityShiftingFormOption o) => o.id == projectId)) {
+      final String byName = _match(master.projects, record.projectName);
+      if (master.projects.any((UtilityShiftingFormOption o) => o.id == byName)) {
+        projectId = byName;
+      }
+    }
     final String impactedContractId = _match(
       utilityShiftingImpactedContractsForProject(
         master.impactedContracts,

@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:swr_pmis_mobile/src/core/forms/form_menu_tree.dart';
 import 'package:swr_pmis_mobile/src/features/update_forms/domain/update_form_destination.dart';
 import 'package:swr_pmis_mobile/src/features/utility_shifting/data/utility_shifting_export_file.dart';
+import 'package:swr_pmis_mobile/src/features/utility_shifting/domain/utility_shifting_form.dart';
 import 'package:swr_pmis_mobile/src/features/utility_shifting/domain/utility_shifting_list.dart';
 import 'package:swr_pmis_mobile/src/features/utility_shifting/domain/utility_shifting_parse.dart';
 import 'package:swr_pmis_mobile/src/features/utility_shifting/presentation/pages/utility_shifting_page.dart';
@@ -143,5 +144,38 @@ void main() {
     expect(query.listQueryParameters()['sSearch'], 'line');
     expect(query.filterBody()['location_name'], 'Mumbai');
     expect(query.filterBody()['shifting_status_fk'], 'Open');
+  });
+
+  test('utility shifting detail parses null-heavy single object', () {
+    final UtilityShiftingDetail d =
+        parseUtilityShiftingDetail(<String, dynamic>{
+          'id': 12,
+          'utility_shifting_id': 'P01-US-0001',
+          'project_id_fk': 'P01',
+          'project_name': 'Project One',
+          'scope': '10',
+          'completed': 5,
+          'latitude': '19.07',
+          'longitude': '72.87',
+          'impacted_contract_id_fk': 'P01-C1',
+          'start_date': 1704067200000,
+          'target_date': '2024-03-05 00:00:00.0',
+          'custodian': null,
+          'utilityShiftingFilesList': <dynamic>[],
+          'utilityShiftingProgressDetailsList': <dynamic>[],
+        });
+    expect(d.id, '12');
+    expect(d.utilityShiftingId, 'P01-US-0001');
+    expect(d.scope, '10');
+    expect(d.completed, '5');
+    expect(d.latitude, '19.07');
+    expect(d.custodian, '');
+    expect(d.projectName, 'Project One');
+    expect(parseUtilityShiftingFormDate(d.startDate), isNotNull);
+    expect(
+      parseUtilityShiftingFormDate(d.plannedCompletionDate),
+      DateTime(2024, 3, 5),
+    );
+    expect(d.progress, isEmpty);
   });
 }

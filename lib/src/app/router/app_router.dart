@@ -40,6 +40,7 @@ import 'package:swr_pmis_mobile/src/features/ncr_observations/presentation/pages
 import 'package:swr_pmis_mobile/src/features/quality_test_register/presentation/pages/quality_test_register_detail_page.dart';
 import 'package:swr_pmis_mobile/src/features/quality_test_register/presentation/pages/quality_test_register_page.dart';
 import 'package:swr_pmis_mobile/src/features/quality_test_register/presentation/pages/quality_test_register_traceability_page.dart';
+import 'package:swr_pmis_mobile/src/features/mail/domain/mail_compose.dart';
 import 'package:swr_pmis_mobile/src/features/mail/domain/mail_list.dart';
 import 'package:swr_pmis_mobile/src/features/mail/presentation/pages/mail_compose_page.dart';
 import 'package:swr_pmis_mobile/src/features/mail/presentation/pages/mail_module_page.dart';
@@ -885,10 +886,15 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             name: MailComposePage.routeName,
             pageBuilder: (BuildContext context, GoRouterState state) {
               final String? draftId = state.uri.queryParameters['draftId'];
+              final MailComposeInitialData? initialData =
+                  state.extra is MailComposeInitialData
+                      ? state.extra! as MailComposeInitialData
+                      : null;
               return fadeSlidePage(
                 key: state.pageKey,
                 child: MailComposePage(
                   draftId: int.tryParse(draftId ?? ''),
+                  initialData: initialData,
                 ),
               );
             },

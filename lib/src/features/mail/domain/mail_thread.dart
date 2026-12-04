@@ -38,6 +38,18 @@ class MailThreadMessage {
     required this.ccUserIds,
     required this.bccUserIds,
     required this.attachments,
+    this.projectId = '',
+    this.projectName = '',
+    this.contractId = '',
+    this.contractShortName = '',
+    this.contractName = '',
+    this.referenceId = '',
+    this.correspondenceLetterNo = '',
+    this.category = '',
+    this.priority = '',
+    this.requiredResponse,
+    this.targetResponseDate,
+    this.tags = const <String>[],
   });
 
   final int id;
@@ -54,6 +66,18 @@ class MailThreadMessage {
   final List<String> ccUserIds;
   final List<String> bccUserIds;
   final List<MailThreadAttachment> attachments;
+  final String projectId;
+  final String projectName;
+  final String contractId;
+  final String contractShortName;
+  final String contractName;
+  final String referenceId;
+  final String correspondenceLetterNo;
+  final String category;
+  final String priority;
+  final bool? requiredResponse;
+  final DateTime? targetResponseDate;
+  final List<String> tags;
 
   String get displaySender {
     final String name = senderName.trim();
@@ -108,6 +132,18 @@ class MailThreadMessage {
       ccUserIds: ccUserIds,
       bccUserIds: bccUserIds,
       attachments: attachments ?? this.attachments,
+      projectId: projectId,
+      projectName: projectName,
+      contractId: contractId,
+      contractShortName: contractShortName,
+      contractName: contractName,
+      referenceId: referenceId,
+      correspondenceLetterNo: correspondenceLetterNo,
+      category: category,
+      priority: priority,
+      requiredResponse: requiredResponse,
+      targetResponseDate: targetResponseDate,
+      tags: tags,
     );
   }
 }
@@ -127,6 +163,13 @@ class MailThreadHeaderMeta {
     required this.senderId,
     required this.to,
     required this.cc,
+    this.projectId = '',
+    this.projectName = '',
+    this.contractId = '',
+    this.contractShortName = '',
+    this.contractName = '',
+    this.correspondenceLetterNo = '',
+    this.tags = const <String>[],
   });
 
   final String subject;
@@ -140,6 +183,13 @@ class MailThreadHeaderMeta {
   final String senderId;
   final List<String> to;
   final List<String> cc;
+  final String projectId;
+  final String projectName;
+  final String contractId;
+  final String contractShortName;
+  final String contractName;
+  final String correspondenceLetterNo;
+  final List<String> tags;
 
   factory MailThreadHeaderMeta.fromMessage(MailMessage message) {
     return MailThreadHeaderMeta(
@@ -160,6 +210,13 @@ class MailThreadHeaderMeta {
               ? const <String>[]
               : <String>[message.recipientEmail]),
       cc: message.cc,
+      projectId: message.projectId,
+      projectName: message.projectName,
+      contractId: message.contractId,
+      contractShortName: message.contractShortName,
+      contractName: message.contractName,
+      correspondenceLetterNo: message.correspondenceLetterNo,
+      tags: message.tags,
     );
   }
 

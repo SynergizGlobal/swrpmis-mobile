@@ -235,7 +235,7 @@ class ApiConstants {
   static const String utilityShiftingAddPath =
       '/utility-shifting/addUtilityShifting';
   static const String utilityShiftingGetPath =
-      '/utility-shifting/ajax/get-utility-shifting';
+      '/utility-shifting/ajax/form/get-utility-shifting/get-utility-shifting';
   static const String utilityShiftingUpdatePath =
       '/utility-shifting/updateUtilityShifting';
 

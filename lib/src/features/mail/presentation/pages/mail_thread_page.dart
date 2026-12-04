@@ -7,6 +7,7 @@ import 'package:swr_pmis_mobile/src/core/network/user_friendly_error_message.dar
 import 'package:swr_pmis_mobile/src/core/widgets/app_fullscreen_loader.dart';
 import 'package:swr_pmis_mobile/src/features/auth/domain/entities/auth_session.dart';
 import 'package:swr_pmis_mobile/src/features/auth/presentation/controllers/auth_controller.dart';
+import 'package:swr_pmis_mobile/src/features/mail/domain/mail_compose.dart';
 import 'package:swr_pmis_mobile/src/features/mail/domain/mail_list.dart';
 import 'package:swr_pmis_mobile/src/features/mail/domain/mail_parse.dart';
 import 'package:swr_pmis_mobile/src/features/mail/domain/mail_thread.dart';
@@ -148,23 +149,42 @@ class _MailThreadPageState extends ConsumerState<MailThreadPage> {
         onRetry: () => ref.invalidate(mailThreadProvider(mailId)),
         showActions: false,
       ),
-      data: (List<MailThreadMessage> messages) => _ThreadScaffold(
-        meta: widget.meta,
-        messages: applyListMessageAttachmentsToThread(
-          messages,
-          widget.listMessage,
-        ),
-        loading: false,
-        error: null,
-        onRetry: null,
-        showActions: true,
-        // TODO: wire dedicated reply/reply-all/forward APIs when available.
-        // Compose currently has no prefilled-recipient reply mode.
-        onReply: () => context.push(MailComposePage.routePath),
-        onReplyAll: () => context.push(MailComposePage.routePath),
-        onForward: () => context.push(MailComposePage.routePath),
-      ),
+      data: (List<MailThreadMessage> messages) {
+        final List<MailThreadMessage> merged =
+            applyListMessageAttachmentsToThread(messages, widget.listMessage);
+        return _ThreadScaffold(
+          meta: widget.meta,
+          messages: merged,
+          loading: false,
+          error: null,
+          onRetry: null,
+          showActions: true,
+          onReply: () => _openComposeForMode(MailComposeMode.reply, merged),
+          onReplyAll: () =>
+              _openComposeForMode(MailComposeMode.replyAll, merged),
+          onForward: () =>
+              _openComposeForMode(MailComposeMode.forward, merged),
+        );
+      },
     );
+  }
+
+  void _openComposeForMode(
+    MailComposeMode mode,
+    List<MailThreadMessage> messages,
+  ) {
+    final AuthSession? session = ref.read(authControllerProvider).valueOrNull;
+    final MailComposeInitialData initialData = buildMailReplyForwardInitialData(
+      mode: mode,
+      threadMessages: messages,
+      listMessage: widget.listMessage,
+      meta: widget.meta,
+      mailId: widget.mailId,
+      currentUserId: session?.userId ?? '',
+      currentUserEmail: session?.emailId ?? '',
+      currentUserName: session?.userName ?? '',
+    );
+    context.push(MailComposePage.routePath, extra: initialData);
   }
 }
 

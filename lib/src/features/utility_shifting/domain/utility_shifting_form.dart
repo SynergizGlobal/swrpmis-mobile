@@ -101,6 +101,7 @@ class UtilityShiftingDetail {
     this.shiftingCompletionDate = '',
     this.remarks = '',
     this.projectIdFk = '',
+    this.projectName = '',
     this.executionAgencyFk = '',
     this.hodUserIdFk = '',
     this.utilityTypeFk = '',
@@ -135,6 +136,7 @@ class UtilityShiftingDetail {
   final String shiftingCompletionDate;
   final String remarks;
   final String projectIdFk;
+  final String projectName;
   final String executionAgencyFk;
   final String hodUserIdFk;
   final String utilityTypeFk;
@@ -428,6 +430,7 @@ UtilityShiftingDetail parseUtilityShiftingDetail(dynamic data) {
     ]),
     remarks: _pick(json, const <String>['remarks']),
     projectIdFk: _pick(json, const <String>['project_id_fk', 'project_id']),
+    projectName: _pick(json, const <String>['project_name']),
     executionAgencyFk: _pick(json, const <String>['execution_agency_fk']),
     hodUserIdFk: _pick(json, const <String>['hod_user_id_fk']),
     utilityTypeFk: _pick(json, const <String>['utility_type_fk']),
@@ -451,6 +454,13 @@ DateTime? parseUtilityShiftingFormDate(String raw) {
   final String text = raw.trim();
   if (text.isEmpty || text.toLowerCase() == 'null') {
     return null;
+  }
+  if (RegExp(r'^\d{10,13}$').hasMatch(text)) {
+    final int millis = int.parse(text);
+    final DateTime parsed = DateTime.fromMillisecondsSinceEpoch(
+      text.length == 10 ? millis * 1000 : millis,
+    );
+    return DateTime(parsed.year, parsed.month, parsed.day);
   }
   final String datePart = text.contains(' ')
       ? text.split(RegExp(r'\s+')).first

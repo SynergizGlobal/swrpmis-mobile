@@ -68,6 +68,12 @@ class MailMessage {
     required this.sentAt,
     required this.threadId,
     required this.threadCount,
+    this.projectId = '',
+    this.projectName = '',
+    this.contractId = '',
+    this.contractShortName = '',
+    this.contractName = '',
+    this.correspondenceLetterNo = '',
   });
 
   final int id;
@@ -96,6 +102,12 @@ class MailMessage {
   final DateTime? sentAt;
   final int? threadId;
   final int? threadCount;
+  final String projectId;
+  final String projectName;
+  final String contractId;
+  final String contractShortName;
+  final String contractName;
+  final String correspondenceLetterNo;
 
   bool get hasAttachments => attachments.isNotEmpty;
 
@@ -157,6 +169,12 @@ class MailMessage {
       sentAt: sentAt,
       threadId: threadId,
       threadCount: threadCount,
+      projectId: projectId,
+      projectName: projectName,
+      contractId: contractId,
+      contractShortName: contractShortName,
+      contractName: contractName,
+      correspondenceLetterNo: correspondenceLetterNo,
     );
   }
 }

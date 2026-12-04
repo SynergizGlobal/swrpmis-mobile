@@ -26,9 +26,10 @@ import 'package:swr_pmis_mobile/src/features/mail/presentation/widgets/mail_mess
 import 'package:swr_pmis_mobile/src/features/mail/presentation/widgets/mail_ui_helpers.dart';
 
 class MailComposePage extends ConsumerStatefulWidget {
-  const MailComposePage({super.key, this.draftId});
+  const MailComposePage({super.key, this.draftId, this.initialData});
 
   final int? draftId;
+  final MailComposeInitialData? initialData;
 
   static const String routeName = 'mail-compose';
   static const String routePath = '/module/mail/compose';
@@ -64,6 +65,10 @@ class _MailComposePageState extends ConsumerState<MailComposePage> {
   String? _projectId;
   String? _contractId;
   String _contractShortName = '';
+  String _pendingProjectName = '';
+  String _pendingContractName = '';
+  bool _userChangedProject = false;
+  bool _userChangedContract = false;
   String _category = 'Inspection';
   bool _requiredResponse = true;
   DateTime? _targetDate;
@@ -74,6 +79,7 @@ class _MailComposePageState extends ConsumerState<MailComposePage> {
   bool _busy = false;
   bool _sendSuccess = false;
   int? _savedDraftId;
+  int? _parentMailId;
   int? _threadId;
 
   static const List<String> _categories = <String>[
@@ -125,9 +131,73 @@ class _MailComposePageState extends ConsumerState<MailComposePage> {
   @override
   void initState() {
     super.initState();
+    _applyInitialData();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       unawaited(_loadReference());
     });
+  }
+
+  void _applyInitialData() {
+    final MailComposeInitialData? initial = widget.initialData;
+    if (initial == null) {
+      return;
+    }
+    _parentMailId = initial.parentMailId;
+    _threadId = initial.threadId;
+    final String pid = initial.projectId.trim();
+    if (pid.isNotEmpty) {
+      _projectId = pid;
+    }
+    _pendingProjectName = initial.projectName.trim();
+    final String cid = initial.contractId.trim();
+    if (cid.isNotEmpty) {
+      _contractId = cid;
+    }
+    _contractShortName = initial.contractShortName.trim();
+    _pendingContractName = initial.contractName.trim();
+    _subject.text = initial.subject;
+    _message.text = initial.body;
+    _correspondence.text = initial.correspondenceLetterNo;
+    final String ref = initial.referenceId.trim();
+    if (ref.isNotEmpty) {
+      _referenceId = ref;
+      _referenceLoaded = true;
+    }
+    if (_categories.contains(initial.category)) {
+      _category = initial.category;
+    }
+    if (initial.requiredResponse != null) {
+      _requiredResponse = initial.requiredResponse!;
+    }
+    _targetDate = initial.targetResponseDate;
+    _targetDateDisplay.text = formatMailDatePicker(_targetDate);
+    const List<String> priorities = <String>['LOW', 'NORMAL', 'HIGH', 'URGENT'];
+    final String upperPriority = initial.priority.trim().toUpperCase();
+    if (priorities.contains(upperPriority)) {
+      _priority = upperPriority;
+    }
+    _tags
+      ..clear()
+      ..addAll(
+        initial.tags
+            .map(_normalizeTag)
+            .where((String t) => t.isNotEmpty && t != '#'),
+      );
+    for (final MailRecipient recipient in initial.knownRecipients) {
+      _rememberRecipient(recipient);
+    }
+    _rememberRecipientsFromIds(initial.toUserIds);
+    _rememberRecipientsFromIds(initial.ccUserIds);
+    _rememberRecipientsFromIds(initial.bccUserIds);
+    _toUserIds
+      ..clear()
+      ..addAll(initial.toUserIds);
+    _ccUserIds
+      ..clear()
+      ..addAll(initial.ccUserIds);
+    _bccUserIds
+      ..clear()
+      ..addAll(initial.bccUserIds);
   }
 
   @override
@@ -180,6 +250,16 @@ class _MailComposePageState extends ConsumerState<MailComposePage> {
       }
       setState(() {
         _savedDraftId = item.mailId;
+        if (item.projectId.trim().isNotEmpty) {
+          _projectId = item.projectId.trim();
+        }
+        _pendingProjectName = item.projectName.trim();
+        if (item.contractId.trim().isNotEmpty) {
+          _contractId = item.contractId.trim();
+        }
+        _contractShortName = item.contractShortName.trim();
+        _pendingContractName = item.contractName.trim();
+        _correspondence.text = item.correspondenceLetterNo;
         _rememberRecipientsFromIds(item.to);
         _rememberRecipientsFromIds(item.cc);
         _rememberRecipientsFromIds(item.bcc);
@@ -235,6 +315,8 @@ class _MailComposePageState extends ConsumerState<MailComposePage> {
 
   void _onProjectChanged(String? projectId) {
     setState(() {
+      _userChangedProject = true;
+      _userChangedContract = true;
       _projectId = projectId;
       _contractId = null;
       _contractShortName = '';
@@ -245,12 +327,92 @@ class _MailComposePageState extends ConsumerState<MailComposePage> {
   }
 
   void _onContractChanged(MailComposeContract? contract) {
+    final String shortName = contract?.contractShortName.trim() ?? '';
+    final String name = contract?.contractName.trim() ?? '';
     setState(() {
+      _userChangedContract = true;
       _contractId = contract?.contractId;
-      _contractShortName = contract?.contractShortName.trim() ?? '';
+      _contractShortName = shortName.isNotEmpty ? shortName : name;
       _toUserIds.clear();
       _ccUserIds.clear();
       _bccUserIds.clear();
+    });
+  }
+
+  void _syncLoadedRecipients(List<MailRecipient> recipients) {
+    if (recipients.isEmpty) {
+      return;
+    }
+    bool directoryNeedsUpdate = false;
+    for (final MailRecipient r in recipients) {
+      final String id = r.userId.trim();
+      if (id.isEmpty) {
+        continue;
+      }
+      final MailRecipient? existing = _recipientDirectory[id];
+      if (existing == null ||
+          (existing.username.trim() == id && r.username.trim().isNotEmpty) ||
+          (existing.username.trim().isEmpty && r.username.trim().isNotEmpty) ||
+          (existing.emailId.trim().isEmpty && r.emailId.trim().isNotEmpty)) {
+        directoryNeedsUpdate = true;
+        break;
+      }
+    }
+
+    final List<String> nextTo = reconcileRecipientTokens(
+      tokens: _toUserIds,
+      recipients: recipients,
+    );
+    final List<String> nextCc = reconcileRecipientTokens(
+      tokens: _ccUserIds,
+      recipients: recipients,
+      excludeIds: nextTo.toSet(),
+    );
+    final List<String> nextBcc = reconcileRecipientTokens(
+      tokens: _bccUserIds,
+      recipients: recipients,
+      excludeIds: <String>{...nextTo, ...nextCc},
+    );
+
+    bool listDiffers(List<String> a, List<String> b) {
+      if (a.length != b.length) {
+        return true;
+      }
+      for (int i = 0; i < a.length; i++) {
+        if (a[i] != b[i]) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    final bool listsChanged = listDiffers(_toUserIds, nextTo) ||
+        listDiffers(_ccUserIds, nextCc) ||
+        listDiffers(_bccUserIds, nextBcc);
+    if (!directoryNeedsUpdate && !listsChanged) {
+      return;
+    }
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        for (final MailRecipient r in recipients) {
+          _rememberRecipient(r);
+        }
+        if (listsChanged) {
+          _toUserIds
+            ..clear()
+            ..addAll(nextTo);
+          _ccUserIds
+            ..clear()
+            ..addAll(nextCc);
+          _bccUserIds
+            ..clear()
+            ..addAll(nextBcc);
+        }
+      });
     });
   }
 
@@ -376,7 +538,7 @@ class _MailComposePageState extends ConsumerState<MailComposePage> {
       tags: List<String>.from(_tags),
       repositoryDocumentIds:
           _repoAttachments.map((RepositoryItem e) => e.id).toList(),
-      parentMailId: null,
+      parentMailId: _parentMailId,
       threadId: _threadId,
     );
   }
@@ -637,6 +799,11 @@ class _MailComposePageState extends ConsumerState<MailComposePage> {
   @override
   Widget build(BuildContext context) {
     ref.watch(mailDraftsProvider).whenData(_applyDraft);
+    if (_contractShortName.trim().isNotEmpty) {
+      ref
+          .watch(mailComposeRecipientsProvider(_contractShortName))
+          .whenData(_syncLoadedRecipients);
+    }
 
     return Scaffold(
       appBar: AppBar(
@@ -1117,22 +1284,51 @@ class _MailComposePageState extends ConsumerState<MailComposePage> {
               ),
             ),
             data: (List<MailComposeProject> projects) {
+              final List<MailComposeProject> uniqueProjects =
+                  <MailComposeProject>[];
+              final Set<String> seenProjectIds = <String>{};
+              for (final MailComposeProject project in projects) {
+                final String id = project.projectId.trim();
+                if (id.isEmpty || !seenProjectIds.add(id)) {
+                  continue;
+                }
+                uniqueProjects.add(project);
+              }
+              if (!_userChangedProject) {
+                final String? resolvedProjectId = resolveComposeProjectId(
+                  projects: uniqueProjects,
+                  projectId: _projectId,
+                  projectName: _pendingProjectName,
+                  contractId: _contractId,
+                  referenceId: _referenceId,
+                );
+                if (resolvedProjectId != null &&
+                    resolvedProjectId != _projectId) {
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (!mounted || _userChangedProject) {
+                      return;
+                    }
+                    setState(() => _projectId = resolvedProjectId);
+                  });
+                }
+              }
+              final String? dropdownProjectValue = uniqueProjects.any(
+                (MailComposeProject p) => p.projectId == _projectId,
+              )
+                  ? _projectId
+                  : null;
               return _dropdownShell(
                 label: 'Project *',
                 child: DropdownButtonHideUnderline(
                   child: DropdownButton<String>(
                     isExpanded: true,
-                    value: projects.any(
-                      (MailComposeProject p) => p.projectId == _projectId,
-                    )
-                        ? _projectId
-                        : null,
+                    value: dropdownProjectValue,
                     hint: Text(
                       'Select Project',
                       style: MailTheme.mutedStyle(context),
                     ),
                     items: <DropdownMenuItem<String>>[
-                      for (final MailComposeProject project in projects)
+                      for (final MailComposeProject project in uniqueProjects)
                         DropdownMenuItem<String>(
                           value: project.projectId,
                           child: Text(
@@ -1163,8 +1359,46 @@ class _MailComposePageState extends ConsumerState<MailComposePage> {
               ),
             ),
             data: (List<MailComposeContract> contracts) {
-              MailComposeContract? selected;
+              final List<MailComposeContract> uniqueContracts =
+                  <MailComposeContract>[];
+              final Set<String> seenContractIds = <String>{};
               for (final MailComposeContract contract in contracts) {
+                final String id = contract.contractId.trim();
+                if (id.isEmpty || !seenContractIds.add(id)) {
+                  continue;
+                }
+                uniqueContracts.add(contract);
+              }
+              if (!_userChangedContract) {
+                final MailComposeContract? resolvedContract =
+                    resolveComposeContract(
+                  contracts: uniqueContracts,
+                  contractId: _contractId,
+                  contractShortName: _contractShortName,
+                  contractName: _pendingContractName,
+                  referenceId: _referenceId,
+                );
+                if (resolvedContract != null) {
+                  final String resolvedShortName =
+                      resolvedContract.contractShortName.trim().isNotEmpty
+                          ? resolvedContract.contractShortName.trim()
+                          : resolvedContract.contractName.trim();
+                  if (_contractId != resolvedContract.contractId ||
+                      _contractShortName != resolvedShortName) {
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      if (!mounted || _userChangedContract) {
+                        return;
+                      }
+                      setState(() {
+                        _contractId = resolvedContract.contractId;
+                        _contractShortName = resolvedShortName;
+                      });
+                    });
+                  }
+                }
+              }
+              MailComposeContract? selected;
+              for (final MailComposeContract contract in uniqueContracts) {
                 if (contract.contractId == _contractId) {
                   selected = contract;
                   break;
@@ -1183,7 +1417,8 @@ class _MailComposePageState extends ConsumerState<MailComposePage> {
                       style: MailTheme.mutedStyle(context),
                     ),
                     items: <DropdownMenuItem<String>>[
-                      for (final MailComposeContract contract in contracts)
+                      for (final MailComposeContract contract
+                          in uniqueContracts)
                         DropdownMenuItem<String>(
                           value: contract.contractId,
                           child: Text(
@@ -1196,7 +1431,8 @@ class _MailComposePageState extends ConsumerState<MailComposePage> {
                         ? null
                         : (String? id) {
                             MailComposeContract? match;
-                            for (final MailComposeContract c in contracts) {
+                            for (final MailComposeContract c
+                                in uniqueContracts) {
                               if (c.contractId == id) {
                                 match = c;
                                 break;

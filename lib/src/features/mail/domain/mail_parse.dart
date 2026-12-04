@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:intl/intl.dart';
 import 'package:swr_pmis_mobile/src/features/mail/domain/document_repository.dart';
 import 'package:swr_pmis_mobile/src/features/mail/domain/mail_compose.dart';
@@ -66,25 +68,43 @@ String? mailApiMessage(dynamic data) {
 }
 
 List<MailRecipient> parseMailRecipients(dynamic data) {
-  final List<MailRecipient> out = <MailRecipient>[];
+  final Map<String, MailRecipient> byId = <String, MailRecipient>{};
+  final List<String> order = <String>[];
   for (final Map<String, dynamic> json in _maps(data)) {
-    final String userId = _display(json['user_id'] ?? json['userId']);
-    final String email = _display(json['emailId'] ?? json['email']);
+    final String userId = _display(
+      json['user_id'] ?? json['userId'] ?? json['id'],
+    );
+    final String email = _display(
+      json['email_id'] ?? json['emailId'] ?? json['email'],
+    );
     final String username = _display(
-      json['user_name'] ?? json['username'] ?? json['name'],
+      json['user_name'] ??
+          json['username'] ??
+          json['userName'] ??
+          json['name'],
     );
     if (userId.isEmpty && email.isEmpty) {
       continue;
     }
-    out.add(
-      MailRecipient(
+    final String canonicalId = userId.isNotEmpty ? userId : email;
+    final String key = canonicalId.toLowerCase();
+    final MailRecipient? existing = byId[key];
+    if (existing == null) {
+      order.add(key);
+      byId[key] = MailRecipient(
         emailId: email,
-        userId: userId.isNotEmpty ? userId : email,
+        userId: canonicalId,
         username: username,
-      ),
-    );
+      );
+    } else {
+      byId[key] = MailRecipient(
+        emailId: existing.emailId.isNotEmpty ? existing.emailId : email,
+        userId: existing.userId,
+        username: existing.username.isNotEmpty ? existing.username : username,
+      );
+    }
   }
-  return out;
+  return order.map((String k) => byId[k]!).toList(growable: false);
 }
 
 List<MailComposeProject> parseMailComposeProjects(dynamic data) {
@@ -92,7 +112,10 @@ List<MailComposeProject> parseMailComposeProjects(dynamic data) {
   final Set<String> seen = <String>{};
   for (final Map<String, dynamic> json in _maps(data)) {
     final String projectId = _display(
-      json['project_id_fk'] ?? json['project_id'] ?? json['id'],
+      json['project_id_fk'] ??
+          json['project_id'] ??
+          json['projectId'] ??
+          json['id'],
     );
     if (projectId.isEmpty || !seen.add(projectId)) {
       continue;
@@ -100,7 +123,9 @@ List<MailComposeProject> parseMailComposeProjects(dynamic data) {
     out.add(
       MailComposeProject(
         projectId: projectId,
-        projectName: _display(json['project_name'] ?? json['name']),
+        projectName: _display(
+          json['project_name'] ?? json['projectName'] ?? json['name'],
+        ),
       ),
     );
   }
@@ -111,7 +136,7 @@ List<MailComposeContract> parseMailComposeContracts(dynamic data) {
   final List<MailComposeContract> out = <MailComposeContract>[];
   final Set<String> seen = <String>{};
   for (final Map<String, dynamic> json in _maps(data)) {
-    final String contractId = _display(
+    final String rawContractId = _display(
       json['contract_id'] ??
           json['contract_id_fk'] ??
           json['contractId'] ??
@@ -123,9 +148,13 @@ List<MailComposeContract> parseMailComposeContracts(dynamic data) {
     final String name = _display(
       json['contract_name'] ?? json['contractName'],
     );
-    final String key =
-        contractId.isNotEmpty ? contractId : '$shortName|$name';
-    if (key.isEmpty || !seen.add(key)) {
+    final String projectId = _display(
+      json['project_id_fk'] ?? json['project_id'] ?? json['projectId'],
+    );
+    final String contractId = rawContractId.isNotEmpty
+        ? rawContractId
+        : (shortName.isNotEmpty ? shortName : name);
+    if (contractId.isEmpty || !seen.add(contractId)) {
       continue;
     }
     out.add(
@@ -133,8 +162,191 @@ List<MailComposeContract> parseMailComposeContracts(dynamic data) {
         contractId: contractId,
         contractShortName: shortName,
         contractName: name,
+        projectId: projectId,
       ),
     );
+  }
+  return out;
+}
+
+String? resolveComposeProjectId({
+  required List<MailComposeProject> projects,
+  String? projectId,
+  String? projectName,
+  String? contractId,
+  String? referenceId,
+}) {
+  if (projects.isEmpty) {
+    return null;
+  }
+  final String pid = (projectId ?? '').trim();
+  if (pid.isNotEmpty) {
+    for (final MailComposeProject p in projects) {
+      if (p.projectId == pid) {
+        return p.projectId;
+      }
+    }
+    final String pidLower = pid.toLowerCase();
+    for (final MailComposeProject p in projects) {
+      if (p.projectId.toLowerCase() == pidLower) {
+        return p.projectId;
+      }
+    }
+  }
+
+  final String pname = (projectName ?? '').trim().toLowerCase();
+  if (pname.isNotEmpty) {
+    for (final MailComposeProject p in projects) {
+      if (p.projectName.trim().toLowerCase() == pname ||
+          p.label.trim().toLowerCase() == pname) {
+        return p.projectId;
+      }
+    }
+  }
+
+  // Infer from contractId (e.g. "P03CN01" -> "P03") or referenceId prefix
+  // (e.g. "P03CN01/KRC/CONHQ/00006" -> "P03"), preferring the longest match.
+  final String refHead = _referenceContractPrefix(referenceId);
+  for (final String probe in <String>[
+    (contractId ?? '').trim(),
+    refHead,
+  ]) {
+    if (probe.isEmpty) {
+      continue;
+    }
+    final String probeLower = probe.toLowerCase();
+    MailComposeProject? best;
+    for (final MailComposeProject p in projects) {
+      final String idLower = p.projectId.trim().toLowerCase();
+      if (idLower.isEmpty) {
+        continue;
+      }
+      if (probeLower.startsWith(idLower)) {
+        if (best == null || p.projectId.length > best.projectId.length) {
+          best = p;
+        }
+      }
+    }
+    if (best != null) {
+      return best.projectId;
+    }
+  }
+  return null;
+}
+
+MailComposeContract? resolveComposeContract({
+  required List<MailComposeContract> contracts,
+  String? contractId,
+  String? contractShortName,
+  String? contractName,
+  String? referenceId,
+}) {
+  if (contracts.isEmpty) {
+    return null;
+  }
+  final String cid = (contractId ?? '').trim();
+  if (cid.isNotEmpty) {
+    for (final MailComposeContract c in contracts) {
+      if (c.contractId == cid) {
+        return c;
+      }
+    }
+    final String cidLower = cid.toLowerCase();
+    for (final MailComposeContract c in contracts) {
+      if (c.contractId.toLowerCase() == cidLower) {
+        return c;
+      }
+    }
+  }
+
+  final String shortLower = (contractShortName ?? '').trim().toLowerCase();
+  if (shortLower.isNotEmpty) {
+    for (final MailComposeContract c in contracts) {
+      if (c.contractShortName.trim().toLowerCase() == shortLower) {
+        return c;
+      }
+    }
+  }
+
+  final String nameLower = (contractName ?? '').trim().toLowerCase();
+  if (nameLower.isNotEmpty) {
+    for (final MailComposeContract c in contracts) {
+      if (c.contractName.trim().toLowerCase() == nameLower ||
+          c.contractShortName.trim().toLowerCase() == nameLower ||
+          c.label.trim().toLowerCase() == nameLower) {
+        return c;
+      }
+    }
+  }
+
+  final String refHead = _referenceContractPrefix(referenceId).toLowerCase();
+  if (refHead.isNotEmpty) {
+    for (final MailComposeContract c in contracts) {
+      if (c.contractId.trim().toLowerCase() == refHead) {
+        return c;
+      }
+    }
+  }
+  return null;
+}
+
+String _referenceContractPrefix(String? referenceId) {
+  final String raw = (referenceId ?? '').trim();
+  if (raw.isEmpty || !raw.contains('/')) {
+    return '';
+  }
+  final String head = raw.split('/').first.trim();
+  if (head.startsWith('#')) {
+    return '';
+  }
+  return head;
+}
+
+/// Resolves prefilled recipient tokens (which may be userIds, display names,
+/// or emails) against the contract's loaded recipient directory.
+List<String> reconcileRecipientTokens({
+  required List<String> tokens,
+  required List<MailRecipient> recipients,
+  Set<String> excludeIds = const <String>{},
+}) {
+  final Set<String> excludedLower =
+      excludeIds.map((String e) => e.trim().toLowerCase()).toSet();
+  final Map<String, String> byId = <String, String>{};
+  final Map<String, String> byEmail = <String, String>{};
+  final Map<String, String> byName = <String, String>{};
+  for (final MailRecipient r in recipients) {
+    final String id = r.userId.trim();
+    if (id.isEmpty) {
+      continue;
+    }
+    byId[id.toLowerCase()] = id;
+    final String email = r.emailId.trim().toLowerCase();
+    if (email.isNotEmpty) {
+      byEmail.putIfAbsent(email, () => id);
+    }
+    final String name = r.username.trim().toLowerCase();
+    if (name.isNotEmpty) {
+      byName.putIfAbsent(name, () => id);
+    }
+  }
+
+  final List<String> out = <String>[];
+  final Set<String> seen = <String>{};
+  for (final String raw in tokens) {
+    final String token = raw.trim();
+    if (token.isEmpty) {
+      continue;
+    }
+    final String lower = token.toLowerCase();
+    final String resolved =
+        byId[lower] ?? byEmail[lower] ?? byName[lower] ?? token;
+    final String resolvedLower = resolved.toLowerCase();
+    if (excludedLower.contains(resolvedLower)) {
+      continue;
+    }
+    if (seen.add(resolvedLower)) {
+      out.add(resolved);
+    }
   }
   return out;
 }
@@ -245,6 +457,14 @@ MailThreadMessage? _threadMessage(Map<String, dynamic> json) {
   if (id == 0 && subject.isEmpty && body.isEmpty && senderId.isEmpty) {
     return null;
   }
+  final Map<String, dynamic>? nestedMail = json['mail'] is Map
+      ? Map<String, dynamic>.from(json['mail'] as Map)
+      : null;
+  dynamic field(List<String> keys) => _firstField(json, nestedMail, keys);
+  final dynamic reqRaw = field(const <String>[
+    'requiredResponse',
+    'required_response',
+  ]);
   return MailThreadMessage(
     id: id,
     mailId: _int(json['mailId']) ?? id,
@@ -262,7 +482,64 @@ MailThreadMessage? _threadMessage(Map<String, dynamic> json) {
     ccUserIds: _stringList(json['ccUserIds'] ?? json['cc']),
     bccUserIds: _stringList(json['bccUserIds'] ?? json['bcc']),
     attachments: _threadAttachments(_attachmentListFromMessage(json)),
+    projectId: _display(
+      field(const <String>['projectId', 'project_id_fk', 'project_id']),
+    ),
+    projectName: _display(
+      field(const <String>['projectName', 'project_name']),
+    ),
+    contractId: _display(
+      field(const <String>['contractId', 'contract_id_fk', 'contract_id']),
+    ),
+    contractShortName: _display(
+      field(const <String>['contractShortName', 'contract_short_name']),
+    ),
+    contractName: _display(
+      field(const <String>['contractName', 'contract_name']),
+    ),
+    referenceId: _display(
+      field(const <String>['referenceId', 'reference_id']),
+    ),
+    correspondenceLetterNo: _display(
+      field(const <String>[
+        'correspondenceLetterNo',
+        'correspondence_letter_no',
+      ]),
+    ),
+    category: _display(field(const <String>['category'])),
+    priority: _display(field(const <String>['priority'])),
+    requiredResponse: reqRaw == null ? null : _bool(reqRaw),
+    targetResponseDate: parseMailDateTime(
+      field(const <String>[
+        'targetResponseDate',
+        'target_response_date',
+        'responseDate',
+      ]),
+    ),
+    tags: _stringList(field(const <String>['tags'])),
   );
+}
+
+dynamic _firstField(
+  Map<String, dynamic> primary,
+  Map<String, dynamic>? nested,
+  List<String> keys,
+) {
+  for (final String key in keys) {
+    final dynamic v = primary[key];
+    if (v != null && _nullableText(v) != null) {
+      return v;
+    }
+  }
+  if (nested != null) {
+    for (final String key in keys) {
+      final dynamic v = nested[key];
+      if (v != null && _nullableText(v) != null) {
+        return v;
+      }
+    }
+  }
+  return null;
 }
 
 dynamic _attachmentListFromMessage(Map<String, dynamic> json) {
@@ -488,6 +765,20 @@ MailMessage? _inboxMessage(Map<String, dynamic> json) {
     sentAt: parseMailDateTime(json['sentAt']),
     threadId: _int(json['threadId']),
     threadCount: _int(json['threadCount'] ?? json['mailAction']),
+    projectId: _display(
+      json['projectId'] ?? json['project_id_fk'] ?? json['project_id'],
+    ),
+    projectName: _display(json['projectName'] ?? json['project_name']),
+    contractId: _display(
+      json['contractId'] ?? json['contract_id_fk'] ?? json['contract_id'],
+    ),
+    contractShortName: _display(
+      json['contractShortName'] ?? json['contract_short_name'],
+    ),
+    contractName: _display(json['contractName'] ?? json['contract_name']),
+    correspondenceLetterNo: _display(
+      json['correspondenceLetterNo'] ?? json['correspondence_letter_no'],
+    ),
   );
 }
 
@@ -527,6 +818,20 @@ MailMessage? _draftMessage(Map<String, dynamic> json) {
     sentAt: parseMailDateTime(json['sentAt']),
     threadId: _int(json['threadId']),
     threadCount: null,
+    projectId: _display(
+      json['projectId'] ?? json['project_id_fk'] ?? json['project_id'],
+    ),
+    projectName: _display(json['projectName'] ?? json['project_name']),
+    contractId: _display(
+      json['contractId'] ?? json['contract_id_fk'] ?? json['contract_id'],
+    ),
+    contractShortName: _display(
+      json['contractShortName'] ?? json['contract_short_name'],
+    ),
+    contractName: _display(json['contractName'] ?? json['contract_name']),
+    correspondenceLetterNo: _display(
+      json['correspondenceLetterNo'] ?? json['correspondence_letter_no'],
+    ),
   );
 }
 
@@ -566,6 +871,20 @@ MailMessage? _sentMessage(Map<String, dynamic> json) {
     sentAt: parseMailDateTime(json['sentAt'] ?? json['createdAt']),
     threadId: _int(json['threadId']),
     threadCount: null,
+    projectId: _display(
+      json['projectId'] ?? json['project_id_fk'] ?? json['project_id'],
+    ),
+    projectName: _display(json['projectName'] ?? json['project_name']),
+    contractId: _display(
+      json['contractId'] ?? json['contract_id_fk'] ?? json['contract_id'],
+    ),
+    contractShortName: _display(
+      json['contractShortName'] ?? json['contract_short_name'],
+    ),
+    contractName: _display(json['contractName'] ?? json['contract_name']),
+    correspondenceLetterNo: _display(
+      json['correspondenceLetterNo'] ?? json['correspondence_letter_no'],
+    ),
   );
 }
 
@@ -603,6 +922,12 @@ MailMessage? _trashMessage(Map<String, dynamic> json) {
     sentAt: base.sentAt,
     threadId: base.threadId,
     threadCount: base.threadCount,
+    projectId: base.projectId,
+    projectName: base.projectName,
+    contractId: base.contractId,
+    contractShortName: base.contractShortName,
+    contractName: base.contractName,
+    correspondenceLetterNo: base.correspondenceLetterNo,
   );
 }
 
@@ -673,14 +998,25 @@ bool _bool(dynamic value) {
 }
 
 Iterable<Map<String, dynamic>> _maps(dynamic data) sync* {
-  dynamic list = data is Map
-      ? (data['items'] ??
-          data['data'] ??
-          data['mails'] ??
-          data['aaData'] ??
-          data['content'] ??
-          data)
-      : data;
+  dynamic normalized = data;
+  if (normalized is String) {
+    final String trimmed = normalized.trim();
+    if (trimmed.startsWith('[') || trimmed.startsWith('{')) {
+      try {
+        normalized = jsonDecode(trimmed);
+      } on Object {
+        return;
+      }
+    }
+  }
+  dynamic list = normalized is Map
+      ? (normalized['items'] ??
+          normalized['data'] ??
+          normalized['mails'] ??
+          normalized['aaData'] ??
+          normalized['content'] ??
+          normalized)
+      : normalized;
   if (list is Map) {
     final Map<dynamic, dynamic> map = list;
     list = map['messages'] ??

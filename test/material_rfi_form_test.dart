@@ -122,6 +122,20 @@ void main() {
       );
     });
 
+    test('normalizeMaterialRfiType keeps Regular/Spot and clears legacy types', () {
+      expect(normalizeMaterialRfiType('Regular RFI'), 'Regular RFI');
+      expect(normalizeMaterialRfiType(' spot rfi '), 'Spot RFI');
+      for (final String? stale in <String?>[
+        'Routine',
+        'Audit',
+        'Reinspection',
+        '',
+        null,
+      ]) {
+        expect(normalizeMaterialRfiType(stale), '');
+      }
+    });
+
     test('empty seed values would otherwise crash DropdownButtonFormField', () {
       final List<MaterialRfiOption> types = parseMaterialRfiInspectionTypes(
         <dynamic>[

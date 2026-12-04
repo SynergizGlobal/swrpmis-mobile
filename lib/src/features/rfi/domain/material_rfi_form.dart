@@ -125,6 +125,28 @@ List<MaterialRfiOption> parseMaterialRfiInspectionItems(dynamic data) {
   ]);
 }
 
+/// Type of RFI choices, same as the web (and Work RFI). The label is also the
+/// value posted as `typeOfRfi`. The server's /inspectionTypes list (Audit,
+/// Reinspection, Routine) is not what the web offers here, so it is not used.
+const List<MaterialRfiOption> materialRfiTypeOptions = <MaterialRfiOption>[
+  MaterialRfiOption(id: 'Regular RFI', label: 'Regular RFI'),
+  MaterialRfiOption(id: 'Spot RFI', label: 'Spot RFI'),
+];
+
+/// Maps a stored/legacy Type of RFI onto one of [materialRfiTypeOptions]
+/// (trim + case-insensitive). Anything else, such as a saved Routine, Audit or
+/// Reinspection, becomes '' so the dropdown (hint shown) and the date rules
+/// always agree on whether a type is chosen.
+String normalizeMaterialRfiType(String? raw) {
+  final String value = (raw ?? '').trim().toLowerCase();
+  for (final MaterialRfiOption option in materialRfiTypeOptions) {
+    if (option.id.toLowerCase() == value) {
+      return option.id;
+    }
+  }
+  return '';
+}
+
 List<MaterialRfiOption> parseMaterialRfiInspectionTypes(dynamic data) {
   return _uniqueOptions(<MaterialRfiOption>[
     for (final Map<String, dynamic> row in _asMaps(data))

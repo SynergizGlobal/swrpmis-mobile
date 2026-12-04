@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:swr_pmis_mobile/src/features/mail/domain/mail_compose.dart';
 import 'package:swr_pmis_mobile/src/features/mail/domain/mail_list.dart';
 import 'package:swr_pmis_mobile/src/features/mail/domain/mail_parse.dart';
 import 'package:swr_pmis_mobile/src/features/mail/domain/mail_thread.dart';
@@ -295,5 +296,200 @@ void main() {
     expect(thread.last.attachments.single.id, 512);
     expect(thread.last.attachments.single.canOpenFromServer, isTrue);
     expect(formatMailThreadTimestamp(thread.first.sentAt), contains('25/11/2026'));
+  });
+
+  test('parses verbose null-heavy QA project/contract/recipient arrays', () {
+    final List<MailComposeProject> projects = parseMailComposeProjects(<dynamic>[
+      <String, dynamic>{
+        'project_id_fk': 'P01',
+        'project_name': 'Hubballi-Ankola New Line',
+        'contract_id': null,
+        'hod_user_id_fk': null,
+        'extra': 'null',
+      },
+      <String, dynamic>{
+        'project_id_fk': 'P03',
+        'project_name': 'Bagalkot–Kudachi New Railway Line',
+        'contract_id': null,
+      },
+      <String, dynamic>{
+        'project_id_fk': 'P03',
+        'project_name': 'Duplicate P03',
+      },
+      <String, dynamic>{'project_id_fk': null, 'project_name': null},
+    ]);
+    expect(projects, hasLength(2));
+    expect(projects.map((MailComposeProject p) => p.projectId), <String>[
+      'P01',
+      'P03',
+    ]);
+
+    final List<MailComposeContract> contracts =
+        parseMailComposeContracts(<dynamic>[
+      <String, dynamic>{
+        'contract_id': 'P03CN01',
+        'contract_short_name': 'BGK-KUD New Line: Yadwad–Jamkhandi',
+        'contract_name':
+            'Construction of New Broad Gauge Railway Line Track between Yadwad and Jamkhandi',
+        'project_id_fk': 'P03',
+        'project_name': 'Bagalkot–Kudachi New Railway Line',
+        'hod_user_id_fk': 'PMIS_RU_001',
+        'dy_hod_user_id_fk': 'PMIS_RU_002',
+        'contractor_id_fk': 'C001',
+        'status': null,
+      },
+      <String, dynamic>{
+        'contract_id': 'P03CN01',
+        'contract_short_name': 'Duplicate contract',
+      },
+    ]);
+    expect(contracts, hasLength(1));
+    expect(contracts.single.contractId, 'P03CN01');
+    expect(contracts.single.projectId, 'P03');
+
+    final List<MailRecipient> recipients = parseMailRecipients(<dynamic>[
+      <String, dynamic>{
+        'user_id': 'PMIS_SU_008',
+        'user_name': 'Avinash Thakur',
+        'hod_user_id_fk': null,
+        'contract_id': 'P03CN01',
+        'contract_short_name': 'BGK-KUD New Line: Yadwad–Jamkhandi',
+        'email_id': null,
+      },
+      <String, dynamic>{
+        'user_id': 'PMIS_SU_008',
+        'user_name': null,
+        'email_id': 'avinash@example.com',
+      },
+      <String, dynamic>{
+        'user_id': null,
+        'user_name': null,
+      },
+    ]);
+    expect(recipients, hasLength(1));
+    expect(recipients.single.userId, 'PMIS_SU_008');
+    expect(recipients.single.username, 'Avinash Thakur');
+    expect(recipients.single.emailId, 'avinash@example.com');
+  });
+
+  test('resolves project/contract from referenceId and reconciles recipients', () {
+    const List<MailComposeProject> projects = <MailComposeProject>[
+      MailComposeProject(projectId: 'P01', projectName: 'Project One'),
+      MailComposeProject(
+        projectId: 'P03',
+        projectName: 'Bagalkot–Kudachi New Railway Line',
+      ),
+    ];
+    const List<MailComposeContract> contracts = <MailComposeContract>[
+      MailComposeContract(
+        contractId: 'P03CN01',
+        contractShortName: 'BGK-KUD New Line: Yadwad–Jamkhandi',
+        contractName: 'Construction of New Broad Gauge Railway Line',
+        projectId: 'P03',
+      ),
+    ];
+    const List<MailRecipient> recipients = <MailRecipient>[
+      MailRecipient(
+        userId: 'PMIS_SU_008',
+        username: 'Avinash Thakur',
+        emailId: 'avinash@example.com',
+      ),
+      MailRecipient(
+        userId: 'PMIS_RU_001',
+        username: 'AJEET KUMAR',
+        emailId: 'ajeet@example.com',
+      ),
+      MailRecipient(
+        userId: 'PMIS_DA_002',
+        username: 'Yogananda Babu Yagani',
+        emailId: 'yogananda@example.com',
+      ),
+    ];
+
+    expect(
+      resolveComposeProjectId(
+        projects: projects,
+        referenceId: 'P03CN01/KRC/CONHQ/00006',
+      ),
+      'P03',
+    );
+    expect(
+      resolveComposeContract(
+        contracts: contracts,
+        referenceId: 'P03CN01/KRC/CONHQ/00006',
+      )?.contractId,
+      'P03CN01',
+    );
+    expect(
+      reconcileRecipientTokens(
+        tokens: const <String>['Avinash Thakur', 'ajeet@example.com', 'PMIS_SU_008'],
+        recipients: recipients,
+      ),
+      <String>['PMIS_SU_008', 'PMIS_RU_001'],
+    );
+  });
+
+  test('buildMailReplyForwardInitialData applies Reply, Reply All, Forward rules', () {
+    final List<MailThreadMessage> thread = <MailThreadMessage>[
+      MailThreadMessage(
+        id: 429,
+        mailId: 429,
+        threadId: 400,
+        parentMessageId: null,
+        senderId: 'PMIS_SU_008',
+        senderName: 'Avinash Thakur',
+        subject: 'Re: Testing 1',
+        body: 'Original body',
+        action: 'ORIGINAL',
+        sentAt: DateTime(2026, 11, 26),
+        toUserIds: const <String>['PMIS_RU_001', 'PMIS_ME_999'],
+        ccUserIds: const <String>['PMIS_DA_002'],
+        bccUserIds: const <String>[],
+        attachments: const <MailThreadAttachment>[],
+        projectId: 'P03',
+        contractId: 'P03CN01',
+        contractShortName: 'BGK-KUD New Line: Yadwad–Jamkhandi',
+        referenceId: 'P03CN01/KRC/CONHQ/00006',
+        category: 'Inspection',
+        priority: 'NORMAL',
+        requiredResponse: true,
+        targetResponseDate: DateTime(2026, 11, 26),
+      ),
+    ];
+
+    final MailComposeInitialData reply = buildMailReplyForwardInitialData(
+      mode: MailComposeMode.reply,
+      threadMessages: thread,
+      currentUserId: 'PMIS_ME_999',
+    );
+    expect(reply.projectId, 'P03');
+    expect(reply.contractId, 'P03CN01');
+    expect(reply.contractShortName, 'BGK-KUD New Line: Yadwad–Jamkhandi');
+    expect(reply.toUserIds, <String>['PMIS_SU_008']);
+    expect(reply.ccUserIds, isEmpty);
+    expect(reply.subject, 'Re: Testing 1');
+    expect(reply.referenceId, 'P03CN01/KRC/CONHQ/00006');
+    expect(reply.parentMailId, 429);
+    expect(reply.threadId, 400);
+
+    final MailComposeInitialData replyAll = buildMailReplyForwardInitialData(
+      mode: MailComposeMode.replyAll,
+      threadMessages: thread,
+      currentUserId: 'PMIS_ME_999',
+    );
+    expect(replyAll.toUserIds, <String>['PMIS_RU_001', 'PMIS_SU_008']);
+    expect(replyAll.ccUserIds, <String>['PMIS_DA_002']);
+    expect(replyAll.subject, 'Re: Testing 1');
+
+    final MailComposeInitialData forward = buildMailReplyForwardInitialData(
+      mode: MailComposeMode.forward,
+      threadMessages: thread,
+      currentUserId: 'PMIS_ME_999',
+    );
+    expect(forward.projectId, 'P03');
+    expect(forward.contractId, 'P03CN01');
+    expect(forward.toUserIds, isEmpty);
+    expect(forward.ccUserIds, isEmpty);
+    expect(forward.subject, 'Fwd: Re: Testing 1');
   });
 }

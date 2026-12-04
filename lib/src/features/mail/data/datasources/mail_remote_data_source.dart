@@ -209,10 +209,13 @@ class MailRemoteDataSource {
     if (id.isEmpty) {
       return const <MailComposeContract>[];
     }
+    final FormData formData = FormData.fromMap(<String, dynamic>{
+      'project_id_fk': id,
+    });
     final Response<dynamic> response = await _dio.post<dynamic>(
       ApiConstants.contractListPath,
-      data: <String, dynamic>{'project_id_fk': id},
-      options: Options(contentType: Headers.formUrlEncodedContentType),
+      data: formData,
+      options: Options(contentType: 'multipart/form-data'),
     );
     return parseMailComposeContracts(response.data);
   }
@@ -224,9 +227,9 @@ class MailRemoteDataSource {
     if (shortName.isEmpty) {
       return const <MailRecipient>[];
     }
+    final String encoded = Uri.encodeComponent(shortName);
     final Response<dynamic> response = await _dio.get<dynamic>(
-      ApiConstants.mailRecipientsByContractPath,
-      queryParameters: <String, dynamic>{'contractShortName': shortName},
+      '${ApiConstants.mailRecipientsByContractPath}?contractShortName=$encoded',
     );
     return parseMailRecipients(response.data);
   }

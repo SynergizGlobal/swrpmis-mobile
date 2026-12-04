@@ -38,7 +38,6 @@ class _MaterialRfiFormPageState extends ConsumerState<MaterialRfiFormPage> {
   List<MaterialRfiOption> _projects = const <MaterialRfiOption>[];
   List<MaterialRfiOption> _contracts = const <MaterialRfiOption>[];
   List<MaterialRfiOption> _inspectionItems = const <MaterialRfiOption>[];
-  List<MaterialRfiOption> _inspectionTypes = const <MaterialRfiOption>[];
   List<MaterialRfiMaterial> _materials = const <MaterialRfiMaterial>[];
   List<MaterialRfiMaterial> _selectedMaterials = const <MaterialRfiMaterial>[];
   List<MaterialRfiOption> _representatives = const <MaterialRfiOption>[];
@@ -120,7 +119,6 @@ class _MaterialRfiFormPageState extends ConsumerState<MaterialRfiFormPage> {
       final List<Object> results = await Future.wait(<Future<Object>>[
         _source.fetchProjects(),
         _source.fetchInspectionItems(),
-        _source.fetchInspectionTypes(),
       ]);
       if (!mounted) {
         return;
@@ -128,7 +126,6 @@ class _MaterialRfiFormPageState extends ConsumerState<MaterialRfiFormPage> {
       setState(() {
         _projects = results[0] as List<MaterialRfiOption>;
         _inspectionItems = results[1] as List<MaterialRfiOption>;
-        _inspectionTypes = results[2] as List<MaterialRfiOption>;
         _bootstrapError = null;
         _ready = true;
       });
@@ -155,7 +152,6 @@ class _MaterialRfiFormPageState extends ConsumerState<MaterialRfiFormPage> {
         _source.fetchDetail(widget.rfiId!),
         _source.fetchProjects(),
         _source.fetchInspectionItems(),
-        _source.fetchInspectionTypes(),
       ]);
       if (!mounted) {
         return;
@@ -163,15 +159,16 @@ class _MaterialRfiFormPageState extends ConsumerState<MaterialRfiFormPage> {
       final MaterialRfiDetail detail = results[0] as MaterialRfiDetail;
       _projects = results[1] as List<MaterialRfiOption>;
       _inspectionItems = results[2] as List<MaterialRfiOption>;
-      _inspectionTypes = results[3] as List<MaterialRfiOption>;
 
       _projectId = detail.projectId;
       _contractId = detail.contractId;
       _itemId = detail.itemId > 0 ? detail.itemId.toString() : '';
       _batchLotNo.text = detail.batchLotNo;
       _location.text = detail.location;
-      _typeOfRfi = detail.typeOfRfi;
-      _originalTypeOfRfi = detail.typeOfRfi;
+      // A saved legacy type (Routine/Audit/Reinspection) is not selectable
+      // any more; clear it so the user picks Regular or Spot RFI.
+      _typeOfRfi = normalizeMaterialRfiType(detail.typeOfRfi);
+      _originalTypeOfRfi = _typeOfRfi;
       _originalDateOfInspection = detail.dateOfInspection;
       _representativeId = detail.representativeId;
       _description.text = detail.description;
@@ -492,7 +489,8 @@ class _MaterialRfiFormPageState extends ConsumerState<MaterialRfiFormPage> {
     return DateTime(now.year, now.month, now.day);
   }
 
-  Future<void> _onTypeOfRfiChanged(String picked) async {
+  Future<void> _onTypeOfRfiChanged(String rawPicked) async {
+    final String picked = normalizeMaterialRfiType(rawPicked);
     final DateTime? previousDate = _inspectionDate;
     final DateTime? keptDate = workRfiInspectionDateAfterTypeChange(
       newType: picked,
@@ -584,6 +582,9 @@ class _MaterialRfiFormPageState extends ConsumerState<MaterialRfiFormPage> {
     }
     if (_representativeId.isEmpty) {
       return "Please select Contractor's Representative.";
+    }
+    if (_typeOfRfi.isEmpty) {
+      return 'Please select Type of RFI.';
     }
     if (_inspectionDate == null) {
       return 'Please select Date of Inspection.';
@@ -814,7 +815,7 @@ class _MaterialRfiFormPageState extends ConsumerState<MaterialRfiFormPage> {
             _dropdown(
               fieldId: 'typeOfRfi',
               value: _typeOfRfi,
-              items: _inspectionTypes,
+              items: materialRfiTypeOptions,
               hint: 'Select...',
               onChanged: _locked
                   ? null

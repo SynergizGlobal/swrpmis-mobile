@@ -176,11 +176,12 @@ class UtilityShiftingRemoteDataSource {
     if (id.isEmpty) {
       return UtilityShiftingDetail.empty;
     }
-    final dynamic data = await _post(
+    final Response<dynamic> response = await _dio.post<dynamic>(
       ApiConstants.utilityShiftingGetPath,
-      <String, String>{'utility_shifting_id': id},
+      data: <String, String>{'utility_shifting_id': id},
+      options: Options(contentType: Headers.jsonContentType),
     );
-    return parseUtilityShiftingDetail(data);
+    return parseUtilityShiftingDetail(response.data);
   }
 
   Future<String> addUtilityShifting({
