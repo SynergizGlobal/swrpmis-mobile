@@ -80,6 +80,13 @@ class IssuesController extends AutoDisposeNotifier<IssuesState> {
     _apply(state.query.copyWith(contractId: value), IssueFilterField.contract);
   }
 
+  void selectOtherOrganization(String value) {
+    _apply(
+      state.query.copyWith(otherOrganization: value),
+      IssueFilterField.otherOrganization,
+    );
+  }
+
   void selectHod(String value) {
     _apply(state.query.copyWith(hodId: value), IssueFilterField.hod);
   }

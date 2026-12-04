@@ -496,10 +496,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           final String name = state.uri.queryParameters['name'] ?? '';
           return fadeSlidePage(
             key: state.pageKey,
-            child: SiteImagesPage(
-              projectId: projectId,
-              fallbackName: name,
-            ),
+            child: SiteImagesPage(projectId: projectId, fallbackName: name),
           );
         },
       ),
@@ -511,10 +508,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           final String name = state.uri.queryParameters['name'] ?? '';
           return fadeSlidePage(
             key: state.pageKey,
-            child: DailyProgressPage(
-              projectId: projectId,
-              fallbackName: name,
-            ),
+            child: DailyProgressPage(projectId: projectId, fallbackName: name),
           );
         },
       ),
@@ -588,9 +582,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           final RfiInspectionFlowArgs args = extra is RfiInspectionFlowArgs
               ? extra
               : RfiInspectionFlowArgs(
-                  rfiId: int.tryParse(
-                        state.uri.queryParameters['rfiId'] ?? '',
-                      ) ??
+                  rfiId:
+                      int.tryParse(state.uri.queryParameters['rfiId'] ?? '') ??
                       0,
                   rfiCategory: state.uri.queryParameters['category'] ?? '',
                   offline: state.uri.queryParameters['offline'] == '1',
@@ -623,18 +616,6 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           return fadeSlidePage(
             key: state.pageKey,
             child: const PrivacyPolicyPage(),
-          );
-        },
-      ),
-      GoRoute(
-        path: AddIssueFormPage.routePath,
-        name: AddIssueFormPage.routeName,
-        pageBuilder: (BuildContext context, GoRouterState state) {
-          return fadeSlidePage(
-            key: state.pageKey,
-            child: AddIssueFormPage(
-              issueId: state.uri.queryParameters['issueId'] ?? '',
-            ),
           );
         },
       ),
@@ -888,8 +869,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               final String? draftId = state.uri.queryParameters['draftId'];
               final MailComposeInitialData? initialData =
                   state.extra is MailComposeInitialData
-                      ? state.extra! as MailComposeInitialData
-                      : null;
+                  ? state.extra! as MailComposeInitialData
+                  : null;
               return fadeSlidePage(
                 key: state.pageKey,
                 child: MailComposePage(
@@ -903,8 +884,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             path: 'label/:name',
             name: 'mail-label',
             pageBuilder: (BuildContext context, GoRouterState state) {
-              final String name =
-                  state.pathParameters['name'] ?? '';
+              final String name = state.pathParameters['name'] ?? '';
               return fadeSlidePage(
                 key: state.pageKey,
                 child: MailModulePage(
@@ -930,99 +910,105 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           );
         },
       ),
-      ...ModuleCatalog.routable.where((AppModule module) => module.id != 'mail').map((
-        AppModule module,
-      ) {
-        return GoRoute(
-          path: module.routePath,
-          name: module.routeName,
-          pageBuilder: (BuildContext context, GoRouterState state) {
-            final Widget page = module.routeName == IssuesPage.routeName
-                ? const IssuesPage()
-                : module.routeName == DesignDrawingPage.routeName
-                ? const DesignDrawingPage()
-                : module.routeName == UtilityShiftingPage.routeName
-                ? const UtilityShiftingPage()
-                : module.routeName == P6UpdatesPage.routeName
-                ? const P6UpdatesPage()
-                : module.routeName == ProjectsPage.routeName
-                ? const ProjectsPage()
-                : module.routeName == StructuresPage.routeName
-                ? const StructuresPage()
-                : module.routeName == StructureFormPage.routeName
-                ? const StructureFormPage()
-                : module.routeName == ContractsPage.routeName
-                ? const ContractsPage()
-                : module.routeName == ContractorsPage.routeName
-                ? const ContractorsPage()
-                : module.routeName == MaterialReceiptsPage.routeName
-                ? const MaterialReceiptsPage()
-                : module.routeName == QualityTestRegisterPage.routeName
-                ? const QualityTestRegisterPage()
-                : module.routeName == NcrObservationsPage.routeName
-                ? const NcrObservationsPage()
-                : module.routeName == RdsoRevisionMonitorPage.routeName
-                ? const RdsoRevisionMonitorPage()
-                : module.routeName == RdsoLibraryPage.routeName
-                ? const RdsoLibraryPage()
-                : module.routeName == CodesManualsPage.routeName
-                ? const CodesManualsPage()
-                : module.routeName == 'reports-activities'
-                ? const ActivitiesExportPage(
-                    title: 'Contract-wise Activities',
-                  )
-                : ModulePlaceholderPage(module: module);
-            return fadeSlidePage(key: state.pageKey, child: page);
-          },
-          routes: module.routeName == MaterialReceiptsPage.routeName
-              ? <RouteBase>[
-                  GoRoute(
-                    path: 'add',
-                    name: MaterialReceiptFormPage.routeNameAdd,
-                    pageBuilder: (BuildContext context, GoRouterState state) {
-                      return fadeSlidePage(
-                        key: state.pageKey,
-                        child: const MaterialReceiptFormPage(),
-                      );
-                    },
-                  ),
-                  GoRoute(
-                    path: 'receipt/:receiptId',
-                    name: MaterialReceiptFormPage.routeNameEdit,
-                    pageBuilder: (BuildContext context, GoRouterState state) {
-                      final String receiptId =
-                          state.pathParameters['receiptId'] ?? '';
-                      return fadeSlidePage(
-                        key: state.pageKey,
-                        child: MaterialReceiptFormPage(
-                          receiptId: Uri.decodeComponent(receiptId),
-                        ),
-                      );
-                    },
-                  ),
-                ]
-              : module.routeName == QualityTestRegisterPage.routeName
-              ? <RouteBase>[
-                  GoRoute(
-                    path: 'obligation/:obligationId',
-                    name: QualityTestRegisterDetailPage.routeName,
-                    pageBuilder: (BuildContext context, GoRouterState state) {
-                      final int obligationId =
-                          int.tryParse(
-                            state.pathParameters['obligationId'] ?? '',
-                          ) ??
-                          0;
-                      return fadeSlidePage(
-                        key: state.pageKey,
-                        child: QualityTestRegisterDetailPage(
-                          obligationId: obligationId,
-                        ),
-                      );
-                    },
-                    routes: <RouteBase>[
+      ...ModuleCatalog.routable
+          .where((AppModule module) => module.id != 'mail')
+          .map((AppModule module) {
+            return GoRoute(
+              path: module.routePath,
+              name: module.routeName,
+              pageBuilder: (BuildContext context, GoRouterState state) {
+                final Widget page = module.routeName == IssuesPage.routeName
+                    ? const IssuesPage()
+                    : module.routeName == DesignDrawingPage.routeName
+                    ? const DesignDrawingPage()
+                    : module.routeName == UtilityShiftingPage.routeName
+                    ? const UtilityShiftingPage()
+                    : module.routeName == P6UpdatesPage.routeName
+                    ? const P6UpdatesPage()
+                    : module.routeName == ProjectsPage.routeName
+                    ? const ProjectsPage()
+                    : module.routeName == StructuresPage.routeName
+                    ? const StructuresPage()
+                    : module.routeName == StructureFormPage.routeName
+                    ? const StructureFormPage()
+                    : module.routeName == ContractsPage.routeName
+                    ? const ContractsPage()
+                    : module.routeName == ContractorsPage.routeName
+                    ? const ContractorsPage()
+                    : module.routeName == MaterialReceiptsPage.routeName
+                    ? const MaterialReceiptsPage()
+                    : module.routeName == QualityTestRegisterPage.routeName
+                    ? const QualityTestRegisterPage()
+                    : module.routeName == NcrObservationsPage.routeName
+                    ? const NcrObservationsPage()
+                    : module.routeName == RdsoRevisionMonitorPage.routeName
+                    ? const RdsoRevisionMonitorPage()
+                    : module.routeName == RdsoLibraryPage.routeName
+                    ? const RdsoLibraryPage()
+                    : module.routeName == CodesManualsPage.routeName
+                    ? const CodesManualsPage()
+                    : module.routeName == 'reports-activities'
+                    ? const ActivitiesExportPage(
+                        title: 'Contract-wise Activities',
+                      )
+                    : ModulePlaceholderPage(module: module);
+                return fadeSlidePage(key: state.pageKey, child: page);
+              },
+              routes: module.routeName == IssuesPage.routeName
+                  ? <RouteBase>[
                       GoRoute(
-                        path: 'traceability',
-                        name: QualityTestRegisterTraceabilityPage.routeName,
+                        path: 'add',
+                        name: AddIssueFormPage.routeName,
+                        pageBuilder:
+                            (BuildContext context, GoRouterState state) {
+                              return fadeSlidePage(
+                                key: state.pageKey,
+                                child: AddIssueFormPage(
+                                  issueId:
+                                      state.uri.queryParameters['issueId'] ??
+                                      '',
+                                  fromNotification:
+                                      state.uri.queryParameters['notify'] ==
+                                      '1',
+                                ),
+                              );
+                            },
+                      ),
+                    ]
+                  : module.routeName == MaterialReceiptsPage.routeName
+                  ? <RouteBase>[
+                      GoRoute(
+                        path: 'add',
+                        name: MaterialReceiptFormPage.routeNameAdd,
+                        pageBuilder:
+                            (BuildContext context, GoRouterState state) {
+                              return fadeSlidePage(
+                                key: state.pageKey,
+                                child: const MaterialReceiptFormPage(),
+                              );
+                            },
+                      ),
+                      GoRoute(
+                        path: 'receipt/:receiptId',
+                        name: MaterialReceiptFormPage.routeNameEdit,
+                        pageBuilder:
+                            (BuildContext context, GoRouterState state) {
+                              final String receiptId =
+                                  state.pathParameters['receiptId'] ?? '';
+                              return fadeSlidePage(
+                                key: state.pageKey,
+                                child: MaterialReceiptFormPage(
+                                  receiptId: Uri.decodeComponent(receiptId),
+                                ),
+                              );
+                            },
+                      ),
+                    ]
+                  : module.routeName == QualityTestRegisterPage.routeName
+                  ? <RouteBase>[
+                      GoRoute(
+                        path: 'obligation/:obligationId',
+                        name: QualityTestRegisterDetailPage.routeName,
                         pageBuilder:
                             (BuildContext context, GoRouterState state) {
                               final int obligationId =
@@ -1032,38 +1018,58 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                                   0;
                               return fadeSlidePage(
                                 key: state.pageKey,
-                                child: QualityTestRegisterTraceabilityPage(
+                                child: QualityTestRegisterDetailPage(
                                   obligationId: obligationId,
                                 ),
                               );
                             },
+                        routes: <RouteBase>[
+                          GoRoute(
+                            path: 'traceability',
+                            name: QualityTestRegisterTraceabilityPage.routeName,
+                            pageBuilder:
+                                (BuildContext context, GoRouterState state) {
+                                  final int obligationId =
+                                      int.tryParse(
+                                        state.pathParameters['obligationId'] ??
+                                            '',
+                                      ) ??
+                                      0;
+                                  return fadeSlidePage(
+                                    key: state.pageKey,
+                                    child: QualityTestRegisterTraceabilityPage(
+                                      obligationId: obligationId,
+                                    ),
+                                  );
+                                },
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
-                ]
-              : module.routeName == NcrObservationsPage.routeName
-              ? <RouteBase>[
-                  GoRoute(
-                    path: 'item/:observationId',
-                    name: NcrObservationDetailPage.routeName,
-                    pageBuilder: (BuildContext context, GoRouterState state) {
-                      final int observationId =
-                          int.tryParse(
-                            state.pathParameters['observationId'] ?? '',
-                          ) ??
-                          0;
-                      return fadeSlidePage(
-                        key: state.pageKey,
-                        child: NcrObservationDetailPage(
-                          observationId: observationId,
-                        ),
-                      );
-                    },
-                  ),
-                ]
-              : const <RouteBase>[],
-        );
-      }),
+                    ]
+                  : module.routeName == NcrObservationsPage.routeName
+                  ? <RouteBase>[
+                      GoRoute(
+                        path: 'item/:observationId',
+                        name: NcrObservationDetailPage.routeName,
+                        pageBuilder:
+                            (BuildContext context, GoRouterState state) {
+                              final int observationId =
+                                  int.tryParse(
+                                    state.pathParameters['observationId'] ?? '',
+                                  ) ??
+                                  0;
+                              return fadeSlidePage(
+                                key: state.pageKey,
+                                child: NcrObservationDetailPage(
+                                  observationId: observationId,
+                                ),
+                              );
+                            },
+                      ),
+                    ]
+                  : const <RouteBase>[],
+            );
+          }),
     ],
   );
 });

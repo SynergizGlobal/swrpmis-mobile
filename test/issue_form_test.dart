@@ -1,69 +1,132 @@
+import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:swr_pmis_mobile/src/core/constants/api_constants.dart';
+import 'package:swr_pmis_mobile/src/features/issues/data/datasources/issue_remote_data_source.dart';
 import 'package:swr_pmis_mobile/src/features/issues/domain/issue_form.dart';
 
 void main() {
-  test('issue detail parses nulls, numeric ids, and extra scalars', () {
-    final IssueDetail detail = parseIssueDetail(<String, dynamic>{
-      'issue_id': 44,
-      'project_id_fk': null,
-      'contract_id_fk': 'P01EN01',
-      'title': 'Leak at pier',
-      'description': null,
-      'date': '2026-01-02',
-      'location': null,
-      'priority_fk': 3,
-      'category_fk': 'Civil',
-      'status_fk': null,
-      'status': 'Open',
-      'reported_by': 'Ada',
-      'reported_by_user_id': 15,
-      'responsible_person': null,
-      'responsible_person_user_id': 'PMIS_SU_014',
-      'department_fk': 'CON',
-      'zonal_railway_fk': 7,
-      'other_organization': 'State PWD',
-      'other_org_resposible_person_name': 'Ravi',
-      'other_org_resposible_person_designation': 'EE',
-      'structure': 'Bridge 1',
-      'component': 'Pier',
-      'corrective_measure': 'Inspected',
-      'escalated_to': null,
-      'escalated_to_user_id': 'PMIS_SU_020',
-      'remarks': '',
-      'hod_user_id_fk': 'PMIS_SU_001',
-      'latitude': '12.97',
-      'longitude': null,
-    });
+  test(
+    'issue detail parses nulls, numeric ids, nested lists, and verification',
+    () {
+      final IssueDetail detail = parseIssueDetail(<String, dynamic>{
+        'issue_id': 44,
+        'project_id_fk': null,
+        'project_name': 'Tumkur - Davangere',
+        'contract_id_fk': 'P01EN01',
+        'contract_short_name': 'EPC-01',
+        'title': 'Leak at pier',
+        'description': null,
+        'date': '2026-01-02',
+        'assigned_date': '15-08-26',
+        'resolved_date': '20/08/2026',
+        'escalation_date': '18-08-2026',
+        'impacted_chainage_from': '12.50',
+        'impacted_chainage_to': '13.10',
+        'location': null,
+        'priority_fk': 3,
+        'category_fk': 'Civil',
+        'status_fk': null,
+        'status': 'To Be Verified',
+        'existing_status_fk': 'Assigned',
+        'reported_by': 'Ada',
+        'reported_by_user_id': 15,
+        'responsible_person': null,
+        'responsible_person_user_id': 'PMIS_SU_014',
+        'department_fk': 'CON',
+        'zonal_railway_fk': 7,
+        'other_organization': 'State PWD',
+        'other_org_resposible_person_name': 'Ravi',
+        'other_org_resposible_person_designation': 'EE',
+        'structure': 'Bridge 1',
+        'component': 'Pier',
+        'corrective_measure': 'Inspected',
+        'escalated_to': null,
+        'escalated_to_user_id': 'PMIS_SU_020',
+        'remarks': '',
+        'hod_user_id_fk': 'PMIS_SU_001',
+        'readonlyForm': true,
+        'can_verify': 1,
+        'verified_by': 'PMIS_DY_01',
+        'verified_by_name': 'DyCE Hubli',
+        'verified_date': '21-08-2026',
+        'verification_remarks': 'Check drainage',
+        'issueStructureTypesList': <dynamic>['Major Bridge', 'ROB'],
+        'issueStructuresList': <dynamic>[
+          <String, dynamic>{'structure_id': 'STR_1', 'structure': 'Bridge 1'},
+        ],
+        'issueComponentsList': <dynamic>[
+          <String, dynamic>{
+            'structure_id': 'STR_1',
+            'structure': 'Bridge 1',
+            'component': 'Pier',
+          },
+        ],
+        'issueFilesList': <dynamic>[
+          <String, dynamic>{
+            'issue_file_id': 91,
+            'file_name': 'photo.jpg',
+            'issue_file_type_fk': 'Photo',
+          },
+        ],
+        'latitude': '12.97',
+        'longitude': null,
+      });
 
-    expect(detail.issueId, '44');
-    expect(detail.projectIdFk, isEmpty);
-    expect(detail.contractIdFk, 'P01EN01');
-    expect(detail.title, 'Leak at pier');
-    expect(detail.description, isEmpty);
-    expect(detail.date, '2026-01-02');
-    expect(detail.location, isEmpty);
-    expect(detail.priorityFk, '3');
-    expect(detail.categoryFk, 'Civil');
-    expect(detail.statusFk, 'Open');
-    expect(detail.reportedBy, 'Ada');
-    expect(detail.reportedByUserId, '15');
-    expect(detail.responsiblePerson, isEmpty);
-    expect(detail.responsiblePersonUserId, 'PMIS_SU_014');
-    expect(detail.departmentFk, 'CON');
-    expect(detail.zonalRailwayFk, '7');
-    expect(detail.otherOrganization, 'State PWD');
-    expect(detail.otherOrgResponsiblePersonName, 'Ravi');
-    expect(detail.otherOrgResponsiblePersonDesignation, 'EE');
-    expect(detail.structure, 'Bridge 1');
-    expect(detail.component, 'Pier');
-    expect(detail.correctiveMeasure, 'Inspected');
-    expect(detail.escalatedTo, isEmpty);
-    expect(detail.escalatedToUserId, 'PMIS_SU_020');
-    expect(detail.remarks, isEmpty);
-    expect(detail.hodUserId, 'PMIS_SU_001');
-    expect(detail.additional['latitude'], '12.97');
-    expect(detail.additional.containsKey('longitude'), isFalse);
-  });
+      expect(detail.issueId, '44');
+      expect(detail.projectIdFk, isEmpty);
+      expect(detail.projectName, 'Tumkur - Davangere');
+      expect(detail.contractIdFk, 'P01EN01');
+      expect(detail.contractShortName, 'EPC-01');
+      expect(detail.title, 'Leak at pier');
+      expect(detail.description, isEmpty);
+      expect(detail.date, '2026-01-02');
+      expect(detail.assignedDate, '15-08-26');
+      expect(detail.resolvedDate, '20/08/2026');
+      expect(detail.escalationDate, '18-08-2026');
+      expect(detail.impactedChainageFrom, '12.50');
+      expect(detail.impactedChainageTo, '13.10');
+      expect(detail.location, isEmpty);
+      expect(detail.priorityFk, '3');
+      expect(detail.categoryFk, 'Civil');
+      expect(detail.statusFk, 'To Be Verified');
+      expect(detail.existingStatusFk, 'Assigned');
+      expect(detail.reportedBy, 'Ada');
+      expect(detail.reportedByUserId, '15');
+      expect(detail.responsiblePerson, isEmpty);
+      expect(detail.responsiblePersonUserId, 'PMIS_SU_014');
+      expect(detail.departmentFk, 'CON');
+      expect(detail.zonalRailwayFk, '7');
+      expect(detail.otherOrganization, 'State PWD');
+      expect(detail.otherOrgResponsiblePersonName, 'Ravi');
+      expect(detail.otherOrgResponsiblePersonDesignation, 'EE');
+      expect(detail.structure, 'Bridge 1');
+      expect(detail.component, 'Pier');
+      expect(detail.correctiveMeasure, 'Inspected');
+      expect(detail.escalatedTo, isEmpty);
+      expect(detail.escalatedToUserId, 'PMIS_SU_020');
+      expect(detail.remarks, isEmpty);
+      expect(detail.hodUserId, 'PMIS_SU_001');
+      expect(detail.readonlyForm, isTrue);
+      expect(detail.canVerify, isTrue);
+      expect(detail.verifiedBy, 'PMIS_DY_01');
+      expect(detail.verifiedByName, 'DyCE Hubli');
+      expect(detail.verifiedDate, '21-08-2026');
+      expect(detail.verificationRemarks, 'Check drainage');
+      expect(detail.structureTypes, <String>['Major Bridge', 'ROB']);
+      expect(detail.structures.single.structureId, 'STR_1');
+      expect(detail.structures.single.structure, 'Bridge 1');
+      expect(detail.components.single.label, 'Bridge 1 - Pier');
+      expect(detail.components.single.toPayloadJson(), <String, String>{
+        'structure_id': 'STR_1',
+        'component': 'Pier',
+      });
+      expect(detail.files.single.issueFileId, '91');
+      expect(detail.files.single.fileName, 'photo.jpg');
+      expect(detail.files.single.issueFileTypeFk, 'Photo');
+      expect(detail.additional['latitude'], '12.97');
+      expect(detail.additional.containsKey('longitude'), isFalse);
+    },
+  );
 
   test('issue detail reads the first populated record in a wrapper', () {
     final IssueDetail detail = parseIssueDetail(<String, dynamic>{
@@ -85,7 +148,7 @@ void main() {
     expect(parseIssueDetail(null).title, isEmpty);
   });
 
-  test('form master parses catalogs, skips nulls, and keeps extra lists', () {
+  test('form master parses catalogs, actionTakens, and keeps extra lists', () {
     final IssueFormMaster master = parseIssueFormMaster(<String, dynamic>{
       'projectsList': <dynamic>[
         <String, dynamic>{'project_id_fk': 12, 'project_name': 'Hubli'},
@@ -98,6 +161,7 @@ void main() {
           'contract_short_name': 'Tumkur',
           'contract_name': 'EPC Tumkur',
           'project_id_fk': 12,
+          'contract_type_fk': 'EPC',
         },
         <String, dynamic>{
           'contract_id_fk': 'P02EN01',
@@ -115,6 +179,8 @@ void main() {
         <String, dynamic>{'status': 'Open'},
         <String, dynamic>{'status': null},
         'Closed',
+        'To Be Verified',
+        'Rejected',
       ],
       'issuesPriorityList': <dynamic>[
         <String, dynamic>{'priority_fk': 3, 'priority': 'High'},
@@ -179,6 +245,14 @@ void main() {
           'designation': 'CE',
         },
       ],
+      'actionTakens': <dynamic>[
+        <String, dynamic>{
+          'user_name': 'Aarav',
+          'created_date': '15-08-2026',
+          'action': 'IGNORED_ACTION_COL',
+          'comment': 'Updated: Issue Status, Assigned Date',
+        },
+      ],
       'customNotes': <dynamic>['Alpha', null, ''],
     });
 
@@ -189,6 +263,7 @@ void main() {
     expect(master.contracts, hasLength(3));
     expect(master.contracts.first.label, 'Tumkur');
     expect(master.contracts.first.projectId, '12');
+    expect(master.contracts.first.contractTypeFk, 'EPC');
     expect(master.contracts[1].label, 'Davangere');
     expect(master.contracts.last.id, 'missing');
 
@@ -208,8 +283,18 @@ void main() {
 
     expect(
       master.statuses.map((IssueFormOption option) => option.id).toList(),
+      <String>['Open', 'Closed', 'To Be Verified', 'Rejected'],
+    );
+    expect(
+      filterEditableIssueStatuses(
+        master.statuses,
+      ).map((IssueFormOption o) => o.id).toList(),
       <String>['Open', 'Closed'],
     );
+    expect(isIssueSystemStatus('To Be Verified'), isTrue);
+    expect(isIssueSystemStatus('rejected'), isTrue);
+    expect(isIssueSystemStatus('Assigned'), isFalse);
+
     expect(master.priorities.single.id, '3');
     expect(master.priorities.single.label, 'High');
     expect(master.categories.single.id, '2');
@@ -234,7 +319,7 @@ void main() {
     expect(master.reportedBy.single.id, '15');
     expect(master.reportedBy.single.label, 'SSE');
     expect(master.responsiblePersons.single.id, 'PMIS_SU_014');
-    expect(master.responsiblePersons.single.label, 'Ravi — EE');
+    expect(master.responsiblePersons.single.label, 'Ravi - EE');
     expect(
       issuePeopleForContract(master.responsiblePersons, 'P01EN01').single.id,
       'PMIS_SU_014',
@@ -243,7 +328,7 @@ void main() {
       issuePeopleForContract(master.responsiblePersons, 'P02EN01'),
       isEmpty,
     );
-    expect(master.escalatedTo.single.label, 'Meera — DEN');
+    expect(master.escalatedTo.single.label, 'Meera - DEN');
     expect(
       master.otherOrganizations
           .map((IssueFormOption option) => option.id)
@@ -278,7 +363,13 @@ void main() {
     );
 
     expect(master.hods.single.id, 'PMIS_SU_001');
-    expect(master.hods.single.label, 'Raj — CE');
+    expect(master.hods.single.label, 'Raj - CE');
+    expect(master.actionTakens.single.userName, 'Aarav');
+    expect(master.actionTakens.single.createdDate, '15-08-2026');
+    expect(
+      master.actionTakens.single.comment,
+      'Updated: Issue Status, Assigned Date',
+    );
     expect(master.extras['customNotes']?.single.label, 'Alpha');
     expect(master.extras.containsKey('hodList'), isFalse);
   });
@@ -291,4 +382,277 @@ void main() {
     expect(issueStructuresForContract(structures, ''), isEmpty);
     expect(issueStructuresForContract(structures, 'P01EN01').single.id, 'Yard');
   });
+
+  test('formatIssueReportedBy matches web trailing dash behavior', () {
+    expect(
+      formatIssueReportedBy(userName: 'nihal', designation: ''),
+      'nihal -',
+    );
+    expect(
+      formatIssueReportedBy(userName: 'nihal', designation: 'SSE'),
+      'nihal - SSE',
+    );
+    expect(formatIssueReportedBy(userName: '', designation: 'SSE'), 'SSE');
+  });
+
+  test('date parsing and formatting handles all server formats', () {
+    expect(parseIssueApiDate('2026-08-14'), DateTime(2026, 8, 14));
+    expect(parseIssueApiDate('14-08-2026'), DateTime(2026, 8, 14));
+    expect(parseIssueApiDate('14/08/2026'), DateTime(2026, 8, 14));
+    expect(parseIssueApiDate('14-Aug-26'), DateTime(2026, 8, 14));
+    expect(parseIssueApiDate(''), isNull);
+
+    expect(formatIssueApiDate(DateTime(2026, 8, 14)), '2026-08-14');
+    expect(formatIssueApiDate(null), '');
+    expect(formatIssueDisplayDate(DateTime(2026, 8, 14)), '14-08-2026');
+  });
+
+  test(
+    'cascade parsers parse contracts, structures, components, categories, titles',
+    () {
+      final List<IssueFormOption> contracts = parseIssueFormContractsList(
+        <dynamic>[
+          <String, dynamic>{
+            'contract_id_fk': 'C1',
+            'contract_short_name': 'SWR-01',
+            'contract_type_fk': 'EPC',
+          },
+        ],
+      );
+      expect(contracts.single.id, 'C1');
+      expect(contracts.single.contractTypeFk, 'EPC');
+
+      expect(
+        parseIssueStructureTypesList(<dynamic>[
+          <String, dynamic>{'structure_type_fk': 'ROB'},
+          'Major Bridge',
+        ]),
+        <String>['ROB', 'Major Bridge'],
+      );
+
+      final List<IssueStructureItem> structs = parseIssueStructuresList(
+        <dynamic>[
+          <String, dynamic>{'structure_id': 'S1', 'structure': 'ROB 42'},
+        ],
+      );
+      expect(structs.single.structureId, 'S1');
+      expect(structs.single.displayLabel, 'ROB 42');
+
+      final List<IssueComponentItem> comps = parseIssueComponentsList(<dynamic>[
+        <String, dynamic>{
+          'structure_id': 'S1',
+          'structure': 'ROB 42',
+          'component': 'Abutment',
+        },
+      ]);
+      expect(comps.single.label, 'ROB 42 - Abutment');
+
+      final List<IssueFormOption> cats = parseIssueCategoriesList(<dynamic>[
+        <String, dynamic>{'category': 'Track', 'issues_related_to': 'Civil'},
+      ]);
+      expect(cats.single.id, 'Track');
+      expect(cats.single.issuesRelatedTo, 'Civil');
+
+      final List<IssueFormOption> titles = parseIssueTitlesList(<dynamic>[
+        <String, dynamic>{'short_description': 'Water logging'},
+      ]);
+      expect(titles.single.id, 'Water logging');
+    },
+  );
+
+  test(
+    'parseIssueMutationMessage handles JSON, plain true/text, and errors',
+    () {
+      expect(
+        parseIssueMutationMessage(
+          '{"success":"Issue Assigned successfully"}',
+          fallback: 'Saved.',
+        ),
+        'Issue Assigned successfully',
+      );
+      expect(
+        parseIssueMutationMessage(
+          'true',
+          fallback: 'Issue added successfully.',
+        ),
+        'Issue added successfully.',
+      );
+      expect(
+        parseIssueMutationMessage(
+          'Issue has been updated successfully',
+          fallback: 'Saved.',
+        ),
+        'Issue has been updated successfully',
+      );
+      expect(
+        () => parseIssueMutationMessage(
+          '{"error":"Remarks required"}',
+          fallback: 'Saved.',
+        ),
+        throwsA(
+          isA<StateError>().having(
+            (StateError e) => e.message,
+            'message',
+            'Remarks required',
+          ),
+        ),
+      );
+      expect(
+        () => parseIssueMutationMessage('false', fallback: 'Saved.'),
+        throwsA(isA<StateError>()),
+      );
+    },
+  );
+
+  test(
+    'issueFileUrl builds encoded attachment path with issueId and avoids double-encoding',
+    () {
+      expect(
+        ApiConstants.issueFileUrl(
+          'https://pmis-swrindianrailways.org/swrpmis_qa',
+          '42',
+          'Material_Receipt_KRC-RNFT-0001.pdf',
+        ),
+        'https://pmis-swrindianrailways.org/swrpmis_qa/ISSUE_FILES/42/Material_Receipt_KRC-RNFT-0001.pdf',
+      );
+      expect(
+        ApiConstants.issueFileUrl(
+          'https://pmis-swrindianrailways.org/swrpmis_qa/',
+          '42',
+          'Utility_Shifting_Template (1).xlsx',
+        ),
+        'https://pmis-swrindianrailways.org/swrpmis_qa/ISSUE_FILES/42/Utility_Shifting_Template%20(1).xlsx',
+      );
+      expect(
+        ApiConstants.issueFileUrl(
+          'https://pmis-swrindianrailways.org/swrpmis_qa',
+          '42',
+          'Utility_Shifting_Template%20(1).xlsx',
+        ),
+        'https://pmis-swrindianrailways.org/swrpmis_qa/ISSUE_FILES/42/Utility_Shifting_Template%20(1).xlsx',
+      );
+    },
+  );
+
+  test(
+    'downloadAttachment tries configured baseUrl then prod fallback with issueId',
+    () async {
+      final List<String> requestedUrls = <String>[];
+      final Dio dio = Dio(
+        BaseOptions(baseUrl: 'https://qa.example.com/swrpmis_qa'),
+      );
+      dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest:
+              (RequestOptions options, RequestInterceptorHandler handler) {
+                requestedUrls.add(options.uri.toString());
+                if (requestedUrls.length == 1) {
+                  handler.reject(
+                    DioException(
+                      requestOptions: options,
+                      response: Response<dynamic>(
+                        requestOptions: options,
+                        statusCode: 404,
+                      ),
+                      type: DioExceptionType.badResponse,
+                    ),
+                  );
+                  return;
+                }
+                handler.resolve(
+                  Response<List<int>>(
+                    requestOptions: options,
+                    statusCode: 200,
+                    data: <int>[1, 2, 3, 4],
+                  ),
+                );
+              },
+        ),
+      );
+      final IssueRemoteDataSource ds = IssueRemoteDataSource(dio);
+      final ({List<int> bytes, String fileName}) result = await ds
+          .downloadAttachment(
+            issueId: '42',
+            fileName: 'Utility_Shifting_Template (1).xlsx',
+          );
+
+      expect(result.fileName, 'Utility_Shifting_Template (1).xlsx');
+      expect(result.bytes, <int>[1, 2, 3, 4]);
+      expect(requestedUrls, <String>[
+        'https://qa.example.com/swrpmis_qa/ISSUE_FILES/42/Utility_Shifting_Template%20(1).xlsx',
+        'https://pmis-swrindianrailways.org/swrpmis/ISSUE_FILES/42/Utility_Shifting_Template%20(1).xlsx',
+      ]);
+    },
+  );
+
+  test(
+    'IssueRemoteDataSource sends aligned files_json, empty blobs, and verify payload',
+    () async {
+      final List<RequestOptions> captured = <RequestOptions>[];
+      final Dio dio = Dio();
+      dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest:
+              (RequestOptions options, RequestInterceptorHandler handler) {
+                captured.add(options);
+                handler.resolve(
+                  Response<dynamic>(
+                    requestOptions: options,
+                    statusCode: 200,
+                    data: options.path == ApiConstants.issueVerifyPath
+                        ? '{"success":"Issue approved successfully."}'
+                        : 'true',
+                  ),
+                );
+              },
+        ),
+      );
+      final IssueRemoteDataSource ds = IssueRemoteDataSource(dio);
+
+      final String updateMsg = await ds.updateIssue(
+        fields: <String, String>{'issue_id': 'ISS_1', 'status_fk': 'Assigned'},
+        structureTypes: const <String>['ROB'],
+        structureIds: const <String>['S1'],
+        components: const <IssueComponentItem>[
+          IssueComponentItem(structureId: 'S1', component: 'Pier'),
+        ],
+        attachments: const <IssueAttachmentUploadItem>[
+          IssueAttachmentUploadItem(
+            issueFileType: 'Photo',
+            issueFileId: '99',
+            fileName: 'old.jpg',
+          ),
+        ],
+      );
+      expect(updateMsg, 'Issue has been updated successfully.');
+      final FormData updateForm = captured.first.data as FormData;
+      expect(
+        updateForm.fields.any(
+          (MapEntry<String, String> e) =>
+              e.key == 'files_json' && e.value.contains('"issue_file_id":"99"'),
+        ),
+        isTrue,
+      );
+      expect(updateForm.files.single.key, 'issueFiles');
+      expect(updateForm.files.single.value.filename, 'blob');
+
+      final String verifyMsg = await ds.verifyIssue(
+        issueId: 'ISS_1',
+        verifyAction: 'approve',
+        verificationRemarks: 'Looks good',
+      );
+      expect(verifyMsg, 'Issue approved successfully.');
+      final FormData verifyForm = captured[1].data as FormData;
+      expect(
+        verifyForm.fields.map(
+          (MapEntry<String, String> e) => '${e.key}=${e.value}',
+        ),
+        containsAll(<String>[
+          'issue_id=ISS_1',
+          'verify_action=approve',
+          'verification_remarks=Looks good',
+        ]),
+      );
+    },
+  );
 }

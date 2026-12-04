@@ -15,6 +15,16 @@ class IssueRow {
     required this.department,
     required this.status,
     required this.lastUpdate,
+    this.contractIdFk = '',
+    this.projectIdFk = '',
+    this.projectName = '',
+    this.reportedBy = '',
+    this.priorityFk = '',
+    this.categoryFk = '',
+    this.otherOrgResponsiblePersonDesignation = '',
+    this.createdDate = '',
+    this.canVerify = false,
+    this.readonlyForm = false,
   });
 
   final String issueId;
@@ -25,6 +35,16 @@ class IssueRow {
   final String department;
   final String status;
   final String lastUpdate;
+  final String contractIdFk;
+  final String projectIdFk;
+  final String projectName;
+  final String reportedBy;
+  final String priorityFk;
+  final String categoryFk;
+  final String otherOrgResponsiblePersonDesignation;
+  final String createdDate;
+  final bool canVerify;
+  final bool readonlyForm;
 }
 
 class IssueListQuery {
@@ -34,6 +54,7 @@ class IssueListQuery {
     this.categoryId = '',
     this.statusId = '',
     this.hodId = '',
+    this.otherOrganization = '',
   });
 
   final String contractId;
@@ -41,6 +62,7 @@ class IssueListQuery {
   final String categoryId;
   final String statusId;
   final String hodId;
+  final String otherOrganization;
 
   Map<String, String> toJson() {
     return <String, String>{
@@ -49,6 +71,7 @@ class IssueListQuery {
       'category_fk': categoryId,
       'status_fk': statusId,
       'hod': hodId,
+      'other_organization': otherOrganization,
     };
   }
 
@@ -58,6 +81,7 @@ class IssueListQuery {
     String? categoryId,
     String? statusId,
     String? hodId,
+    String? otherOrganization,
   }) {
     return IssueListQuery(
       contractId: contractId ?? this.contractId,
@@ -65,6 +89,7 @@ class IssueListQuery {
       categoryId: categoryId ?? this.categoryId,
       statusId: statusId ?? this.statusId,
       hodId: hodId ?? this.hodId,
+      otherOrganization: otherOrganization ?? this.otherOrganization,
     );
   }
 }
@@ -72,6 +97,7 @@ class IssueListQuery {
 class IssueListSnapshot {
   const IssueListSnapshot({
     this.contracts = const <IssueOption>[],
+    this.otherOrganizations = const <IssueOption>[],
     this.hods = const <IssueOption>[],
     this.departments = const <IssueOption>[],
     this.categories = const <IssueOption>[],
@@ -82,6 +108,7 @@ class IssueListSnapshot {
   static const IssueListSnapshot empty = IssueListSnapshot();
 
   final List<IssueOption> contracts;
+  final List<IssueOption> otherOrganizations;
   final List<IssueOption> hods;
   final List<IssueOption> departments;
   final List<IssueOption> categories;
@@ -90,6 +117,7 @@ class IssueListSnapshot {
 
   IssueListSnapshot copyWith({
     List<IssueOption>? contracts,
+    List<IssueOption>? otherOrganizations,
     List<IssueOption>? hods,
     List<IssueOption>? departments,
     List<IssueOption>? categories,
@@ -98,6 +126,7 @@ class IssueListSnapshot {
   }) {
     return IssueListSnapshot(
       contracts: contracts ?? this.contracts,
+      otherOrganizations: otherOrganizations ?? this.otherOrganizations,
       hods: hods ?? this.hods,
       departments: departments ?? this.departments,
       categories: categories ?? this.categories,
@@ -107,10 +136,18 @@ class IssueListSnapshot {
   }
 }
 
-enum IssueFilterField { contract, hod, department, category, status }
+enum IssueFilterField {
+  contract,
+  otherOrganization,
+  hod,
+  department,
+  category,
+  status,
+}
 
 enum IssueListCall {
   contracts,
+  otherOrganizations,
   hods,
   departments,
   categories,
@@ -122,8 +159,8 @@ const List<String> issueExportHeaders = <String>[
   'Contract',
   'Short Description',
   'Location',
-  'Responsible Person',
-  'Department',
+  'Responsible Organization (Pending with)',
+  'Responsible Person (Pending with)',
   'Issue Status',
   'Last Update',
 ];
@@ -133,8 +170,8 @@ List<String> issueExportCells(IssueRow row) {
     row.contract,
     row.shortDescription,
     row.location,
-    row.responsiblePerson,
     row.department,
+    row.responsiblePerson,
     row.status,
     row.lastUpdate,
   ];
@@ -143,6 +180,7 @@ List<String> issueExportCells(IssueRow row) {
 List<IssueListCall> issueListCalls({IssueFilterField? changed}) {
   const List<IssueListCall> all = <IssueListCall>[
     IssueListCall.contracts,
+    IssueListCall.otherOrganizations,
     IssueListCall.hods,
     IssueListCall.departments,
     IssueListCall.categories,
@@ -154,6 +192,7 @@ List<IssueListCall> issueListCalls({IssueFilterField? changed}) {
   }
   final IssueListCall skipped = switch (changed) {
     IssueFilterField.contract => IssueListCall.contracts,
+    IssueFilterField.otherOrganization => IssueListCall.otherOrganizations,
     IssueFilterField.hod => IssueListCall.hods,
     IssueFilterField.department => IssueListCall.departments,
     IssueFilterField.category => IssueListCall.categories,

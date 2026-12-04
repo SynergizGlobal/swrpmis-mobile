@@ -1,5 +1,6 @@
 import 'package:swr_pmis_mobile/src/core/navigation/module_catalog.dart';
 import 'package:swr_pmis_mobile/src/features/dashboard/presentation/home/home_page.dart';
+import 'package:swr_pmis_mobile/src/features/issues/presentation/pages/add_issue_form_page.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/rfi_menu.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/rfi_user_role.dart';
 
@@ -29,8 +30,12 @@ abstract final class NotificationRouteResolver {
         return '${_modulePath('validate-data')}?tab=approved';
       case 'PROGRESS_VALIDATION_REJECTED':
         return '${_modulePath('validate-data')}?tab=rejected';
+      case 'ISSUE_TO_BE_VERIFIED':
+      case 'ISSUE_APPROVED':
+      case 'ISSUE_REJECTED':
+        return _issuePath(referenceId);
       default:
-        return _homeForReferenceType(referenceType);
+        return _homeForReferenceType(referenceType, referenceId);
     }
   }
 
@@ -45,6 +50,14 @@ abstract final class NotificationRouteResolver {
     return '$path?inspection_id=${Uri.encodeQueryComponent(id)}';
   }
 
+  static String _issuePath(String? referenceId) {
+    final String id = (referenceId ?? '').trim();
+    if (id.isEmpty) {
+      return _modulePath('issues');
+    }
+    return AddIssueFormPage.location(issueId: id, fromNotification: true);
+  }
+
   static String _modulePath(String id) {
     for (final AppModule module in ModuleCatalog.all) {
       if (module.id == id) {
@@ -54,10 +67,15 @@ abstract final class NotificationRouteResolver {
     return HomePage.routePath;
   }
 
-  static String _homeForReferenceType(String? referenceType) {
+  static String _homeForReferenceType(
+    String? referenceType,
+    String? referenceId,
+  ) {
     switch ((referenceType ?? '').trim().toUpperCase()) {
       case 'RFI':
         return ModuleCatalog.rfi.routePath;
+      case 'ISSUE':
+        return _issuePath(referenceId);
       default:
         return HomePage.routePath;
     }
@@ -80,6 +98,8 @@ abstract final class NotificationRouteResolver {
     final dynamic raw =
         data['referenceId'] ??
         data['reference_id'] ??
+        data['issueId'] ??
+        data['issue_id'] ??
         data['rfiId'] ??
         data['rfi_id'] ??
         data['id'];

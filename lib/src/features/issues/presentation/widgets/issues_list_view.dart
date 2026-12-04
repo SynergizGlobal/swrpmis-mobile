@@ -50,6 +50,13 @@ class _IssuesListViewState extends ConsumerState<IssuesListView> {
     ref.read(issuesControllerProvider.notifier).selectContract(value ?? '');
   }
 
+  void _selectOtherOrganization(String? value) {
+    _resetPage();
+    ref
+        .read(issuesControllerProvider.notifier)
+        .selectOtherOrganization(value ?? '');
+  }
+
   void _selectHod(String? value) {
     _resetPage();
     ref.read(issuesControllerProvider.notifier).selectHod(value ?? '');
@@ -202,6 +209,7 @@ class _IssuesListViewState extends ConsumerState<IssuesListView> {
                 AppFilterSection(
                   activeCount: AppFilterSection.countActive(<String?>[
                     state.query.contractId,
+                    state.query.otherOrganization,
                     state.query.hodId,
                     state.query.departmentId,
                     state.query.categoryId,
@@ -215,6 +223,7 @@ class _IssuesListViewState extends ConsumerState<IssuesListView> {
                         state: state,
                         enabled: !state.loading && !_exporting,
                         onContract: _selectContract,
+                        onOtherOrganization: _selectOtherOrganization,
                         onHod: _selectHod,
                         onDepartment: _selectDepartment,
                         onCategory: _selectCategory,
@@ -316,6 +325,7 @@ class _FilterBar extends StatelessWidget {
     required this.state,
     required this.enabled,
     required this.onContract,
+    required this.onOtherOrganization,
     required this.onHod,
     required this.onDepartment,
     required this.onCategory,
@@ -326,6 +336,7 @@ class _FilterBar extends StatelessWidget {
   final IssuesState state;
   final bool enabled;
   final ValueChanged<String?> onContract;
+  final ValueChanged<String?> onOtherOrganization;
   final ValueChanged<String?> onHod;
   final ValueChanged<String?> onDepartment;
   final ValueChanged<String?> onCategory;
@@ -347,6 +358,12 @@ class _FilterBar extends StatelessWidget {
               options: snapshot.contracts,
               selected: query.contractId,
               onChanged: onContract,
+            ),
+            _field(
+              label: 'Responsible Org',
+              options: snapshot.otherOrganizations,
+              selected: query.otherOrganization,
+              onChanged: onOtherOrganization,
             ),
             _field(
               label: 'HOD',

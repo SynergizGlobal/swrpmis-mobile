@@ -1,4 +1,5 @@
 import 'package:excel_plus/excel_plus.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:swr_pmis_mobile/src/core/forms/form_menu_tree.dart';
 import 'package:swr_pmis_mobile/src/core/navigation/module_catalog.dart';
@@ -36,6 +37,21 @@ void main() {
     }).single;
     expect(single.label, 'contract3');
     expect(single.value, 'P01EN09');
+  });
+
+  test('other organization list parses distinct values and skips blanks', () {
+    final List<IssueOption> orgs = parseIssueOtherOrganizations(<dynamic>[
+      <String, dynamic>{'other_organization': 'SWR'},
+      <String, dynamic>{'other_organization': 'SWR'},
+      <String, dynamic>{'other_organization': null},
+      <String, dynamic>{'other_organization': ''},
+      'State PWD',
+    ]);
+
+    expect(orgs.map((IssueOption o) => o.value).toList(), <String>[
+      'SWR',
+      'State PWD',
+    ]);
   });
 
   test('single HOD object parses name, designation, and id', () {
@@ -78,7 +94,7 @@ void main() {
     expect(status.value, 'Raised');
   });
 
-  test('issue row maps the table columns and skips a missing id', () {
+  test('issue row maps the table columns, flags, and skips a missing id', () {
     const Map<String, dynamic> sample = <String, dynamic>{
       'issue_id': '101',
       'contract_short_name': 'contract short name',
@@ -88,8 +104,13 @@ void main() {
       'responsible_person': 'Ajay',
       'other_organization': 'railway',
       'department_name': 'Engineering',
-      'status_fk': 'active',
+      'status_fk': 'To Be Verified',
       'modified_date': '20-07-2026',
+      'canVerify': true,
+      'readonlyForm': 1,
+      'contract_id_fk': 'C01',
+      'project_id_fk': 'P01',
+      'project_name': 'Hubli Division',
     };
     final List<IssueRow> rows = parseIssueRows(<dynamic>[
       sample,
@@ -98,13 +119,18 @@ void main() {
 
     expect(rows, hasLength(1));
     expect(rows.single.issueId, '101');
+    expect(rows.single.canVerify, isTrue);
+    expect(rows.single.readonlyForm, isTrue);
+    expect(rows.single.contractIdFk, 'C01');
+    expect(rows.single.projectIdFk, 'P01');
+    expect(rows.single.projectName, 'Hubli Division');
     expect(issueExportCells(rows.single), <String>[
       'contract short name',
       'test1',
       'Jabalpur',
-      'dummy-Ajay',
       'railway',
-      'active',
+      'dummy-Ajay',
+      'To Be Verified',
       '20-07-2026',
     ]);
 
@@ -116,6 +142,8 @@ void main() {
     }).single;
     expect(fallback.responsiblePerson, 'Ajay');
     expect(fallback.department, 'Engineering');
+    expect(fallback.canVerify, isFalse);
+    expect(fallback.readonlyForm, isFalse);
   });
 
   test('filter body uses empty strings and a change skips that list', () {
@@ -125,6 +153,7 @@ void main() {
       'category_fk': '',
       'status_fk': '',
       'hod': '',
+      'other_organization': '',
     });
     expect(
       const IssueListQuery(
@@ -133,6 +162,7 @@ void main() {
         categoryId: 'network',
         statusId: 'Raised',
         hodId: 'PMIS_SU_014',
+        otherOrganization: 'SWR',
       ).toJson(),
       <String, String>{
         'contract_id_fk': 'P01EN02',
@@ -140,10 +170,12 @@ void main() {
         'category_fk': 'network',
         'status_fk': 'Raised',
         'hod': 'PMIS_SU_014',
+        'other_organization': 'SWR',
       },
     );
     expect(issueListCalls(), <IssueListCall>[
       IssueListCall.contracts,
+      IssueListCall.otherOrganizations,
       IssueListCall.hods,
       IssueListCall.departments,
       IssueListCall.categories,
@@ -151,12 +183,36 @@ void main() {
       IssueListCall.issues,
     ]);
     expect(issueListCalls(changed: IssueFilterField.contract), <IssueListCall>[
+      IssueListCall.otherOrganizations,
       IssueListCall.hods,
       IssueListCall.departments,
       IssueListCall.categories,
       IssueListCall.statuses,
       IssueListCall.issues,
     ]);
+    expect(
+      issueListCalls(changed: IssueFilterField.otherOrganization),
+      <IssueListCall>[
+        IssueListCall.contracts,
+        IssueListCall.hods,
+        IssueListCall.departments,
+        IssueListCall.categories,
+        IssueListCall.statuses,
+        IssueListCall.issues,
+      ],
+    );
+  });
+
+  test('status badge colors distinguish verification and lifecycle states', () {
+    final ({Color foreground, Color background}) verifyColors =
+        issueStatusColors('To Be Verified', dark: false);
+    final ({Color foreground, Color background}) rejectedColors =
+        issueStatusColors('Rejected', dark: false);
+    final ({Color foreground, Color background}) closedColors =
+        issueStatusColors('Closed', dark: false);
+    expect(verifyColors.background, const Color(0xFFFEF9C3));
+    expect(rejectedColors.background, const Color(0xFFFEE2E2));
+    expect(closedColors.background, const Color(0xFFDCFCE7));
   });
 
   test('workbook bytes contain the contract short name and title', () {
@@ -190,8 +246,12 @@ void main() {
     expect(rows.length, 2);
     expect(_cellText(rows[0][0]), 'Contract');
     expect(_cellText(rows[0][1]), 'Short Description');
+    expect(_cellText(rows[0][3]), 'Responsible Organization (Pending with)');
+    expect(_cellText(rows[0][4]), 'Responsible Person (Pending with)');
     expect(_cellText(rows[1][0]), 'contract short name');
     expect(_cellText(rows[1][1]), 'test1');
+    expect(_cellText(rows[1][3]), 'railway');
+    expect(_cellText(rows[1][4]), 'dummy-Ajay');
   });
 
   test('Issues leaf opens the issues route and other leaves stay', () {
@@ -210,6 +270,12 @@ void main() {
     expect(
       updateFormRouteName(
         _leaf(formName: 'Add Project', webFormUrl: 'project'),
+      ),
+      'works-projects',
+    );
+    expect(
+      updateFormRouteName(
+        _leaf(formName: 'Unknown Leaf', webFormUrl: 'unmapped_custom'),
       ),
       isNull,
     );

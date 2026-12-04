@@ -23,31 +23,38 @@ List<IssueTableColumn> issueTableColumns({
   required void Function(IssueRow row) onEdit,
 }) {
   return <IssueTableColumn>[
-    const IssueTableColumn(label: 'Contract', minWidth: 220, read: _contract),
+    const IssueTableColumn(label: 'Contract', minWidth: 210, read: _contract),
     const IssueTableColumn(
       label: 'Short Description',
-      minWidth: 150,
+      minWidth: 165,
       read: _description,
     ),
     const IssueTableColumn(label: 'Location', minWidth: 120, read: _location),
     const IssueTableColumn(
-      label: 'Responsible Person',
-      minWidth: 168,
-      read: _responsible,
-    ),
-    const IssueTableColumn(
-      label: 'Department',
-      minWidth: 130,
+      label: 'Responsible Organization (Pending with)',
+      minWidth: 195,
       read: _department,
     ),
-    const IssueTableColumn(label: 'Issue Status', minWidth: 120, read: _status),
+    const IssueTableColumn(
+      label: 'Responsible Person (Pending with)',
+      minWidth: 185,
+      read: _responsible,
+    ),
+    IssueTableColumn(
+      label: 'Issue Status',
+      minWidth: 136,
+      read: _status,
+      buildCell: (BuildContext context, IssueRow row) {
+        return IssueStatusBadge(status: row.status);
+      },
+    ),
     const IssueTableColumn(label: 'Last Update', minWidth: 120, read: _updated),
     IssueTableColumn(
       label: 'Actions',
-      minWidth: 88,
+      minWidth: 92,
       read: _blank,
       buildCell: (BuildContext context, IssueRow row) {
-        return _EditAction(onPressed: () => onEdit(row));
+        return _RowAction(row: row, onPressed: () => onEdit(row));
       },
     ),
   ];
@@ -68,6 +75,137 @@ String _status(IssueRow row) => row.status;
 String _updated(IssueRow row) => row.lastUpdate;
 
 String _blank(IssueRow row) => '';
+
+class IssueStatusBadge extends StatelessWidget {
+  const IssueStatusBadge({super.key, required this.status});
+
+  final String status;
+
+  @override
+  Widget build(BuildContext context) {
+    final String text = status.trim();
+    if (text.isEmpty) {
+      return Text(
+        '—',
+        style:
+            Theme.of(context).textTheme.bodySmall?.copyWith(
+              fontWeight: FontWeight.w600,
+              height: 1.3,
+            ) ??
+            const TextStyle(fontSize: 12, height: 1.3),
+      );
+    }
+    final bool dark = Theme.of(context).brightness == Brightness.dark;
+    final ({Color foreground, Color background}) colors = issueStatusColors(
+      text,
+      dark: dark,
+    );
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: colors.background,
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          child: Text(
+            text,
+            style: TextStyle(
+              color: colors.foreground,
+              fontSize: 11,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.3,
+              height: 1.2,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+({Color foreground, Color background}) issueStatusColors(
+  String status, {
+  required bool dark,
+}) {
+  final String normalized = status.trim().toLowerCase();
+  if (normalized == 'to be verified') {
+    return dark
+        ? (
+            foreground: const Color(0xFFFDE68A),
+            background: const Color(0x33EAB308),
+          )
+        : (
+            foreground: const Color(0xFF854D0E),
+            background: const Color(0xFFFEF9C3),
+          );
+  }
+  if (normalized == 'rejected') {
+    return dark
+        ? (
+            foreground: const Color(0xFFFF8A93),
+            background: const Color(0x33EF4444),
+          )
+        : (
+            foreground: AppTheme.railwayRed,
+            background: const Color(0xFFFEE2E2),
+          );
+  }
+  if (normalized == 'closed') {
+    return dark
+        ? (
+            foreground: const Color(0xFF34D399),
+            background: const Color(0x3310B981),
+          )
+        : (
+            foreground: const Color(0xFF15803D),
+            background: const Color(0xFFDCFCE7),
+          );
+  }
+  if (normalized == 'escalated') {
+    return dark
+        ? (
+            foreground: const Color(0xFFFBBF24),
+            background: const Color(0x33F59E0B),
+          )
+        : (
+            foreground: const Color(0xFFB45309),
+            background: const Color(0xFFFEF3C7),
+          );
+  }
+  if (normalized == 'assigned') {
+    return dark
+        ? (
+            foreground: const Color(0xFFA5B4FC),
+            background: const Color(0x336366F1),
+          )
+        : (
+            foreground: const Color(0xFF3730A3),
+            background: const Color(0xFFE0E7FF),
+          );
+  }
+  if (normalized == 'raised') {
+    return dark
+        ? (
+            foreground: const Color(0xFF7CC4F5),
+            background: const Color(0x332196F3),
+          )
+        : (
+            foreground: const Color(0xFF0B6FB8),
+            background: const Color(0xFFE3F2FD),
+          );
+  }
+  return dark
+      ? (
+          foreground: const Color(0xFFCBD5E1),
+          background: const Color(0x3394A3B8),
+        )
+      : (
+          foreground: const Color(0xFF334155),
+          background: const Color(0xFFF1F5F9),
+        );
+}
 
 class IssuesTable extends StatelessWidget {
   const IssuesTable({super.key, required this.rows, required this.onEdit});
@@ -250,17 +388,28 @@ String _softBreak(String text) {
   });
 }
 
-class _EditAction extends StatelessWidget {
-  const _EditAction({required this.onPressed});
+class _RowAction extends StatelessWidget {
+  const _RowAction({required this.row, required this.onPressed});
 
+  final IssueRow row;
   final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context) {
     final bool dark = Theme.of(context).brightness == Brightness.dark;
-    final Color color = dark
-        ? const Color(0xFFF0C36A)
-        : const Color(0xFF8A5A00);
+    final String statusLower = row.status.trim().toLowerCase();
+    final bool isVerify = row.canVerify;
+    final bool isViewOnly = row.readonlyForm || statusLower == 'rejected';
+    final String label = isVerify
+        ? 'Verify'
+        : isViewOnly
+        ? 'View'
+        : 'Edit';
+    final Color color = isVerify
+        ? (dark ? const Color(0xFF7CC4F5) : AppTheme.brandPrimary)
+        : isViewOnly
+        ? AppPalette.of(context).mutedText
+        : (dark ? const Color(0xFFF0C36A) : const Color(0xFF8A5A00));
     return Align(
       alignment: Alignment.centerLeft,
       child: OutlinedButton(
@@ -278,7 +427,7 @@ class _EditAction extends StatelessWidget {
           ),
         ),
         onPressed: onPressed,
-        child: const Text('Edit'),
+        child: Text(label),
       ),
     );
   }

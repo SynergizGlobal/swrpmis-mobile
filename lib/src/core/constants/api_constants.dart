@@ -108,6 +108,7 @@ class ApiConstants {
     }
     return trimmed.trim();
   }
+
   static const String reportFormsPath = '/forms/api/getReportForms';
   static const String updateFormsPath = '/forms/api/getUpdateForms';
   static const String activitiesExportProjectsPath =
@@ -175,6 +176,8 @@ class ApiConstants {
 
   static const String issueContractsFilterPath =
       '/issue/ajax/getContractsListFilterInIssue';
+  static const String issueResponsibleOrgFilterPath =
+      '/issue/ajax/getResponsibleOrganizationListFilterInIssue';
   static const String issueHodFilterPath =
       '/issue/ajax/getHODListFilterInIssue';
   static const String issueDepartmentsFilterPath =
@@ -188,6 +191,8 @@ class ApiConstants {
   static const String issueDetailPath = '/issue/ajax/form/get-issue/issue';
   static const String issueFormContractsPath =
       '/issue/ajax/getContractsListForIssuesForm';
+  static const String issueFormStructureTypesPath =
+      '/issue/ajax/getStructureTypeListForIssue';
   static const String issueFormCategoriesPath =
       '/issue/ajax/getIssueCategoryListForIssuesForm';
   static const String issueFormTitlesPath =
@@ -196,6 +201,63 @@ class ApiConstants {
       '/issue/ajax/getStructureListForIssue';
   static const String issueFormComponentsPath =
       '/issue/ajax/getComponentListForIssue';
+  static const String issueAddPath = '/issue/add-issue';
+  static const String issueUpdatePath = '/issue/update-issue';
+  static const String issueVerifyPath = '/issue/verify-issue';
+
+  /// Storage directory for issue attachments:
+  /// `{base}/ISSUE_FILES/{issueId}/{fileName}`.
+  static const String issueFilesDir = 'ISSUE_FILES';
+
+  /// Resolves an existing issue attachment to `{base}/ISSUE_FILES/{issueId}/{fileName}`
+  /// with path-segment URL encoding (without double-encoding).
+  static String issueFileUrl(String baseUrl, String issueId, String fileName) {
+    final String trimmed = fileName.trim();
+    if (trimmed.isEmpty) {
+      return '';
+    }
+    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+      return trimmed;
+    }
+    final String base = baseUrl.trim().replaceAll(RegExp(r'/+$'), '');
+    final String id = issueId.trim();
+    final String clean = trimmed.replaceAll('\\', '/');
+    final List<String> rawSegments = clean
+        .split('/')
+        .where((String part) => part.isNotEmpty)
+        .toList(growable: false);
+    if (rawSegments.isEmpty) {
+      return '';
+    }
+
+    final List<String> pathSegments;
+    if (rawSegments.first == issueFilesDir) {
+      pathSegments = rawSegments;
+    } else if (id.isNotEmpty &&
+        rawSegments.first == id &&
+        rawSegments.length > 1) {
+      pathSegments = <String>[issueFilesDir, ...rawSegments];
+    } else if (id.isNotEmpty) {
+      pathSegments = <String>[issueFilesDir, id, ...rawSegments];
+    } else {
+      pathSegments = <String>[issueFilesDir, ...rawSegments];
+    }
+    final String encodedPath = pathSegments
+        .map(_encodeIssuePathSegment)
+        .join('/');
+    return '$base/$encodedPath';
+  }
+
+  static String _encodeIssuePathSegment(String segment) {
+    String decoded;
+    try {
+      decoded = Uri.decodeComponent(segment);
+    } on ArgumentError {
+      decoded = segment;
+    }
+    return Uri(pathSegments: <String>[decoded]).toString();
+  }
+
   static const String designContractFilterPath =
       '/design/ajax/getContractListFilterInDesign';
   static const String designStructureFilterPath =
@@ -324,8 +386,7 @@ class ApiConstants {
       '/api/quality/test-obligations/contracts';
 
   /// Quality Control Summary Tests Report payload.
-  static const String qualitySummaryReportPath =
-      '/api/quality/summary-report';
+  static const String qualitySummaryReportPath = '/api/quality/summary-report';
 
   /// Reports → Quality → RFI Summary Report.
   static const String rfiSummaryProjectsPath = '/api/rfi-summary/projects';
@@ -437,7 +498,8 @@ class ApiConstants {
       '/ajax/getContractListInP6New';
 
   static const String p6UploadBaselinePath = '/upload-p6-new-data';
-  static const String p6UploadRevisedBaselinePath = '/revised-p6-new-activities';
+  static const String p6UploadRevisedBaselinePath =
+      '/revised-p6-new-activities';
   static const String p6UploadUpdatePath = '/update-p6-new-activities';
 
   static const String structureTypesInActivitiesPath =
@@ -528,6 +590,7 @@ class ApiConstants {
   static const String rfiLogReportPath = '/api/rfiLog/getRfiReportDetails';
   static const String rfiLogPreviewFilesPath = '/api/rfiLog/previewFiles';
   static const String rfiLogPdfDownloadPath = '/api/rfiLog/pdf/download';
+
   /// GET → `{ "validator": true|false }` — gates Approve/Reject/Rectify.
   static const String validationAccessPath =
       '/api/validation/getValidationAccess';

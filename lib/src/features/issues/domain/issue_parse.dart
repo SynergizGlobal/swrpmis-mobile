@@ -9,6 +9,28 @@ List<IssueOption> parseIssueContracts(dynamic data) {
   });
 }
 
+List<IssueOption> parseIssueOtherOrganizations(dynamic data) {
+  final Map<String, IssueOption> unique = <String, IssueOption>{};
+  for (final dynamic item in _rawItems(data)) {
+    String? org;
+    if (item is Map) {
+      final Map<String, dynamic> json = Map<String, dynamic>.from(item);
+      org = _firstOrNull(json, const <String>[
+        'other_organization',
+        'other_organization_fk',
+        'organization_name',
+      ]);
+    } else {
+      org = _text(item);
+    }
+    if (org == null) {
+      continue;
+    }
+    unique.putIfAbsent(org, () => IssueOption(value: org!, label: org));
+  }
+  return unique.values.toList(growable: false);
+}
+
 List<IssueOption> parseIssueHods(dynamic data) {
   return _options(data, (Map<String, dynamic> json) {
     final String? name = _text(json['user_name']);
@@ -66,6 +88,18 @@ List<IssueRow> parseIssueRows(dynamic data) {
         ]),
         status: _display(json['status_fk']),
         lastUpdate: _display(json['modified_date']),
+        contractIdFk: _display(json['contract_id_fk']),
+        projectIdFk: _display(json['project_id_fk']),
+        projectName: _display(json['project_name']),
+        reportedBy: _display(json['reported_by']),
+        priorityFk: _display(json['priority_fk']),
+        categoryFk: _display(json['category_fk']),
+        otherOrgResponsiblePersonDesignation: _display(
+          json['other_org_resposible_person_designation'],
+        ),
+        createdDate: _display(json['created_date']),
+        canVerify: _bool(json['canVerify'] ?? json['can_verify']),
+        readonlyForm: _bool(json['readonlyForm'] ?? json['readonly_form']),
       ),
     );
   }
@@ -92,6 +126,35 @@ IssueOption? _option(String? value, String? label) {
     return null;
   }
   return IssueOption(value: value, label: label);
+}
+
+List<dynamic> _rawItems(dynamic data) {
+  if (data is List) {
+    return data;
+  }
+  if (data is Map) {
+    final Map<String, dynamic> map = Map<String, dynamic>.from(data);
+    if (_isRecord(map)) {
+      return <dynamic>[map];
+    }
+    for (final String key in const <String>[
+      'data',
+      'result',
+      'content',
+      'list',
+      'records',
+    ]) {
+      final Object? nested = map[key];
+      if (nested is List) {
+        return nested;
+      }
+      if (nested is Map) {
+        return <dynamic>[Map<String, dynamic>.from(nested)];
+      }
+    }
+    return <dynamic>[map];
+  }
+  return const <dynamic>[];
 }
 
 List<Map<String, dynamic>> _records(dynamic data) {
@@ -127,6 +190,7 @@ bool _isRecord(Map<String, dynamic> json) {
   const Set<String> keys = <String>{
     'contract_id_fk',
     'contract_short_name',
+    'other_organization',
     'hod_user_id_fk',
     'user_name',
     'designation',
@@ -155,13 +219,31 @@ List<Map<String, dynamic>> _maps(List<dynamic> data) {
 String _display(Object? value) => _text(value) ?? '';
 
 String _first(Map<String, dynamic> json, List<String> keys) {
+  return _firstOrNull(json, keys) ?? '';
+}
+
+String? _firstOrNull(Map<String, dynamic> json, List<String> keys) {
   for (final String key in keys) {
     final String? text = _text(json[key]);
     if (text != null) {
       return text;
     }
   }
-  return '';
+  return null;
+}
+
+bool _bool(Object? value) {
+  if (value is bool) {
+    return value;
+  }
+  if (value is num) {
+    return value != 0;
+  }
+  final String? text = _text(value);
+  if (text == null) {
+    return false;
+  }
+  return text.toLowerCase() == 'true' || text == '1';
 }
 
 String? _text(Object? value) {
