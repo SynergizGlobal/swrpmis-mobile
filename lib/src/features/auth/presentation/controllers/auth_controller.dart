@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:swr_pmis_mobile/src/core/firebase/firebase_initializer.dart';
 import 'package:swr_pmis_mobile/src/core/network/dio_client.dart';
+import 'package:swr_pmis_mobile/src/core/offline/offline_store.dart';
 import 'package:swr_pmis_mobile/src/core/network/session_cookie_manager.dart';
 import 'package:swr_pmis_mobile/src/core/notifications/device_token_sync.dart';
 import 'package:swr_pmis_mobile/src/core/notifications/notification_tray_clearer.dart';
@@ -104,7 +105,59 @@ class AuthController extends StateNotifier<AsyncValue<AuthSession?>> {
           password: password,
           session: session,
         );
+        final OfflineStore store = await _ref.read(offlineStoreProvider.future);
+        await store.saveSession(session);
         _syncDeviceTokens();
+        return null;
+      },
+    );
+  }
+
+  /// Opens the shell from the last online login. Does not call `/login`.
+  void restoreOfflineSession(AuthSession session) {
+    _autoLoginAttempted = true;
+    state = AsyncData<AuthSession?>(session);
+    _syncAuthToken(session);
+  }
+
+  /// Fresh cookie for sync. Keeps the current session and drafts if it fails.
+  Future<Failure?> reloginForSync() async {
+    final AuthSession? previous = state.valueOrNull;
+    final AuthLocalSnapshot snap = await _local.readSnapshot();
+    final String userId = snap.userId?.trim() ?? '';
+    final String password = snap.password ?? '';
+    if (!snap.rememberMe || userId.isEmpty || password.isEmpty) {
+      return const Failure(
+        'Saved password is missing. Sign in online, then sync again.',
+      );
+    }
+    final SessionCookieManager cookieManager = await _ref.read(
+      sessionCookieManagerProvider.future,
+    );
+    await cookieManager.clearSessionCookies();
+    final Result<AuthSession> result = await _loginUseCase(
+      userId: userId,
+      password: password,
+    );
+    return result.fold<Future<Failure?>>(
+      (Failure failure) async {
+        if (previous != null) {
+          state = AsyncData<AuthSession?>(previous);
+          _syncAuthToken(previous);
+        }
+        return failure;
+      },
+      (AuthSession session) async {
+        state = AsyncData<AuthSession?>(session);
+        _syncAuthToken(session);
+        await _local.saveAfterLogin(
+          rememberMe: true,
+          userId: userId,
+          password: password,
+          session: session,
+        );
+        final OfflineStore store = await _ref.read(offlineStoreProvider.future);
+        await store.saveSession(session);
         return null;
       },
     );
@@ -114,9 +167,11 @@ class AuthController extends StateNotifier<AsyncValue<AuthSession?>> {
     _ref.read(pendingNotificationNavProvider.notifier).state = null;
     unawaited(NotificationTrayClearer.clearAll());
     await _deviceTokenSync.deactivate();
-    try {
-      await _remote.logoutSession();
-    } catch (_) {}
+    if (!_ref.read(offlineModeProvider)) {
+      try {
+        await _remote.logoutSession();
+      } catch (_) {}
+    }
     try {
       final cookieManager = await _ref.read(
         sessionCookieManagerProvider.future,

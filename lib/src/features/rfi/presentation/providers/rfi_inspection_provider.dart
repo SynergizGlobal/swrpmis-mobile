@@ -1,4 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:swr_pmis_mobile/src/core/offline/offline_reads.dart';
+import 'package:swr_pmis_mobile/src/core/offline/offline_store.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/data/datasources/rfi_inspection_remote_data_source.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_inspection_catalog.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_inspection_filter.dart';
@@ -144,7 +146,9 @@ class RfiInspectionController extends AutoDisposeNotifier<RfiInspectionState> {
     final RfiInspectionFilter requested = state.filter;
     state = state.copyWith(loading: true, clearError: true);
     try {
-      final RfiInspectionCatalog catalog = await _source.fetch(requested);
+      final RfiInspectionCatalog catalog = ref.read(offlineModeProvider)
+          ? await OfflineReads.inspectionQueue(ref.read, requested)
+          : await _source.fetch(requested);
       if (_disposed || ticket != _ticket) {
         return;
       }

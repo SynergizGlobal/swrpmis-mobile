@@ -8,6 +8,9 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:swr_pmis_mobile/src/app/theme/app_theme.dart';
 import 'package:swr_pmis_mobile/src/core/network/user_friendly_error_message.dart';
+import 'package:swr_pmis_mobile/src/core/offline/offline_as_of.dart';
+import 'package:swr_pmis_mobile/src/core/offline/offline_store.dart';
+import 'package:swr_pmis_mobile/src/core/widgets/app_dialog.dart';
 import 'package:swr_pmis_mobile/src/core/widgets/app_fullscreen_loader.dart';
 import 'package:swr_pmis_mobile/src/core/widgets/app_filter_section.dart';
 import 'package:swr_pmis_mobile/src/core/widgets/paged_table_column.dart';
@@ -73,6 +76,15 @@ class _QualityTestRegisterListViewState
       case QualityTestRegisterAction.viewDetails:
         await context.push(QualityTestRegisterDetailPage.locationFor(row.id));
       case QualityTestRegisterAction.viewTraceability:
+        if (ref.read(offlineModeProvider)) {
+          await AppDialog.show(
+            context,
+            variant: AppDialogVariant.info,
+            title: 'Online only',
+            message: 'Traceability stays online. The register itself is view only.',
+          );
+          return;
+        }
         await context.push(
           QualityTestRegisterTraceabilityPage.locationFor(row.id),
         );
@@ -161,6 +173,7 @@ class _QualityTestRegisterListViewState
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
+                const OfflineAsOfLine(module: 'quality_test_register'),
                 if (canCreate) ...<Widget>[
                   Align(
                     alignment: Alignment.centerRight,

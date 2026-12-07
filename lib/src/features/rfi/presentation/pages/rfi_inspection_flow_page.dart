@@ -6,6 +6,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:swr_pmis_mobile/src/app/theme/app_theme.dart';
+import 'package:swr_pmis_mobile/src/core/offline/offline_as_of.dart';
+import 'package:swr_pmis_mobile/src/core/offline/offline_modules.dart';
+import 'package:swr_pmis_mobile/src/core/offline/offline_store.dart';
 import 'package:swr_pmis_mobile/src/core/widgets/app_fullscreen_loader.dart';
 import 'package:swr_pmis_mobile/src/core/widgets/app_dialog.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_inspection_details.dart';
@@ -340,6 +343,10 @@ class _RfiInspectionFlowPageState
             else
               Column(
                 children: <Widget>[
+                  const Padding(
+                    padding: EdgeInsets.fromLTRB(12, 8, 12, 0),
+                    child: OfflineAsOfLine(module: 'rfi_inspection'),
+                  ),
                   Container(
                     width: double.infinity,
                     color: Theme.of(context).brightness == Brightness.dark
@@ -687,7 +694,11 @@ class _RfiInspectionFlowPageState
                   children: <Widget>[
                     _siteImagesRow(
                       'Contractor Site Images',
-                      rfi.conSiteImgs,
+                      <String>[
+                        ...rfi.conSiteImgs,
+                        if (notifier.uploadedBy == 'CON')
+                          ...state.localSiteImages,
+                      ],
                       onDelete: !_viewOnly &&
                               !state.busy &&
                               notifier.uploadedBy == 'CON'
@@ -697,7 +708,11 @@ class _RfiInspectionFlowPageState
                     const SizedBox(height: 8),
                     _siteImagesRow(
                       'Engineer Site Images',
-                      rfi.enggSiteImgs,
+                      <String>[
+                        ...rfi.enggSiteImgs,
+                        if (notifier.uploadedBy != 'CON')
+                          ...state.localSiteImages,
+                      ],
                       onDelete: !_viewOnly &&
                               !state.busy &&
                               notifier.uploadedBy != 'CON'
@@ -1072,7 +1087,9 @@ class _RfiInspectionFlowPageState
                       const SizedBox(width: 8),
                       Expanded(
                         child: FilledButton(
-                          onPressed: state.busy || !notifier.isStep2Valid()
+                          onPressed: state.busy ||
+                                  !notifier.isStep2Valid() ||
+                                  ref.watch(offlineModeProvider)
                               ? null
                               : () => _onSubmitPressed(notifier),
                           style: FilledButton.styleFrom(
@@ -1205,6 +1222,31 @@ class _RfiInspectionFlowPageState
   /// rectification confirmation.
   Future<void> _onSubmitPressed(RfiInspectionFlowController notifier) async {
     _dismissKeyboard();
+    if (ref.read(offlineModeProvider)) {
+      return;
+    }
+    final String userId =
+        ref.read(authControllerProvider).valueOrNull?.userId.trim() ?? '';
+    if (userId.isNotEmpty) {
+      final store = await ref.read(offlineStoreProvider.future);
+      final draft = await store.openDraft(
+        userId: userId,
+        module: OfflineModules.draftInspection,
+        serverRfiId: '${widget.args.rfiId}',
+      );
+      if (draft != null) {
+        if (!mounted) {
+          return;
+        }
+        await AppDialog.show(
+          context,
+          variant: AppDialogVariant.info,
+          title: 'Draft on this phone',
+          message: 'Sync this draft to the system before you submit.',
+        );
+        return;
+      }
+    }
     final String? incomplete = await notifier.checklistIncomplete();
     if (incomplete != null) {
       if (!mounted) {
@@ -1842,7 +1884,35 @@ class _RfiInspectionFlowPageState
         if (images.isEmpty)
           const Text('No images/videos uploaded')
         else
-          RfiServerImageGrid(paths: images, onDelete: onDelete),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              if (images.any((String path) => File(path).existsSync()))
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: <Widget>[
+                    for (final String path in images)
+                      if (File(path).existsSync())
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: Image.file(
+                            File(path),
+                            width: 72,
+                            height: 72,
+                            fit: BoxFit.cover,
+                          ),
+                        ),
+                  ],
+                ),
+              RfiServerImageGrid(
+                paths: images
+                    .where((String path) => !File(path).existsSync())
+                    .toList(growable: false),
+                onDelete: onDelete,
+              ),
+            ],
+          ),
       ],
     );
   }

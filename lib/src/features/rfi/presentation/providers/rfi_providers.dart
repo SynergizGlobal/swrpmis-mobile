@@ -1,4 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:swr_pmis_mobile/src/core/offline/offline_reads.dart';
+import 'package:swr_pmis_mobile/src/core/offline/offline_store.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/data/datasources/rfi_remote_data_source.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_category_access.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_list_item.dart';
@@ -8,6 +10,9 @@ final rfiListProvider = FutureProvider.family<List<RfiListItem>, RfiListKind>((
   ref,
   RfiListKind kind,
 ) {
+  if (ref.watch(offlineModeProvider)) {
+    return OfflineReads.rfiList(ref.read, kind);
+  }
   return ref.watch(rfiRemoteDataSourceProvider).fetchList(kind);
 });
 
@@ -20,6 +25,9 @@ final rfiCategoryAccessProvider = FutureProvider.autoDispose
       };
       if (category == null) {
         return Future<RfiCategoryAccess?>.value();
+      }
+      if (ref.watch(offlineModeProvider)) {
+        return OfflineReads.categoryAccess(ref.read, category);
       }
       return ref
           .watch(rfiRemoteDataSourceProvider)

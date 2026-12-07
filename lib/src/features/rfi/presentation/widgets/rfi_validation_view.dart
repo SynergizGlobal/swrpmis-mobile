@@ -1,11 +1,19 @@
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:uuid/uuid.dart';
 import 'package:swr_pmis_mobile/src/app/config/app_config_controller.dart';
 import 'package:swr_pmis_mobile/src/app/theme/app_theme.dart';
 import 'package:swr_pmis_mobile/src/core/network/user_friendly_error_message.dart';
+import 'package:swr_pmis_mobile/src/core/offline/offline_database.dart';
+import 'package:swr_pmis_mobile/src/core/offline/offline_modules.dart';
+import 'package:swr_pmis_mobile/src/core/offline/offline_store.dart';
+import 'package:swr_pmis_mobile/src/features/auth/presentation/controllers/auth_controller.dart';
+import 'package:swr_pmis_mobile/src/core/offline/offline_as_of.dart';
 import 'package:swr_pmis_mobile/src/core/paging/table_page.dart';
 import 'package:swr_pmis_mobile/src/core/widgets/app_dialog.dart';
 import 'package:swr_pmis_mobile/src/core/widgets/app_filter_section.dart';
@@ -38,6 +46,8 @@ class RfiValidationView extends ConsumerStatefulWidget {
 class _RfiValidationViewState extends ConsumerState<RfiValidationView> {
   final TextEditingController _search = TextEditingController();
   final Map<String, String> _remarks = <String, String>{};
+  final Map<String, List<String>> _photos = <String, List<String>>{};
+  final Map<String, String> _draftState = <String, String>{};
   final Map<String, String> _comments = <String, String>{};
   int _draftGeneration = -1;
   bool _busy = false;
@@ -45,6 +55,12 @@ class _RfiValidationViewState extends ConsumerState<RfiValidationView> {
   String? _downloadingRfiId;
   int _pageSize = TablePage.compactDefaultPageSize;
   int _page = 1;
+
+  @override
+  void initState() {
+    super.initState();
+    Future<void>.microtask(_loadDraftMarks);
+  }
 
   @override
   void dispose() {
@@ -133,6 +149,135 @@ class _RfiValidationViewState extends ConsumerState<RfiValidationView> {
     }
   }
 
+  Future<void> _loadDraftMarks() async {
+    final String userId =
+        ref.read(authControllerProvider).valueOrNull?.userId.trim() ?? '';
+    if (userId.isEmpty) {
+      return;
+    }
+    final OfflineStore store = await ref.read(offlineStoreProvider.future);
+    final List<Draft> drafts = await store.openDrafts(userId);
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _draftState
+        ..clear()
+        ..addEntries(
+          drafts
+              .where((Draft row) => row.module == OfflineModules.draftValidation)
+              .map(
+                (Draft row) => MapEntry<String, String>(row.serverRfiId, row.state),
+              ),
+        );
+    });
+  }
+
+  Future<void> _addPhoto(String rowKey) async {
+    final XFile? shot = await ImagePicker().pickImage(source: ImageSource.camera);
+    if (shot == null || !mounted) {
+      return;
+    }
+    setState(() {
+      _photos.putIfAbsent(rowKey, () => <String>[]).add(shot.path);
+    });
+  }
+
+  Future<void> _saveValidationDraft(
+    RfiValidationRow row,
+    Map<String, String> fields, {
+    List<String> photos = const <String>[],
+    String state = 'draft',
+    String? message,
+  }) async {
+    final String userId =
+        ref.read(authControllerProvider).valueOrNull?.userId.trim() ?? '';
+    final String serverRfiId = row.longRfiId ?? '';
+    final OfflineStore store = await ref.read(offlineStoreProvider.future);
+    final Draft? existing = await store.openDraft(
+      userId: userId,
+      module: OfflineModules.draftValidation,
+      serverRfiId: serverRfiId,
+    );
+    final String clientUuid = existing?.clientUuid ?? const Uuid().v4();
+    final List<String> stored = <String>[];
+    if (existing != null) {
+      final Object? previous = jsonDecode(existing.payloadJson);
+      if (previous is Map && previous['photos'] is List) {
+        for (final dynamic path in previous['photos'] as List<dynamic>) {
+          stored.add('$path');
+        }
+      }
+    }
+    final List<String> fresh = <String>[];
+    for (final String path in photos) {
+      final String copied = await store.copyIntoDraft(
+        draftId: clientUuid,
+        sourcePath: path,
+        kind: 'photo',
+      );
+      if (stored.contains(copied)) {
+        continue;
+      }
+      stored.add(copied);
+      fresh.add(copied);
+    }
+    await store.upsertDraft(
+      clientUuid: clientUuid,
+      userId: userId,
+      module: OfflineModules.draftValidation,
+      serverRfiId: serverRfiId,
+      expectedStatus: row.status,
+      payloadJson: jsonEncode(<String, dynamic>{
+        'fields': fields,
+        'photos': stored,
+        'expectedStatus': row.status,
+      }),
+      state: state,
+      serverMessage: message,
+    );
+    for (final String path in fresh) {
+      await store.addFile(
+        draftId: clientUuid,
+        localPath: path,
+        fileName: path.split('/').last,
+        kind: 'photo',
+      );
+    }
+    ref.read(draftsRevisionProvider.notifier).state++;
+  }
+
+  Future<void> _markValidationSynced(RfiValidationRow row, String message) async {
+    final String userId =
+        ref.read(authControllerProvider).valueOrNull?.userId.trim() ?? '';
+    final String serverRfiId = row.longRfiId ?? '';
+    if (userId.isEmpty || serverRfiId.isEmpty) {
+      return;
+    }
+    final OfflineStore store = await ref.read(offlineStoreProvider.future);
+    final Draft? existing = await store.openDraft(
+      userId: userId,
+      module: OfflineModules.draftValidation,
+      serverRfiId: serverRfiId,
+    );
+    if (existing == null) {
+      return;
+    }
+    await store.upsertDraft(
+      clientUuid: existing.clientUuid,
+      userId: existing.userId,
+      module: existing.module,
+      serverRfiId: existing.serverRfiId,
+      payloadJson: existing.payloadJson,
+      state: 'synced',
+      expectedStatus: existing.expectedStatus,
+      serverMessage: message,
+      syncedAt: DateTime.now(),
+      serverId: serverRfiId,
+    );
+    ref.read(draftsRevisionProvider.notifier).state++;
+  }
+
   Future<void> _decide(
     RfiValidationRow row,
     String rowKey,
@@ -170,15 +315,18 @@ class _RfiValidationViewState extends ConsumerState<RfiValidationView> {
     if (fields == null || !mounted) {
       return;
     }
+    final bool offline = ref.read(offlineModeProvider);
     final bool confirmed = await AppDialog.confirm(
       context,
-      title: decision.label,
-      message: switch (decision) {
-        RfiValidationDecision.approve => 'Approve this RFI?',
-        RfiValidationDecision.reject => 'Reject this RFI?',
-        RfiValidationDecision.rectify =>
-          'Send this RFI back for clarification?',
-      },
+      title: offline ? 'Save draft' : decision.label,
+      message: offline
+          ? 'Save this decision on the phone? It is not validated until Sync to System.'
+          : switch (decision) {
+              RfiValidationDecision.approve => 'Approve this RFI?',
+              RfiValidationDecision.reject => 'Reject this RFI?',
+              RfiValidationDecision.rectify =>
+                'Send this RFI back for clarification?',
+            },
       primaryLabel: decision.label,
       destructive: decision == RfiValidationDecision.reject,
     );
@@ -190,9 +338,24 @@ class _RfiValidationViewState extends ConsumerState<RfiValidationView> {
       _busyAction = '$rowKey|${decision.name}';
     });
     try {
+      if (ref.read(offlineModeProvider)) {
+        await _saveValidationDraft(row, fields, photos: _photos[rowKey] ?? const <String>[]);
+        if (!mounted) {
+          return;
+        }
+        await AppDialog.show(
+          context,
+          variant: AppDialogVariant.success,
+          title: 'Draft',
+          message: 'Saved on this phone. This RFI is not validated yet.',
+        );
+        await _loadDraftMarks();
+        return;
+      }
       final String message = await ref
           .read(rfiValidationControllerProvider.notifier)
           .submit(fields);
+      await _markValidationSynced(row, message);
       if (!mounted) {
         return;
       }
@@ -274,6 +437,7 @@ class _RfiValidationViewState extends ConsumerState<RfiValidationView> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
+                const OfflineAsOfLine(module: 'rfi_validation'),
                 if (widget.showTitle)
                   Text(
                     'RFI VALIDATION',
@@ -620,10 +784,32 @@ class _RfiValidationViewState extends ConsumerState<RfiValidationView> {
             );
           }
           final bool enabled = !_busy;
+          final String? local = _draftState[entry.row.longRfiId ?? ''];
           return Wrap(
             spacing: 4,
             runSpacing: 4,
             children: <Widget>[
+              if (local != null)
+                Text(
+                  local == 'failed' ? 'Failed' : 'Draft',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 12,
+                  ),
+                ),
+              if (ref.watch(offlineModeProvider))
+                IconButton(
+                  tooltip: 'Photo',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: enabled
+                      ? () => _addPhoto(entry.rowKey)
+                      : null,
+                  icon: Badge(
+                    isLabelVisible: (_photos[entry.rowKey] ?? const <String>[]).isNotEmpty,
+                    label: Text('${(_photos[entry.rowKey] ?? const <String>[]).length}'),
+                    child: const Icon(Icons.photo_camera_outlined, size: 18),
+                  ),
+                ),
               for (final RfiValidationDecision decision
                   in rfiValidationDecisions(entry.row.status))
                 _ActionButton(

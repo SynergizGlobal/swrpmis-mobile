@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:swr_pmis_mobile/src/core/network/user_friendly_error_message.dart';
+import 'package:swr_pmis_mobile/src/core/offline/offline_reads.dart';
+import 'package:swr_pmis_mobile/src/core/offline/offline_store.dart';
 import 'package:swr_pmis_mobile/src/core/widgets/app_dialog.dart';
 import 'package:swr_pmis_mobile/src/features/auth/domain/entities/auth_session.dart';
 import 'package:swr_pmis_mobile/src/features/auth/presentation/controllers/auth_controller.dart';
@@ -77,6 +79,54 @@ Future<bool> _openInspectionFlow({
       ref.read(rfiInspectionFlowRemoteDataSourceProvider);
 
   try {
+    if (ref.read(offlineModeProvider)) {
+      final RfiInspectionAccess access = await OfflineReads.inspectionAccess(
+        ref.read,
+        category,
+      );
+      if (!context.mounted) {
+        return false;
+      }
+      if (!access.hasAccess) {
+        await AppDialog.show(
+          context,
+          variant: AppDialogVariant.error,
+          title: 'Access denied',
+          message: access.message.isEmpty
+              ? 'You do not have access to start this inspection.'
+              : access.message,
+        );
+        return false;
+      }
+      try {
+        await OfflineReads.inspectionDetails(ref.read, rfiId);
+      } on Object {
+        if (!context.mounted) {
+          return false;
+        }
+        await AppDialog.show(
+          context,
+          variant: AppDialogVariant.error,
+          title: 'Not in the last sync',
+          message: 'Download this RFI while online, then turn on offline mode.',
+        );
+        return false;
+      }
+      if (!context.mounted) {
+        return false;
+      }
+      final bool? changed = await context.pushNamed<bool>(
+        RfiInspectionFlowPage.routeName,
+        extra: RfiInspectionFlowArgs(
+          rfiId: rfiId,
+          rfiCategory: category,
+          offline: true,
+          viewOnly: viewOnly,
+        ),
+      );
+      return changed == true;
+    }
+
     final RfiInspectionAccess access = await source.fetchAccess(category);
     if (!context.mounted) {
       return false;

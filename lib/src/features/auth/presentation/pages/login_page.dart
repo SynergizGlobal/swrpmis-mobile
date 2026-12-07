@@ -8,6 +8,9 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:swr_pmis_mobile/src/app/theme/app_theme.dart';
 import 'package:swr_pmis_mobile/src/core/constants/app_assets.dart';
 import 'package:swr_pmis_mobile/src/core/constants/app_constants.dart';
+import 'package:swr_pmis_mobile/src/core/offline/offline_database.dart';
+import 'package:swr_pmis_mobile/src/core/offline/offline_modules.dart';
+import 'package:swr_pmis_mobile/src/core/offline/offline_store.dart';
 import 'package:swr_pmis_mobile/src/core/result/failure.dart';
 import 'package:swr_pmis_mobile/src/core/widgets/app_button_lottie.dart';
 import 'package:swr_pmis_mobile/src/core/widgets/app_dialog.dart';
@@ -33,6 +36,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   final TextEditingController _passwordController = TextEditingController();
   bool _obscure = true;
   bool _rememberMe = true;
+  String? _offlineNotice;
   AppButtonPhase _submitPhase = AppButtonPhase.idle;
   bool _autoLoggingIn = false;
   String _versionLabel = '';
@@ -41,7 +45,10 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   void initState() {
     super.initState();
     _loadVersion();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _bootstrapRemembered());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_loadOfflineNotice());
+      unawaited(_bootstrapRemembered());
+    });
   }
 
   Future<void> _loadVersion() async {
@@ -52,6 +59,11 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   }
 
   Future<void> _bootstrapRemembered() async {
+    final OfflineStore store = await ref.read(offlineStoreProvider.future);
+    final bool offline = await store.readOfflineMode();
+    if (offline) {
+      ref.read(offlineModeProvider.notifier).state = true;
+    }
     final AuthLocalSnapshot snap = await ref
         .read(authLocalDataSourceProvider)
         .readSnapshot();
@@ -62,12 +74,15 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       _userIdController.text = snap.userId!;
     }
     setState(() => _rememberMe = snap.rememberMe);
+    if (offline) {
+      return;
+    }
 
     final bool shouldAutoLogin =
         snap.rememberMe &&
         (snap.userId?.trim().isNotEmpty ?? false) &&
         (snap.password?.isNotEmpty ?? false);
-    if (!shouldAutoLogin) {
+    if (!shouldAutoLogin || ref.read(offlineModeProvider)) {
       return;
     }
 
@@ -93,9 +108,77 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     }
   }
 
+  Future<void> _loadOfflineNotice() async {
+    final OfflineStore store = await ref.read(offlineStoreProvider.future);
+    final bool offline = await store.readOfflineMode();
+    if (!offline || !mounted) {
+      return;
+    }
+    ref.read(offlineModeProvider.notifier).state = true;
+    final SessionSnapshot? snapshot = await store.latestSession();
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _offlineNotice = snapshot == null
+          ? 'Sync updated data while you are online before using offline mode.'
+          : 'Offline mode. Sign in as ${snapshot.userId}.';
+    });
+  }
+
+  Future<Failure?> _loginOffline() async {
+    final OfflineStore store = await ref.read(offlineStoreProvider.future);
+    final SessionSnapshot? snapshot = await store.latestSession();
+    final AuthLocalSnapshot saved = await ref
+        .read(authLocalDataSourceProvider)
+        .readSnapshot();
+    final String? denial = offlineLoginDenial(
+      hasSnapshot: snapshot != null,
+      typedUserId: _userIdController.text,
+      typedPassword: _passwordController.text,
+      storedUserId: saved.userId,
+      storedPassword: saved.password,
+    );
+    if (denial != null) {
+      return Failure(denial);
+    }
+    final SessionSnapshot? match =
+        await store.sessionFor(_userIdController.text.trim()) ?? snapshot;
+    if (match == null || match.userId != _userIdController.text.trim()) {
+      return const Failure(
+        'Offline sign-in only works for the user who synced on this phone.',
+      );
+    }
+    ref
+        .read(authControllerProvider.notifier)
+        .restoreOfflineSession(sessionFromSnapshot(match));
+    return null;
+  }
+
   Future<void> _submit() async {
     FocusScope.of(context).unfocus();
     if (!(_formKey.currentState?.validate() ?? false)) {
+      return;
+    }
+    final bool offline = ref.read(offlineModeProvider);
+    if (offline) {
+      setState(() => _submitPhase = AppButtonPhase.loading);
+      final Failure? failure = await _loginOffline();
+      if (!mounted) {
+        return;
+      }
+      if (failure != null) {
+        setState(() => _submitPhase = AppButtonPhase.idle);
+        await AppDialog.show(
+          context,
+          variant: AppDialogVariant.error,
+          title: 'Offline sign-in',
+          message: failure.message,
+        );
+        return;
+      }
+      setState(() => _submitPhase = AppButtonPhase.success);
+      context.goNamed(HomePage.routeName);
       return;
     }
     setState(() => _submitPhase = AppButtonPhase.loading);
@@ -217,6 +300,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                                         () => _rememberMe = value ?? false,
                                       );
                                     },
+                                    notice: _offlineNotice,
                                     onSubmit: busy ? null : _submit,
                                     onForgot: () => context.pushNamed(
                                       ForgotPasswordPage.routeName,
@@ -407,6 +491,7 @@ class _LoginCard extends StatelessWidget {
     required this.onRememberChanged,
     required this.onSubmit,
     required this.onForgot,
+    this.notice,
   });
 
   final GlobalKey<FormState> formKey;
@@ -420,6 +505,7 @@ class _LoginCard extends StatelessWidget {
   final ValueChanged<bool?> onRememberChanged;
   final VoidCallback? onSubmit;
   final VoidCallback onForgot;
+  final String? notice;
 
   @override
   Widget build(BuildContext context) {
@@ -554,6 +640,14 @@ class _LoginCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 10),
+                if (notice != null) ...<Widget>[
+                  Text(
+                    notice!,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: palette.loginTitle),
+                  ),
+                  const SizedBox(height: 10),
+                ],
                 TextFormField(
                   controller: userIdController,
                   textInputAction: TextInputAction.next,

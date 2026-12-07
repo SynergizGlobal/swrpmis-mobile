@@ -5,6 +5,8 @@ import 'package:swr_pmis_mobile/src/app/config/app_config_controller.dart';
 import 'package:swr_pmis_mobile/src/app/theme/app_theme.dart';
 import 'package:swr_pmis_mobile/src/core/config/environment.dart';
 import 'package:swr_pmis_mobile/src/core/widgets/swr_logo.dart';
+import 'package:intl/intl.dart';
+import 'package:swr_pmis_mobile/src/core/offline/offline_store.dart';
 import 'package:swr_pmis_mobile/src/features/auth/domain/entities/auth_session.dart';
 import 'package:swr_pmis_mobile/src/features/auth/presentation/controllers/auth_controller.dart';
 import 'package:swr_pmis_mobile/src/features/profile/presentation/pages/profile_page.dart';
@@ -95,7 +97,12 @@ class AppShell extends ConsumerWidget {
           ),
           actions: <Widget>[_ProfileButton(session: session)],
         ),
-        body: navigationShell,
+        body: Column(
+          children: <Widget>[
+            const _OfflineBanner(),
+            Expanded(child: navigationShell),
+          ],
+        ),
         bottomNavigationBar: onRfi
             ? null
             : _MainNavBar(
@@ -108,6 +115,41 @@ class AppShell extends ConsumerWidget {
                   );
                 },
               ),
+      ),
+    );
+  }
+}
+
+class _OfflineBanner extends ConsumerWidget {
+  const _OfflineBanner();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (!ref.watch(offlineModeProvider)) {
+      return const SizedBox.shrink();
+    }
+    final String userId =
+        ref.watch(authControllerProvider).valueOrNull?.userId.trim() ?? '';
+    return Material(
+      color: const Color(0xFF7A4F01),
+      child: FutureBuilder<DateTime?>(
+        future: userId.isEmpty
+            ? Future<DateTime?>.value()
+            : ref.read(offlineStoreProvider.future).then(
+                (OfflineStore store) => store.latestSuccess(userId),
+              ),
+        builder: (BuildContext context, AsyncSnapshot<DateTime?> snap) {
+          final String when = snap.data == null
+              ? 'not synced'
+              : DateFormat('d MMM yyyy, HH:mm').format(snap.data!.toLocal());
+          return Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            child: Text(
+              'Offline · last synced $when',
+              style: const TextStyle(color: Colors.white, fontSize: 12),
+            ),
+          );
+        },
       ),
     );
   }

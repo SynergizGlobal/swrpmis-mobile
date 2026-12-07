@@ -8,6 +8,8 @@ import 'package:lottie/lottie.dart';
 import 'package:swr_pmis_mobile/src/app/theme/app_theme.dart';
 import 'package:swr_pmis_mobile/src/core/constants/app_assets.dart';
 import 'package:swr_pmis_mobile/src/core/widgets/swr_logo.dart';
+import 'package:swr_pmis_mobile/src/core/offline/offline_database.dart';
+import 'package:swr_pmis_mobile/src/core/offline/offline_store.dart';
 import 'package:swr_pmis_mobile/src/features/auth/presentation/controllers/auth_controller.dart';
 import 'package:swr_pmis_mobile/src/features/auth/presentation/pages/login_page.dart';
 import 'package:swr_pmis_mobile/src/features/dashboard/presentation/home/home_page.dart';
@@ -74,6 +76,18 @@ class _SplashPageState extends ConsumerState<SplashPage>
 
   Future<void> _runAuthBootstrap() async {
     try {
+      final OfflineStore store = await ref.read(offlineStoreProvider.future);
+      final bool offline = await store.readOfflineMode();
+      ref.read(offlineModeProvider.notifier).state = offline;
+      if (offline) {
+        final SessionSnapshot? snapshot = await store.latestSession();
+        if (snapshot != null) {
+          ref
+              .read(authControllerProvider.notifier)
+              .restoreOfflineSession(sessionFromSnapshot(snapshot));
+          return;
+        }
+      }
       await ref
           .read(authControllerProvider.notifier)
           .tryAutoLoginIfRemembered()

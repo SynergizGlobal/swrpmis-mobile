@@ -3,6 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:swr_pmis_mobile/src/app/theme/app_theme.dart';
 import 'package:swr_pmis_mobile/src/core/network/user_friendly_error_message.dart';
+import 'package:swr_pmis_mobile/src/core/offline/offline_as_of.dart';
+import 'package:swr_pmis_mobile/src/core/offline/offline_reads.dart';
+import 'package:swr_pmis_mobile/src/core/offline/offline_store.dart';
 import 'package:swr_pmis_mobile/src/features/quality_test_register/data/datasources/quality_test_register_remote_data_source.dart';
 import 'package:swr_pmis_mobile/src/features/quality_test_register/domain/quality_test_register_detail.dart';
 import 'package:swr_pmis_mobile/src/features/quality_test_register/domain/quality_test_register_parse.dart';
@@ -42,9 +45,11 @@ class _QualityTestRegisterDetailPageState
       _error = null;
     });
     try {
-      final QualityTestObligationDetail detail = await ref
-          .read(qualityTestRegisterRemoteDataSourceProvider)
-          .fetchDetail(widget.obligationId);
+      final QualityTestObligationDetail detail = ref.read(offlineModeProvider)
+          ? await OfflineReads.qualityDetail(ref.read, widget.obligationId)
+          : await ref
+                .read(qualityTestRegisterRemoteDataSourceProvider)
+                .fetchDetail(widget.obligationId);
       if (!mounted) {
         return;
       }
@@ -74,6 +79,10 @@ class _QualityTestRegisterDetailPageState
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
+          const Padding(
+            padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: OfflineAsOfLine(module: 'quality_test_register'),
+          ),
           RfiContentLoader(loading: _loading),
           Expanded(child: _body(context)),
         ],

@@ -3,7 +3,11 @@ import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geocoding/geocoding.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:swr_pmis_mobile/src/core/offline/offline_modules.dart';
+import 'package:swr_pmis_mobile/src/core/offline/offline_reads.dart';
+import 'package:swr_pmis_mobile/src/core/offline/offline_store.dart';
 import 'package:swr_pmis_mobile/src/features/auth/domain/entities/auth_session.dart';
+import 'package:swr_pmis_mobile/src/features/rfi/data/offline_inspection_draft.dart';
 import 'package:swr_pmis_mobile/src/features/auth/presentation/controllers/auth_controller.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/data/datasources/rfi_inspection_flow_remote_data_source.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_checklist_item.dart';
@@ -192,6 +196,7 @@ class RfiInspectionFlowState {
     this.locationLoading = false,
     this.engineerStatus = '',
     this.engineerRemarks = '',
+    this.localSiteImages = const <String>[],
     this.checklistComplete = false,
     this.checklistChecking = false,
     this.checklistIncompleteEnclosure,
@@ -224,6 +229,9 @@ class RfiInspectionFlowState {
 
   /// "Remarks By Client"; required for Reject / Return only (hidden on Accepted).
   final String engineerRemarks;
+
+  /// Site photos copied into app documents for a local draft.
+  final List<String> localSiteImages;
 
   /// Local Step 2 gate: every enclosure satisfies upload OR role checklist.
   /// Starts false (fail closed) until [RfiInspectionFlowController.refreshChecklistCompleteness].
@@ -267,6 +275,7 @@ class RfiInspectionFlowState {
     bool? locationLoading,
     String? engineerStatus,
     String? engineerRemarks,
+    List<String>? localSiteImages,
     bool? checklistComplete,
     bool? checklistChecking,
     Object? checklistIncompleteEnclosure = _keep,
@@ -308,6 +317,7 @@ class RfiInspectionFlowState {
       locationLoading: locationLoading ?? this.locationLoading,
       engineerStatus: engineerStatus ?? this.engineerStatus,
       engineerRemarks: engineerRemarks ?? this.engineerRemarks,
+      localSiteImages: localSiteImages ?? this.localSiteImages,
       checklistComplete: checklistComplete ?? this.checklistComplete,
       checklistChecking: checklistChecking ?? this.checklistChecking,
       checklistIncompleteEnclosure:
@@ -362,18 +372,23 @@ class RfiInspectionFlowController
 
   Future<void> load() async {
     if (_accessType.isEmpty) {
+      final String category = arg.rfiCategory.isEmpty ? 'WORK' : arg.rfiCategory;
       try {
-        _accessType = (await _source.fetchAccess(
-          arg.rfiCategory.isEmpty ? 'WORK' : arg.rfiCategory,
-        )).accessType;
+        if (ref.read(offlineModeProvider)) {
+          _accessType =
+              (await OfflineReads.inspectionAccess(ref.read, category)).accessType;
+        } else {
+          _accessType = (await _source.fetchAccess(category)).accessType;
+        }
       } on Object {
         _accessType = '';
       }
     }
     state = state.copyWith(loading: true, clearError: true);
     try {
-      final RfiInspectionDetails details =
-          await _source.fetchDetails(arg.rfiId);
+      final RfiInspectionDetails details = ref.read(offlineModeProvider)
+          ? await OfflineReads.inspectionDetails(ref.read, arg.rfiId)
+          : await _source.fetchDetails(arg.rfiId);
       final RfiInspectionDetailRfi rfi = details.rfi;
       final List<RfiInspectionMeasurementRow> rows =
           details.measurements.isEmpty
@@ -463,6 +478,7 @@ class RfiInspectionFlowController
       if (state.currentStep == 2) {
         Future<void>.microtask(refreshChecklistCompleteness);
       }
+      await _applyLocalDraft();
     } on Object catch (error) {
       state = state.copyWith(loading: false, error: error);
     }
@@ -822,6 +838,11 @@ class RfiInspectionFlowController
     }
     state = state.copyWith(busy: true, clearError: true);
     try {
+      if (await _useLocalDraft()) {
+        final List<String> images = await _saveLocal();
+        state = state.copyWith(busy: false, localSiteImages: images);
+        return;
+      }
       final int id = await _source.saveDraft(
         data: _draftPayload(),
         selfiePath: state.selfiePath!,
@@ -1194,6 +1215,11 @@ class RfiInspectionFlowController
   Future<void> uploadSiteImage(String path) async {
     state = state.copyWith(busy: true, clearError: true);
     try {
+      if (await _useLocalDraft()) {
+        final List<String> images = await _saveLocal(siteImagePath: path);
+        state = state.copyWith(busy: false, localSiteImages: images);
+        return;
+      }
       await _source.uploadSiteImage(
         rfiId: arg.rfiId,
         imagePath: path,
@@ -1231,6 +1257,16 @@ class RfiInspectionFlowController
   }) async {
     state = state.copyWith(busy: true, clearError: true);
     try {
+      if (await _useLocalDraft()) {
+        final List<String> images = await _saveLocal(
+          enclosurePath: filePath,
+          enclosureName: '${enclosure.enclosureId ?? enclosure.enclosureName}',
+          enclosureDescription:
+              '${enclosure.rfiDescriptionId ?? enclosure.rfiDescription}',
+        );
+        state = state.copyWith(busy: false, localSiteImages: images);
+        return;
+      }
       await _source.uploadEnclosure(
         rfiId: arg.rfiId,
         filePath: filePath,
@@ -1270,7 +1306,22 @@ class RfiInspectionFlowController
 
   Future<List<RfiChecklistItem>> loadChecklist(
     RfiInspectionEnclosure enclosure,
-  ) {
+  ) async {
+    if (ref.read(offlineModeProvider)) {
+      final List<RfiChecklistItem> saved = _checklistFromDraft(
+        await _localPayload(),
+        enclosure,
+      );
+      if (saved.isNotEmpty) {
+        return saved;
+      }
+      return OfflineReads.checklist(
+        ref.read,
+        rfiId: arg.rfiId,
+        enclosureName: enclosure.enclosureName,
+        rfiDescription: enclosure.rfiDescription,
+      );
+    }
     return _source.fetchChecklistItems(
       enclosureName: enclosure.enclosureName,
       rfiDescription: enclosure.rfiDescription,
@@ -1282,8 +1333,8 @@ class RfiInspectionFlowController
     required RfiInspectionEnclosure enclosure,
     required List<RfiChecklistItem> items,
     required String gradeOfConcrete,
-  }) {
-    return _source.saveChecklist(<String, dynamic>{
+  }) async {
+    final Map<String, dynamic> body = <String, dynamic>{
       'rfiId': arg.rfiId,
       'enclosureId': enclosure.enclosureId,
       'rfiDescriptionId': enclosure.rfiDescriptionId,
@@ -1294,7 +1345,154 @@ class RfiInspectionFlowController
       'checklistRows': items
           .map((RfiChecklistItem item) => item.toSaveRowJson())
           .toList(growable: false),
-    });
+    };
+    if (await _useLocalDraft()) {
+      await _saveLocal(checklist: body);
+      return 'Checklist saved on this phone.';
+    }
+    return _source.saveChecklist(body);
+  }
+
+  Future<bool> _useLocalDraft() async {
+    if (ref.read(offlineModeProvider)) {
+      return true;
+    }
+    final String userId =
+        ref.read(authControllerProvider).valueOrNull?.userId.trim() ?? '';
+    if (userId.isEmpty) {
+      return false;
+    }
+    final OfflineStore store = await ref.read(offlineStoreProvider.future);
+    final draft = await store.openDraft(
+      userId: userId,
+      module: OfflineModules.draftInspection,
+      serverRfiId: '${arg.rfiId}',
+    );
+    return draft != null;
+  }
+
+  Future<List<String>> _saveLocal({
+    Map<String, dynamic>? checklist,
+    String? siteImagePath,
+    String? enclosurePath,
+    String? enclosureName,
+    String? enclosureDescription,
+  }) {
+    final String userId =
+        ref.read(authControllerProvider).valueOrNull?.userId.trim() ?? '';
+    return OfflineInspectionDraft.save(
+      ref,
+      userId: userId,
+      state: state,
+      data: _draftPayload(),
+      uploadedBy: uploadedBy,
+      expectedStatus: state.details?.rfi.field('rfiStatus'),
+      checklist: checklist,
+      siteImagePath: siteImagePath,
+      enclosurePath: enclosurePath,
+      enclosureName: enclosureName,
+      enclosureDescription: enclosureDescription,
+    );
+  }
+
+  Future<Map<String, dynamic>?> _localPayload() {
+    final String userId =
+        ref.read(authControllerProvider).valueOrNull?.userId.trim() ?? '';
+    return OfflineInspectionDraft.read(
+      ref,
+      userId: userId,
+      rfiId: arg.rfiId,
+    );
+  }
+
+  List<RfiChecklistItem> _checklistFromDraft(
+    Map<String, dynamic>? payload,
+    RfiInspectionEnclosure enclosure,
+  ) {
+    if (payload == null) {
+      return const <RfiChecklistItem>[];
+    }
+    final Object? rows = payload['checklists'];
+    if (rows is! List) {
+      return const <RfiChecklistItem>[];
+    }
+    for (final dynamic row in rows) {
+      if (row is! Map) {
+        continue;
+      }
+      final Object? body = row['body'];
+      if (body is! Map) {
+        continue;
+      }
+      if ('${body['enclosureName']}' == enclosure.enclosureName &&
+          '${body['rfiDescription']}' == enclosure.rfiDescription) {
+        return parseRfiChecklistItems(body['checklistRows']);
+      }
+    }
+    return const <RfiChecklistItem>[];
+  }
+
+  Future<void> _applyLocalDraft() async {
+    final Map<String, dynamic>? payload = await _localPayload();
+    if (payload == null) {
+      return;
+    }
+    final Object? ui = payload['ui'];
+    if (ui is! Map) {
+      return;
+    }
+    final Map<String, dynamic> map = Map<String, dynamic>.from(ui);
+    final Object? rawRows = map['measurements'];
+    final List<RfiInspectionMeasurementRow> measurements = rawRows is List
+        ? rawRows
+              .whereType<Map>()
+              .map(
+                (Map row) => RfiInspectionMeasurementRow(
+                  activityName: '${row['activityName'] ?? ''}',
+                  component: '${row['component'] ?? ''}',
+                  element: '${row['element'] ?? ''}',
+                  description: '${row['description'] ?? ''}',
+                  activityIdFk: row['activityIdFk'] is int
+                      ? row['activityIdFk'] as int
+                      : int.tryParse('${row['activityIdFk']}'),
+                  type: '${row['type'] ?? 'Select'}',
+                  units: '${row['units'] ?? 'Select U'}',
+                  length: '${row['length'] ?? ''}',
+                  breadth: '${row['breadth'] ?? ''}',
+                  height: '${row['height'] ?? ''}',
+                  weight: '${row['weight'] ?? ''}',
+                  no: '${row['no'] ?? ''}',
+                  totalQty: row['totalQty'] is num
+                      ? (row['totalQty'] as num).toDouble()
+                      : double.tryParse('${row['totalQty']}') ?? 0,
+                ),
+              )
+              .toList(growable: false)
+        : const <RfiInspectionMeasurementRow>[];
+    final List<String> images = <String>[];
+    final Object? site = payload['siteImages'];
+    if (site is List) {
+      for (final dynamic item in site) {
+        if (item is Map && item['path'] != null) {
+          images.add('${item['path']}');
+        }
+      }
+    }
+    final String selfie = '${payload['selfiePath'] ?? ''}';
+    state = state.copyWith(
+      selfiePath: selfie.isEmpty ? null : selfie,
+      chainage: '${map['chainage'] ?? state.chainage}',
+      location: '${map['location'] ?? state.location}',
+      contractorRepresentative:
+          '${map['representative'] ?? state.contractorRepresentative}',
+      contractorDescription:
+          '${map['contractorDescription'] ?? state.contractorDescription}',
+      testInSiteLab: '${map['testInSiteLab'] ?? state.testInSiteLab}',
+      engineerStatus: '${map['engineerStatus'] ?? state.engineerStatus}',
+      engineerRemarks: '${map['engineerRemarks'] ?? state.engineerRemarks}',
+      measurements: measurements.isEmpty ? null : measurements,
+      localSiteImages: images,
+    );
   }
 
   bool isStep2Valid() {
@@ -1332,6 +1530,9 @@ class RfiInspectionFlowController
     final RfiInspectionDetailRfi? rfi = state.details?.rfi;
     if (rfi == null) {
       return false;
+    }
+    if (state.localSiteImages.isNotEmpty) {
+      return true;
     }
     if (rfiRoleIsContractorSide(role)) {
       return rfi.conSiteImgs.isNotEmpty;

@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:swr_pmis_mobile/src/app/theme/theme_mode_provider.dart';
 import 'package:swr_pmis_mobile/src/core/config/environment.dart';
 import 'package:swr_pmis_mobile/src/core/constants/api_hosts.dart';
+import 'package:swr_pmis_mobile/src/features/offline/presentation/offline_sync_page.dart';
 import 'package:swr_pmis_mobile/src/features/settings/presentation/pages/privacy_policy_page.dart';
 
 class SettingsPage extends ConsumerWidget {
@@ -87,6 +88,22 @@ class SettingsPage extends ConsumerWidget {
               ),
             ),
           ],
+          const SizedBox(height: 24),
+          Text(
+            'Offline',
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+          ),
+          const SizedBox(height: 8),
+          Card(
+            child: ListTile(
+              title: const Text('Offline work'),
+              subtitle: const Text('Sync updated data or send drafts'),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => context.pushNamed(OfflineSyncPage.routeName),
+            ),
+          ),
           const SizedBox(height: 24),
           Text(
             'Legal',

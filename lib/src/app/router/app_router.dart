@@ -76,6 +76,7 @@ import 'package:swr_pmis_mobile/src/features/rfi/presentation/pages/rfi_page.dar
 import 'package:swr_pmis_mobile/src/features/rfi/presentation/pages/rfi_section_page.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/presentation/providers/rfi_inspection_flow_provider.dart';
 import 'package:swr_pmis_mobile/src/features/reports/presentation/pages/reports_page.dart';
+import 'package:swr_pmis_mobile/src/features/offline/presentation/offline_sync_page.dart';
 import 'package:swr_pmis_mobile/src/features/settings/presentation/pages/privacy_policy_page.dart';
 import 'package:swr_pmis_mobile/src/features/settings/presentation/pages/settings_page.dart';
 import 'package:swr_pmis_mobile/src/features/shell/presentation/app_shell.dart';
@@ -600,6 +601,16 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         name: ProfilePage.routeName,
         pageBuilder: (BuildContext context, GoRouterState state) {
           return fadeSlidePage(key: state.pageKey, child: const ProfilePage());
+        },
+      ),
+      GoRoute(
+        path: OfflineSyncPage.routePath,
+        name: OfflineSyncPage.routeName,
+        pageBuilder: (BuildContext context, GoRouterState state) {
+          return fadeSlidePage(
+            key: state.pageKey,
+            child: const OfflineSyncPage(),
+          );
         },
       ),
       GoRoute(

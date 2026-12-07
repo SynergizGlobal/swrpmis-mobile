@@ -1,4 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:swr_pmis_mobile/src/core/offline/offline_reads.dart';
+import 'package:swr_pmis_mobile/src/core/offline/offline_store.dart';
 import 'package:swr_pmis_mobile/src/features/quality_test_register/data/datasources/quality_test_register_remote_data_source.dart';
 import 'package:swr_pmis_mobile/src/features/quality_test_register/domain/quality_test_register_list.dart';
 
@@ -189,11 +191,16 @@ class QualityTestRegisterController
     final QualityTestRegisterSnapshot previous = state.snapshot;
     state = state.copyWith(loading: true, clearError: true);
     try {
-      final QualityTestRegisterSnapshot snapshot = await _source.fetch(
-        query,
-        previous: previous,
-        reloadFilters: reloadFilters,
-      );
+      final QualityTestRegisterSnapshot snapshot = ref.read(offlineModeProvider)
+          ? _offlineSnapshot(
+              await OfflineReads.qualityList(ref.read),
+              query,
+            )
+          : await _source.fetch(
+              query,
+              previous: previous,
+              reloadFilters: reloadFilters,
+            );
       if (_disposed || ticket != _ticket) {
         return;
       }
@@ -213,6 +220,55 @@ class QualityTestRegisterController
       }
       state = state.copyWith(loading: false, error: error);
     }
+  }
+
+  /// Filters the downloaded register on the phone. Section id is matched to
+  /// the section name because the row has no section id.
+  QualityTestRegisterSnapshot _offlineSnapshot(
+    QualityTestRegisterSnapshot source,
+    QualityTestRegisterListQuery query,
+  ) {
+    final String search = query.search.trim().toLowerCase();
+    final List<QualityTestObligationRow> matched = source.rows
+        .where((QualityTestObligationRow row) {
+          if (query.projectId.isNotEmpty && row.projectId != query.projectId) {
+            return false;
+          }
+          if (query.contractId.isNotEmpty &&
+              row.contractId != query.contractId) {
+            return false;
+          }
+          if (query.materialCode.isNotEmpty &&
+              row.materialCode != query.materialCode) {
+            return false;
+          }
+          if (query.sectionId.isNotEmpty &&
+              row.sectionName != query.sectionId) {
+            return false;
+          }
+          if (query.testStatus.isNotEmpty &&
+              row.contractorStatus != query.testStatus &&
+              row.engineerStatus != query.testStatus) {
+            return false;
+          }
+          if (search.isNotEmpty) {
+            final String blob =
+                '${row.obligationCode} ${row.testName} ${row.projectName} ${row.batchLotNo}'
+                    .toLowerCase();
+            if (!blob.contains(search)) {
+              return false;
+            }
+          }
+          return true;
+        })
+        .toList(growable: false);
+    final int size = query.pageSize < 1 ? 10 : query.pageSize;
+    final int page = query.page < 1 ? 1 : query.page;
+    final int start = (page - 1) * size;
+    final List<QualityTestObligationRow> pageRows = start >= matched.length
+        ? const <QualityTestObligationRow>[]
+        : matched.sublist(start, (start + size).clamp(0, matched.length));
+    return source.copyWith(rows: pageRows, total: matched.length);
   }
 
   QualityTestRegisterListQuery _retainSelections(

@@ -1,4 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:swr_pmis_mobile/src/core/offline/offline_reads.dart';
+import 'package:swr_pmis_mobile/src/core/offline/offline_store.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/data/datasources/rfi_validation_remote_data_source.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_validation_catalog.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_validation_filter.dart';
@@ -107,7 +109,9 @@ class RfiValidationController extends AutoDisposeNotifier<RfiValidationState> {
     final RfiValidationFilter requested = state.filter;
     state = state.copyWith(loading: true, clearError: true);
     try {
-      final RfiValidationCatalog catalog = await _source.fetch(requested);
+      final RfiValidationCatalog catalog = ref.read(offlineModeProvider)
+          ? await OfflineReads.validationQueue(ref.read)
+          : await _source.fetch(requested);
       if (_disposed || ticket != _ticket) {
         return;
       }

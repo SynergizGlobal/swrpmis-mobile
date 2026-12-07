@@ -9,11 +9,16 @@ import 'package:swr_pmis_mobile/src/core/network/auth_interceptor.dart';
 import 'package:swr_pmis_mobile/src/core/network/session_cookie_manager.dart';
 import 'package:swr_pmis_mobile/src/core/network/session_cookie_protection_interceptor.dart';
 import 'package:swr_pmis_mobile/src/core/network/user_friendly_error_message.dart';
+import 'package:swr_pmis_mobile/src/core/offline/offline_store.dart';
 import 'package:swr_pmis_mobile/src/features/auth/presentation/providers/auth_token_provider.dart';
 
 /// Set to `true` by the Dio error interceptor on 401/403.  The auth layer
 /// watches this and triggers logout (FCM deregister, cookie clear, etc.).
 final sessionExpiredProvider = StateProvider<bool>((ref) => false);
+
+/// True while a user-started sync is in flight. A dead cookie must re-login
+/// and must not log out or wipe local drafts.
+final syncSessionHoldProvider = StateProvider<bool>((Ref ref) => false);
 
 final sessionCookieManagerProvider =
     FutureProvider<SessionCookieManager>((ref) {
@@ -63,6 +68,14 @@ final dioProvider = Provider<Dio>((ref) {
           return;
         }
         final int? code = error.response?.statusCode;
+        final bool holdSession = ref.read(offlineModeProvider) ||
+            ref.read(syncSessionHoldProvider);
+        if (holdSession) {
+          handler.next(
+            error.copyWith(message: userFriendlyErrorMessage(error)),
+          );
+          return;
+        }
         if (code == 401 || code == 403) {
           final String path = error.requestOptions.path;
           if (!path.contains('/login') && !path.contains('/logout')) {

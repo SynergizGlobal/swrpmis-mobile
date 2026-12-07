@@ -6,6 +6,7 @@ import 'package:swr_pmis_mobile/src/app/theme/app_theme.dart';
 import 'package:swr_pmis_mobile/src/core/constants/app_constants.dart';
 import 'package:swr_pmis_mobile/src/core/widgets/app_action_card.dart';
 import 'package:swr_pmis_mobile/src/core/widgets/app_dialog.dart';
+import 'package:swr_pmis_mobile/src/core/offline/offline_store.dart';
 import 'package:swr_pmis_mobile/src/features/auth/domain/entities/auth_session.dart';
 import 'package:swr_pmis_mobile/src/features/auth/presentation/controllers/auth_controller.dart';
 import 'package:swr_pmis_mobile/src/features/auth/presentation/pages/forgot_password_page.dart';
@@ -104,10 +105,25 @@ class ProfilePage extends ConsumerWidget {
               children: <Widget>[
                 FilledButton.icon(
                   onPressed: () async {
+                    final String userId = session?.userId.trim() ?? '';
+                    final int drafts = userId.isEmpty
+                        ? 0
+                        : await ref
+                              .read(offlineStoreProvider.future)
+                              .then(
+                                (OfflineStore store) =>
+                                    store.openDraftCount(userId),
+                              );
+                    if (!context.mounted) {
+                      return;
+                    }
+                    final String message = drafts > 0
+                        ? 'You have $drafts draft(s) on this phone. They stay here. The saved password will be cleared, so sign in online before Sync to System.'
+                        : 'Sign out of ${AppConstants.appName}?';
                     final bool ok = await AppDialog.confirm(
                       context,
                       title: 'Log out',
-                      message: 'Sign out of ${AppConstants.appName}?',
+                      message: message,
                       primaryLabel: 'Log out',
                       icon: Icons.logout_rounded,
                       destructive: true,
