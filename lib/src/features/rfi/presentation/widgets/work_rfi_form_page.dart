@@ -363,7 +363,10 @@ class _WorkRfiFormPageState extends ConsumerState<WorkRfiFormPage> {
     if (!mounted || components == null) {
       return;
     }
-    _componentOptions = _ensureManyOptions(components, _splitCsvIds(detail.component));
+    _componentOptions = _ensureManyOptions(
+      components,
+      _splitCsvIds(detail.component),
+    );
     _selectedComponents = _optionsForIds(
       _componentOptions,
       _splitCsvIds(detail.component),
@@ -394,10 +397,7 @@ class _WorkRfiFormPageState extends ConsumerState<WorkRfiFormPage> {
     if (workRfiIsEarthworkOrBlanketing(detail.structureType)) {
       final WorkRfiEditActivities resolved = resolveWorkRfiEditActivities(
         options: <WorkRfiOption>[
-          WorkRfiOption(
-            id: detail.structureType,
-            label: detail.structureType,
-          ),
+          WorkRfiOption(id: detail.structureType, label: detail.structureType),
         ],
         activityList: detail.activityList,
         activityId: detail.activity,
@@ -710,16 +710,15 @@ class _WorkRfiFormPageState extends ConsumerState<WorkRfiFormPage> {
     if (picked == null || !mounted) {
       return;
     }
-    final Map<String, WorkRfiElementOption> byKey = <String, WorkRfiElementOption>{
-      for (final WorkRfiElementOption option in _elementOptions)
-        _elementPickerKey(option): option,
-    };
-    await _setElements(
-      <WorkRfiElementOption>[
-        for (final String key in picked)
-          if (byKey[key] != null) byKey[key]!,
-      ],
-    );
+    final Map<String, WorkRfiElementOption> byKey =
+        <String, WorkRfiElementOption>{
+          for (final WorkRfiElementOption option in _elementOptions)
+            _elementPickerKey(option): option,
+        };
+    await _setElements(<WorkRfiElementOption>[
+      for (final String key in picked)
+        if (byKey[key] != null) byKey[key]!,
+    ]);
   }
 
   Future<void> _setActivities(List<WorkRfiOption> selected) async {
@@ -734,10 +733,7 @@ class _WorkRfiFormPageState extends ConsumerState<WorkRfiFormPage> {
       drafts = workRfiRowsForSelectedActivityNames(
         catalog: <WorkRfiActivityOption>[
           for (final WorkRfiOption option in selected)
-            WorkRfiActivityOption(
-              id: option.id,
-              label: option.label,
-            ),
+            WorkRfiActivityOption(id: option.id, label: option.label),
         ],
         selectedNames: names,
         existing: existing,
@@ -784,7 +780,9 @@ class _WorkRfiFormPageState extends ConsumerState<WorkRfiFormPage> {
       if (!mounted || ticket != _descriptionTicket) {
         return;
       }
-      merged.sort((WorkRfiOption a, WorkRfiOption b) => a.label.compareTo(b.label));
+      merged.sort(
+        (WorkRfiOption a, WorkRfiOption b) => a.label.compareTo(b.label),
+      );
       final List<String> wanted = keep ?? _descriptionIds;
       setState(() {
         _descriptionOptions = _dedupe(merged);
@@ -1665,7 +1663,8 @@ class _WorkRfiFormPageState extends ConsumerState<WorkRfiFormPage> {
   Widget _measureDataRow(_MeasureRow row, int index) {
     final WorkRfiMeasureFields fields = workRfiFieldsFor(row.measurementType);
     final List<String> units = workRfiUnitsFor(row.measurementType);
-    final bool fadePeer = index > 0 && _rows[index - 1].groupKey == row.groupKey;
+    final bool fadePeer =
+        index > 0 && _rows[index - 1].groupKey == row.groupKey;
     final Color mark = Theme.of(context).brightness == Brightness.dark
         ? const Color(0xFF9DC0F0)
         : AppTheme.brandPrimary;
@@ -1674,10 +1673,7 @@ class _WorkRfiFormPageState extends ConsumerState<WorkRfiFormPage> {
       child: Row(
         children: <Widget>[
           _fixedCell(0, Center(child: Text('${index + 1}'))),
-          _fixedCell(
-            1,
-            _measureText(_rowComponentLabel(row), faded: fadePeer),
-          ),
+          _fixedCell(1, _measureText(_rowComponentLabel(row), faded: fadePeer)),
           _fixedCell(2, _measureText(_rowElementLabel(row), faded: fadePeer)),
           _fixedCell(
             3,
@@ -1688,9 +1684,9 @@ class _WorkRfiFormPageState extends ConsumerState<WorkRfiFormPage> {
               style: TextStyle(
                 fontWeight: FontWeight.w600,
                 color: fadePeer
-                    ? Theme.of(context).colorScheme.onSurface.withValues(
-                          alpha: 0.45,
-                        )
+                    ? Theme.of(
+                        context,
+                      ).colorScheme.onSurface.withValues(alpha: 0.45)
                     : null,
               ),
             ),
@@ -3064,7 +3060,10 @@ List<String> _splitCsvIds(String raw) {
   ];
 }
 
-List<WorkRfiOption> _optionsForIds(List<WorkRfiOption> catalog, List<String> ids) {
+List<WorkRfiOption> _optionsForIds(
+  List<WorkRfiOption> catalog,
+  List<String> ids,
+) {
   final List<WorkRfiOption> picked = <WorkRfiOption>[];
   final Set<String> seen = <String>{};
   for (final String id in ids) {
@@ -3114,13 +3113,7 @@ List<WorkRfiElementOption> _elementsForIds(
     if (match != null) {
       picked.add(match);
     } else {
-      picked.add(
-        WorkRfiElementOption(
-          id: id,
-          label: id,
-          componentName: '',
-        ),
-      );
+      picked.add(WorkRfiElementOption(id: id, label: id, componentName: ''));
     }
   }
   return picked;
@@ -3130,20 +3123,23 @@ List<WorkRfiElementOption> _filterSelectedElements(
   List<WorkRfiElementOption> catalog,
   List<WorkRfiElementOption> selected,
 ) {
-  final Map<String, WorkRfiElementOption> byKey = <String, WorkRfiElementOption>{
-    for (final WorkRfiElementOption option in catalog)
-      _elementPickerKey(option): option,
-  };
+  final Map<String, WorkRfiElementOption> byKey =
+      <String, WorkRfiElementOption>{
+        for (final WorkRfiElementOption option in catalog)
+          _elementPickerKey(option): option,
+      };
   return <WorkRfiElementOption>[
     for (final WorkRfiElementOption option in selected)
-      if (byKey.containsKey(_elementPickerKey(option))) byKey[_elementPickerKey(option)]!,
+      if (byKey.containsKey(_elementPickerKey(option)))
+        byKey[_elementPickerKey(option)]!,
   ];
 }
 
 String _elementPickerKey(WorkRfiElementOption option) =>
     '${option.componentName}::${option.id}';
 
-WorkRfiOption _elementPickerOption(WorkRfiElementOption option) => WorkRfiOption(
+WorkRfiOption _elementPickerOption(WorkRfiElementOption option) =>
+    WorkRfiOption(
       id: _elementPickerKey(option),
       label: option.label.isEmpty ? option.id : option.label,
     );
@@ -3199,7 +3195,8 @@ List<WorkRfiMeasurementDraft> _enrichEditRows(
   List<WorkRfiActivityOption> catalog,
 ) {
   return <WorkRfiMeasurementDraft>[
-    for (final WorkRfiMeasurementDraft row in rows) _enrichEditRow(row, catalog),
+    for (final WorkRfiMeasurementDraft row in rows)
+      _enrichEditRow(row, catalog),
   ];
 }
 

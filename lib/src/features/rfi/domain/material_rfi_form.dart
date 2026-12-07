@@ -67,8 +67,7 @@ class MaterialRfiMaterial {
 
   @override
   bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is MaterialRfiMaterial && other.id == id;
+      identical(this, other) || other is MaterialRfiMaterial && other.id == id;
 
   @override
   int get hashCode => id.hashCode;
@@ -151,10 +150,7 @@ List<MaterialRfiOption> parseMaterialRfiInspectionTypes(dynamic data) {
   return _uniqueOptions(<MaterialRfiOption>[
     for (final Map<String, dynamic> row in _asMaps(data))
       if (_text(row['type']).isNotEmpty)
-        MaterialRfiOption(
-          id: _text(row['type']),
-          label: _text(row['type']),
-        ),
+        MaterialRfiOption(id: _text(row['type']), label: _text(row['type'])),
   ]);
 }
 

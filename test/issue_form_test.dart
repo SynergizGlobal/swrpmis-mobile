@@ -460,49 +460,57 @@ void main() {
     },
   );
 
-  test(
-    'parseIssueMutationMessage handles JSON, plain true/text, and errors',
-    () {
-      expect(
-        parseIssueMutationMessage(
-          '{"success":"Issue Assigned successfully"}',
-          fallback: 'Saved.',
-        ),
-        'Issue Assigned successfully',
-      );
-      expect(
-        parseIssueMutationMessage(
-          'true',
-          fallback: 'Issue added successfully.',
-        ),
-        'Issue added successfully.',
-      );
-      expect(
-        parseIssueMutationMessage(
-          'Issue has been updated successfully',
-          fallback: 'Saved.',
-        ),
+  test('parseIssueMutationMessage handles JSON, plain true/text, and errors', () {
+    expect(
+      parseIssueMutationMessage(
+        '{"success":"Issue Assigned successfully"}',
+        fallback: 'Saved.',
+      ),
+      'Issue Assigned successfully',
+    );
+    expect(
+      parseIssueMutationMessage(
+        '{"success":"Issue approved. It is now Raised."}',
+        fallback: 'Issue approved. It is now Raised.',
+      ),
+      'Issue approved. It is now Raised.',
+    );
+    expect(
+      parseIssueMutationMessage(
+        '{"success":"Issue rejected. The person who raised it has been notified."}',
+        fallback: 'Issue rejected. The person who raised it has been notified.',
+      ),
+      'Issue rejected. The person who raised it has been notified.',
+    );
+    expect(
+      parseIssueMutationMessage('true', fallback: 'Issue added successfully.'),
+      'Issue added successfully.',
+    );
+    expect(
+      parseIssueMutationMessage(
         'Issue has been updated successfully',
-      );
-      expect(
-        () => parseIssueMutationMessage(
-          '{"error":"Remarks required"}',
-          fallback: 'Saved.',
+        fallback: 'Saved.',
+      ),
+      'Issue has been updated successfully',
+    );
+    expect(
+      () => parseIssueMutationMessage(
+        '{"error":"Remarks required"}',
+        fallback: 'Saved.',
+      ),
+      throwsA(
+        isA<StateError>().having(
+          (StateError e) => e.message,
+          'message',
+          'Remarks required',
         ),
-        throwsA(
-          isA<StateError>().having(
-            (StateError e) => e.message,
-            'message',
-            'Remarks required',
-          ),
-        ),
-      );
-      expect(
-        () => parseIssueMutationMessage('false', fallback: 'Saved.'),
-        throwsA(isA<StateError>()),
-      );
-    },
-  );
+      ),
+    );
+    expect(
+      () => parseIssueMutationMessage('false', fallback: 'Saved.'),
+      throwsA(isA<StateError>()),
+    );
+  });
 
   test(
     'issueFileUrl builds encoded attachment path with issueId and avoids double-encoding',
@@ -586,7 +594,7 @@ void main() {
   );
 
   test(
-    'IssueRemoteDataSource sends aligned files_json, empty blobs, and verify payload',
+    'IssueRemoteDataSource addIssue FormData matches live web fields',
     () async {
       final List<RequestOptions> captured = <RequestOptions>[];
       final Dio dio = Dio();
@@ -599,12 +607,105 @@ void main() {
                   Response<dynamic>(
                     requestOptions: options,
                     statusCode: 200,
-                    data: options.path == ApiConstants.issueVerifyPath
-                        ? '{"success":"Issue approved successfully."}'
-                        : 'true',
+                    data: 'true',
                   ),
                 );
               },
+        ),
+      );
+      final IssueRemoteDataSource ds = IssueRemoteDataSource(dio);
+
+      final String addMsg = await ds.addIssue(
+        fields: const <String, String>{
+          'contract_id_fk': 'P01EN01',
+          'project_id_fk': 'P01',
+          'impacted_chainage_from': '10.0',
+          'impacted_chainage_to': '11.0',
+          'category_fk': 'Civil',
+          'title': 'Leak',
+          'priority_fk': 'High',
+          'description': 'Water seepage',
+          'corrective_measure': 'Seal joint',
+          'date': '2026-03-08',
+          'location': 'Pier 2',
+          'other_organization': '',
+          'other_org_resposible_person_name': '',
+          'other_org_resposible_person_designation': '',
+          'reported_by': 'Ada Lovelace',
+          'assigned_date': '',
+          'resolved_date': '',
+          'escalation_date': '',
+        },
+        structureTypes: const <String>['ROB'],
+        structureIds: const <String>['S1'],
+        components: const <IssueComponentItem>[
+          IssueComponentItem(structureId: 'S1', component: 'Pier'),
+        ],
+        attachments: const <IssueAttachmentUploadItem>[
+          IssueAttachmentUploadItem(
+            issueFileType: 'Photo',
+            issueFileId: '',
+            fileName: 'new.jpg',
+            localPath: '',
+          ),
+        ],
+      );
+      expect(addMsg, 'Issue added successfully.');
+      expect(captured, hasLength(1));
+      expect(captured.single.path, ApiConstants.issueAddPath);
+      final FormData addForm = captured.single.data as FormData;
+      final Map<String, String> fields = Map<String, String>.fromEntries(
+        addForm.fields,
+      );
+      expect(fields['contract_id_fk'], 'P01EN01');
+      expect(fields['project_id_fk'], 'P01');
+      expect(fields['reported_by'], 'Ada Lovelace');
+      expect(fields['assigned_date'], '');
+      expect(fields['resolved_date'], '');
+      expect(fields['escalation_date'], '');
+      expect(fields.containsKey('status_fk'), isFalse);
+      expect(fields.containsKey('responsible_person'), isFalse);
+      expect(fields.containsKey('escalated_to'), isFalse);
+      expect(fields['structure_types_json'], '["ROB"]');
+      expect(fields['structure_ids_json'], '["S1"]');
+      expect(
+        fields['components_json'],
+        '[{"structure_id":"S1","component":"Pier"}]',
+      );
+      expect(fields['files_json'], contains('"issue_file_id":""'));
+      expect(fields['files_json'], contains('"issue_file_type":"Photo"'));
+      expect(addForm.files.single.key, 'issueFiles');
+      expect(addForm.files.single.value.filename, 'blob');
+    },
+  );
+
+  test(
+    'IssueRemoteDataSource sends aligned files_json, empty blobs, and JSON verify',
+    () async {
+      final List<RequestOptions> captured = <RequestOptions>[];
+      final Dio dio = Dio();
+      dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (RequestOptions options, RequestInterceptorHandler handler) {
+            captured.add(options);
+            String data = 'true';
+            if (options.path == ApiConstants.issueVerifyPath) {
+              final Object? body = options.data;
+              final String action = body is Map
+                  ? '${body['verify_action'] ?? ''}'.toLowerCase()
+                  : '';
+              data = action == 'reject'
+                  ? '{"success":"Issue rejected. The person who raised it has been notified."}'
+                  : '{"success":"Issue approved. It is now Raised."}';
+            }
+            handler.resolve(
+              Response<dynamic>(
+                requestOptions: options,
+                statusCode: 200,
+                data: data,
+              ),
+            );
+          },
         ),
       );
       final IssueRemoteDataSource ds = IssueRemoteDataSource(dio);
@@ -637,22 +738,36 @@ void main() {
       expect(updateForm.files.single.value.filename, 'blob');
 
       final String verifyMsg = await ds.verifyIssue(
-        issueId: 'ISS_1',
+        issueId: '48',
         verifyAction: 'approve',
-        verificationRemarks: 'Looks good',
+        verificationRemarks: 'testing',
       );
-      expect(verifyMsg, 'Issue approved successfully.');
-      final FormData verifyForm = captured[1].data as FormData;
+      expect(verifyMsg, 'Issue approved. It is now Raised.');
+      final RequestOptions verifyOpts = captured[1];
+      expect(verifyOpts.path, ApiConstants.issueVerifyPath);
+      expect(verifyOpts.contentType, Headers.jsonContentType);
+      expect(verifyOpts.responseType, ResponseType.plain);
+      expect(verifyOpts.data, isA<Map<String, String>>());
+      expect(verifyOpts.data as Map<String, String>, <String, String>{
+        'issue_id': '48',
+        'verify_action': 'approve',
+        'verification_remarks': 'testing',
+      });
+
+      final String rejectMsg = await ds.verifyIssue(
+        issueId: '31',
+        verifyAction: 'reject',
+        verificationRemarks: 'internal testing dev',
+      );
       expect(
-        verifyForm.fields.map(
-          (MapEntry<String, String> e) => '${e.key}=${e.value}',
-        ),
-        containsAll(<String>[
-          'issue_id=ISS_1',
-          'verify_action=approve',
-          'verification_remarks=Looks good',
-        ]),
+        rejectMsg,
+        'Issue rejected. The person who raised it has been notified.',
       );
+      expect(captured[2].data as Map<String, String>, <String, String>{
+        'issue_id': '31',
+        'verify_action': 'reject',
+        'verification_remarks': 'internal testing dev',
+      });
     },
   );
 }

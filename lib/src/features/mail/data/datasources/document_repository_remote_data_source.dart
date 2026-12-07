@@ -31,16 +31,30 @@ class DocumentRepositoryRemoteDataSource {
     return parseRepositoryItems(response.data);
   }
 
+  /// Web My Repository loads Incoming/Outgoing via this endpoint, not folder id.
+  Future<List<RepositoryItem>> fetchMailAttachments(String direction) async {
+    final String normalized = direction.trim().toLowerCase();
+    final Response<dynamic> response = await _dio.get<dynamic>(
+      ApiConstants.documentsRepositoryMailPath(normalized),
+    );
+    return parseRepositoryMailAttachments(response.data, direction: normalized);
+  }
+
   Future<RepositoryItem?> createFolder({
     required String folderName,
     int? parentId,
   }) async {
+    // Match web My Repository: JSON body with `documentName` + `parentId`.
     final Response<dynamic> response = await _dio.post<dynamic>(
       ApiConstants.documentsRepositoryCreateFolderPath,
-      queryParameters: <String, dynamic>{
-        'folderName': folderName.trim(),
-        if (parentId != null) 'parentId': parentId,
+      data: <String, dynamic>{
+        'documentName': folderName.trim(),
+        'parentId': parentId,
       },
+      options: Options(
+        contentType: Headers.jsonContentType,
+        headers: const <String, String>{'Accept': 'application/json'},
+      ),
     );
     return parseRepositoryItem(response.data);
   }
@@ -52,7 +66,8 @@ class DocumentRepositoryRemoteDataSource {
   }) async {
     final FormData formData = FormData.fromMap(<String, dynamic>{
       'file': MultipartFile.fromBytes(bytes, filename: fileName),
-      if (parentId != null) 'parentId': parentId,
+      // Web appends parentId as a multipart text field (string).
+      if (parentId != null) 'parentId': '$parentId',
     });
     final Response<dynamic> response = await _dio.post<dynamic>(
       ApiConstants.documentsRepositoryUploadPath,
@@ -72,9 +87,15 @@ class DocumentRepositoryRemoteDataSource {
     return parseRepositoryItem(response.data);
   }
 
-  Future<Uint8List> download({required int id}) async {
+  Future<Uint8List> download({
+    required int id,
+    bool isMailAttachment = false,
+  }) async {
+    final String path = isMailAttachment
+        ? ApiConstants.mailAttachmentDownloadPath(id)
+        : ApiConstants.documentsRepositoryDownloadPath(id);
     final Response<List<int>> response = await _dio.get<List<int>>(
-      ApiConstants.documentsRepositoryDownloadPath(id),
+      path,
       options: Options(responseType: ResponseType.bytes),
     );
     return Uint8List.fromList(response.data ?? <int>[]);

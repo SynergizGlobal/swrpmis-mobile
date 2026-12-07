@@ -23,6 +23,7 @@ class RfiListItem {
     this.rfiDescription = '',
     this.measurementType = '',
     this.inspectionQty = '',
+    this.isRfiRequired = '',
   });
 
   final int? id;
@@ -48,6 +49,7 @@ class RfiListItem {
   final String rfiDescription;
   final String measurementType;
   final String inspectionQty;
+  final String isRfiRequired;
 
   String get scheduledText {
     final String date = dateOfInspection.trim();
@@ -93,6 +95,9 @@ class RfiListItem {
       timeOfInspection: _text(json['timeOfInspection']),
       contractorSubmittedOn: _text(json['contractorSubmittedOn']),
       rfiStatus: _text(json['rfiStatus']),
+      isRfiRequired: _text(
+        json['isRfiRequired'] ?? json['rfiRequired'] ?? json['is_rfi_required'],
+      ),
     );
   }
 }

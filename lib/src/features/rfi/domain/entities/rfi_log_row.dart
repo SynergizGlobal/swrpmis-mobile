@@ -16,6 +16,7 @@ class RfiLogRow {
     required this.notes,
     required this.txnId,
     required this.validationStatus,
+    this.isRfiReOpened = false,
   });
 
   final int? id;
@@ -34,9 +35,13 @@ class RfiLogRow {
   final String notes;
   final String txnId;
   final String validationStatus;
+  final bool isRfiReOpened;
 
-  String get statusLabel =>
-      rfiLogStatusLabel(status, validationStatus: validationStatus);
+  String get statusLabel => rfiLogStatusLabel(
+    status,
+    validationStatus: validationStatus,
+    isRfiReOpened: isRfiReOpened,
+  );
 
   bool get canDownload => rfiId.trim().isNotEmpty && txnId.trim().isNotEmpty;
 
@@ -62,17 +67,28 @@ class RfiLogRow {
         'transactionId',
       ]),
       validationStatus: _text(json['validationStatus']),
+      isRfiReOpened: _bool(json['isRfiReOpened'] ?? json['isRfiReopened']),
     );
   }
 }
 
-String rfiLogStatusLabel(String status, {String? validationStatus}) {
+String rfiLogStatusLabel(
+  String status, {
+  String? validationStatus,
+  bool isRfiReOpened = false,
+}) {
+  if (isRfiReOpened) {
+    return 'REOPENED';
+  }
   final String raw = status.trim();
   if (raw.isEmpty) {
     return '—';
   }
   final String upper = raw.toUpperCase();
   final String validation = (validationStatus ?? '').trim().toUpperCase();
+  if (upper == 'REOPENED') {
+    return 'REOPENED';
+  }
   if (upper == 'INSPECTION_DONE' && validation == 'REJECTED') {
     return 'Rejected';
   }
@@ -95,6 +111,20 @@ String rfiLogStatusLabel(String status, {String? validationStatus}) {
     return 'Under engg. rectification';
   }
   return raw.replaceAll('_', ' ');
+}
+
+bool _bool(Object? value) {
+  if (value is bool) {
+    return value;
+  }
+  if (value is num) {
+    return value != 0;
+  }
+  if (value is String) {
+    final String text = value.trim().toLowerCase();
+    return text == 'true' || text == '1' || text == 'yes';
+  }
+  return false;
 }
 
 String rfiLogCell(String value) {

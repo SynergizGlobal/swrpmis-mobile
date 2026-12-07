@@ -263,8 +263,9 @@ class _MaterialRfiFormPageState extends ConsumerState<MaterialRfiFormPage> {
       final Set<String> seen = <String>{};
       final List<MaterialRfiOption> allDescs = <MaterialRfiOption>[];
       for (final MaterialRfiMaterial mat in _selectedMaterials) {
-        final List<MaterialRfiOption> descs =
-            await _source.fetchDescriptions(mat.id);
+        final List<MaterialRfiOption> descs = await _source.fetchDescriptions(
+          mat.id,
+        );
         for (final MaterialRfiOption d in descs) {
           if (seen.add(d.id)) {
             allDescs.add(d);
@@ -274,8 +275,9 @@ class _MaterialRfiFormPageState extends ConsumerState<MaterialRfiFormPage> {
       _rfiDescriptions = allDescs;
 
       final List<String> selectedLabels = allDescs
-          .where((MaterialRfiOption o) =>
-              _selectedDescriptionIds.contains(o.id))
+          .where(
+            (MaterialRfiOption o) => _selectedDescriptionIds.contains(o.id),
+          )
           .map((MaterialRfiOption o) => o.label)
           .toList();
       if (selectedLabels.isNotEmpty) {
@@ -299,8 +301,9 @@ class _MaterialRfiFormPageState extends ConsumerState<MaterialRfiFormPage> {
       _loadingContracts = true;
     });
     try {
-      final List<MaterialRfiOption> contracts =
-          await _source.fetchContracts(projectId);
+      final List<MaterialRfiOption> contracts = await _source.fetchContracts(
+        projectId,
+      );
       if (!mounted || projectId != _projectId) {
         return;
       }
@@ -326,8 +329,9 @@ class _MaterialRfiFormPageState extends ConsumerState<MaterialRfiFormPage> {
       _loadingRepresentatives = true;
     });
     try {
-      final List<MaterialRfiOption> reps =
-          await _source.fetchRepresentatives(contractId);
+      final List<MaterialRfiOption> reps = await _source.fetchRepresentatives(
+        contractId,
+      );
       if (!mounted || contractId != _contractId) {
         return;
       }
@@ -358,8 +362,9 @@ class _MaterialRfiFormPageState extends ConsumerState<MaterialRfiFormPage> {
       _loadingMaterials = true;
     });
     try {
-      final List<MaterialRfiMaterial> mats =
-          await _source.fetchMaterials(int.parse(itemId));
+      final List<MaterialRfiMaterial> mats = await _source.fetchMaterials(
+        int.parse(itemId),
+      );
       if (!mounted || itemId != _itemId) {
         return;
       }
@@ -397,8 +402,9 @@ class _MaterialRfiFormPageState extends ConsumerState<MaterialRfiFormPage> {
       final Set<String> seen = <String>{};
       final List<MaterialRfiOption> all = <MaterialRfiOption>[];
       for (final MaterialRfiMaterial mat in _selectedMaterials) {
-        final List<MaterialRfiOption> descs =
-            await _source.fetchDescriptions(mat.id);
+        final List<MaterialRfiOption> descs = await _source.fetchDescriptions(
+          mat.id,
+        );
         for (final MaterialRfiOption d in descs) {
           if (seen.add(d.id)) {
             all.add(d);
@@ -434,12 +440,14 @@ class _MaterialRfiFormPageState extends ConsumerState<MaterialRfiFormPage> {
     setState(() => _loadingEnclosures = true);
     try {
       final List<String> descriptionLabels = _rfiDescriptions
-          .where((MaterialRfiOption o) =>
-              _selectedDescriptionIds.contains(o.id))
+          .where(
+            (MaterialRfiOption o) => _selectedDescriptionIds.contains(o.id),
+          )
           .map((MaterialRfiOption o) => o.label)
           .toList();
-      final List<MaterialRfiOption> enc =
-          await _source.fetchEnclosures(descriptionLabels);
+      final List<MaterialRfiOption> enc = await _source.fetchEnclosures(
+        descriptionLabels,
+      );
       if (!mounted) {
         return;
       }
@@ -646,12 +654,10 @@ class _MaterialRfiFormPageState extends ConsumerState<MaterialRfiFormPage> {
         'contractId': _contractId,
         'itemId': int.parse(_itemId),
         'materials': _selectedMaterials.map((MaterialRfiMaterial m) {
-          final _QtyRow? row = _qtyRows
-              .cast<_QtyRow?>()
-              .firstWhere(
-                (_QtyRow? r) => r!.materialId == m.id,
-                orElse: () => null,
-              );
+          final _QtyRow? row = _qtyRows.cast<_QtyRow?>().firstWhere(
+            (_QtyRow? r) => r!.materialId == m.id,
+            orElse: () => null,
+          );
           return <String, dynamic>{
             'materialId': m.id,
             'materialName': m.name,
@@ -881,8 +887,9 @@ class _MaterialRfiFormPageState extends ConsumerState<MaterialRfiFormPage> {
                   ? null
                   : (List<MaterialRfiOption> sel) {
                       setState(() {
-                        _selectedDescriptionIds =
-                            sel.map((MaterialRfiOption o) => o.id).toList();
+                        _selectedDescriptionIds = sel
+                            .map((MaterialRfiOption o) => o.id)
+                            .toList();
                       });
                       unawaited(_loadEnclosures());
                     },
@@ -898,14 +905,14 @@ class _MaterialRfiFormPageState extends ConsumerState<MaterialRfiFormPage> {
                   )
                   .toList(),
               labelOf: (MaterialRfiOption o) => o.label,
-              hint:
-                  _loadingEnclosures ? 'Loading...' : 'Select enclosures...',
+              hint: _loadingEnclosures ? 'Loading...' : 'Select enclosures...',
               onChanged: _locked
                   ? null
                   : (List<MaterialRfiOption> sel) {
                       setState(() {
-                        _selectedEnclosureIds =
-                            sel.map((MaterialRfiOption o) => o.id).toList();
+                        _selectedEnclosureIds = sel
+                            .map((MaterialRfiOption o) => o.id)
+                            .toList();
                       });
                     },
             ),
@@ -1064,10 +1071,9 @@ class _MaterialRfiFormPageState extends ConsumerState<MaterialRfiFormPage> {
           style: TextStyle(
             color: value != null
                 ? Theme.of(context).colorScheme.onSurface
-                : Theme.of(context)
-                    .colorScheme
-                    .onSurface
-                    .withValues(alpha: 0.5),
+                : Theme.of(
+                    context,
+                  ).colorScheme.onSurface.withValues(alpha: 0.5),
           ),
         ),
       ),
@@ -1092,10 +1098,9 @@ class _MaterialRfiFormPageState extends ConsumerState<MaterialRfiFormPage> {
           style: TextStyle(
             color: value != null
                 ? Theme.of(context).colorScheme.onSurface
-                : Theme.of(context)
-                    .colorScheme
-                    .onSurface
-                    .withValues(alpha: 0.5),
+                : Theme.of(
+                    context,
+                  ).colorScheme.onSurface.withValues(alpha: 0.5),
           ),
         ),
       ),
@@ -1113,7 +1118,8 @@ class _MaterialRfiFormPageState extends ConsumerState<MaterialRfiFormPage> {
       onTap: onChanged == null || options.isEmpty
           ? null
           : () async {
-              final List<T> result = await showDialog<List<T>>(
+              final List<T> result =
+                  await showDialog<List<T>>(
                     context: context,
                     builder: (BuildContext ctx) {
                       return _MultiSelectDialog<T>(
@@ -1136,10 +1142,9 @@ class _MaterialRfiFormPageState extends ConsumerState<MaterialRfiFormPage> {
             ? Text(
                 hint,
                 style: TextStyle(
-                  color: Theme.of(context)
-                      .colorScheme
-                      .onSurface
-                      .withValues(alpha: 0.5),
+                  color: Theme.of(
+                    context,
+                  ).colorScheme.onSurface.withValues(alpha: 0.5),
                 ),
               )
             : Wrap(
@@ -1147,8 +1152,10 @@ class _MaterialRfiFormPageState extends ConsumerState<MaterialRfiFormPage> {
                 runSpacing: 4,
                 children: selected.map((T item) {
                   return Chip(
-                    label: Text(labelOf(item),
-                        style: const TextStyle(fontSize: 12)),
+                    label: Text(
+                      labelOf(item),
+                      style: const TextStyle(fontSize: 12),
+                    ),
                     deleteIcon: const Icon(Icons.close, size: 14),
                     onDeleted: onChanged == null
                         ? null

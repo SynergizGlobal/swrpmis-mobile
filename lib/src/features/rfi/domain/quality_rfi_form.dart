@@ -113,9 +113,15 @@ const String qualityRfiActionReassign = 'Reassign';
 const String qualityRfiActionReschedule = 'Reschedule';
 
 const List<QualityRfiOption> qualityRfiEditActions = <QualityRfiOption>[
-  QualityRfiOption(id: qualityRfiActionReschedule, label: qualityRfiActionReschedule),
+  QualityRfiOption(
+    id: qualityRfiActionReschedule,
+    label: qualityRfiActionReschedule,
+  ),
   QualityRfiOption(id: qualityRfiActionUpdate, label: qualityRfiActionUpdate),
-  QualityRfiOption(id: qualityRfiActionReassign, label: qualityRfiActionReassign),
+  QualityRfiOption(
+    id: qualityRfiActionReassign,
+    label: qualityRfiActionReassign,
+  ),
 ];
 
 const String qualityRfiDefaultEditAction = qualityRfiActionUpdate;
@@ -182,17 +188,13 @@ List<QualityRfiOption> parseQualityRfiContracts(dynamic data) {
 
 List<QualityRfiOption> parseQualityRfiStructureTypes(dynamic data) {
   return parseWorkRfiStructureTypes(data)
-      .map(
-        (WorkRfiOption o) => QualityRfiOption(id: o.id, label: o.label),
-      )
+      .map((WorkRfiOption o) => QualityRfiOption(id: o.id, label: o.label))
       .toList(growable: false);
 }
 
 List<QualityRfiOption> parseQualityRfiStructures(dynamic data) {
   return parseWorkRfiStructures(data)
-      .map(
-        (WorkRfiOption o) => QualityRfiOption(id: o.id, label: o.label),
-      )
+      .map((WorkRfiOption o) => QualityRfiOption(id: o.id, label: o.label))
       .toList(growable: false);
 }
 
@@ -262,14 +264,20 @@ QualityRfiDetail? parseQualityRfiDetail(dynamic data) {
       debugPrint('parseQualityRfiDetail: no detail map in ${data.runtimeType}');
       return null;
     }
-    final String project =
-        _firstText(map, const <String>['project', 'projectId']);
-    final String contract =
-        _firstText(map, const <String>['contract', 'contractId']);
+    final String project = _firstText(map, const <String>[
+      'project',
+      'projectId',
+    ]);
+    final String contract = _firstText(map, const <String>[
+      'contract',
+      'contractId',
+    ]);
     // Prefer numeric/API structureId for dropdown values; keep structure as
     // the stored strip-chart label when the API sends both.
-    final String structureId =
-        _firstText(map, const <String>['structureId', 'structure_id']);
+    final String structureId = _firstText(map, const <String>[
+      'structureId',
+      'structure_id',
+    ]);
     final String structureLabel = _text(map['structure']);
     final QualityRfiDetail detail = QualityRfiDetail(
       id: _readId(map['id']),
@@ -279,9 +287,7 @@ QualityRfiDetail? parseQualityRfiDetail(dynamic data) {
       structureType: _text(map['structureType'] ?? map['structure_type']),
       structure: structureLabel.isNotEmpty
           ? structureLabel
-          : (structureId.isNotEmpty
-              ? structureId
-              : _text(map['structure'])),
+          : (structureId.isNotEmpty ? structureId : _text(map['structure'])),
       structureId: structureId.isNotEmpty
           ? structureId
           : _firstText(map, const <String>['structure', 'structureId']),
@@ -309,7 +315,9 @@ QualityRfiDetail? parseQualityRfiDetail(dynamic data) {
         detail.project.isEmpty &&
         detail.contract.isEmpty &&
         detail.rfiId.isEmpty) {
-      debugPrint('parseQualityRfiDetail: empty detail payload keys=${map.keys}');
+      debugPrint(
+        'parseQualityRfiDetail: empty detail payload keys=${map.keys}',
+      );
       return null;
     }
     return detail;

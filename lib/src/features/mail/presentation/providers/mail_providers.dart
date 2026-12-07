@@ -37,6 +37,22 @@ final repositoryItemsProvider = FutureProvider.autoDispose
       return ds.fetchFolder(folderId);
     });
 
+/// Incoming/Outgoing mail attachments (`mail-incoming` / `mail-outgoing` or
+/// `incoming` / `outgoing` direction).
+final repositoryMailAttachmentsProvider = FutureProvider.autoDispose
+    .family<List<RepositoryItem>, String>((ref, String directionOrKey) async {
+      final DocumentRepositoryRemoteDataSource ds = ref.watch(
+        documentRepositoryRemoteDataSourceProvider,
+      );
+      final String key = directionOrKey.trim().toLowerCase();
+      final String direction = key == RepositoryItem.mailIncomingKey
+          ? 'incoming'
+          : key == RepositoryItem.mailOutgoingKey
+          ? 'outgoing'
+          : key;
+      return ds.fetchMailAttachments(direction);
+    });
+
 final mailDraftsProvider = FutureProvider.autoDispose<List<MailMessage>>((
   ref,
 ) async {
@@ -63,9 +79,7 @@ final mailStarredProvider = FutureProvider.autoDispose<List<MailMessage>>((
 
 final mailLabelMailsProvider = FutureProvider.autoDispose
     .family<List<MailMessage>, String>((ref, String labelName) async {
-      return ref
-          .watch(mailRemoteDataSourceProvider)
-          .fetchLabelMails(labelName);
+      return ref.watch(mailRemoteDataSourceProvider).fetchLabelMails(labelName);
     });
 
 final mailThreadProvider = FutureProvider.autoDispose
@@ -172,28 +186,28 @@ Future<String> mailPermanentDeleteMessage(
 
 final mailComposeProjectsProvider =
     FutureProvider.autoDispose<List<MailComposeProject>>((ref) async {
-  return ref.watch(mailRemoteDataSourceProvider).fetchComposeProjects();
-});
+      return ref.watch(mailRemoteDataSourceProvider).fetchComposeProjects();
+    });
 
 final mailComposeContractsProvider = FutureProvider.autoDispose
     .family<List<MailComposeContract>, String>((ref, String projectId) async {
-  final String id = projectId.trim();
-  if (id.isEmpty) {
-    return const <MailComposeContract>[];
-  }
-  return ref.watch(mailRemoteDataSourceProvider).fetchComposeContracts(id);
-});
+      final String id = projectId.trim();
+      if (id.isEmpty) {
+        return const <MailComposeContract>[];
+      }
+      return ref.watch(mailRemoteDataSourceProvider).fetchComposeContracts(id);
+    });
 
 final mailComposeRecipientsProvider = FutureProvider.autoDispose
     .family<List<MailRecipient>, String>((ref, String contractShortName) async {
-  final String shortName = contractShortName.trim();
-  if (shortName.isEmpty) {
-    return const <MailRecipient>[];
-  }
-  return ref
-      .watch(mailRemoteDataSourceProvider)
-      .fetchRecipientsByContract(shortName);
-});
+      final String shortName = contractShortName.trim();
+      if (shortName.isEmpty) {
+        return const <MailRecipient>[];
+      }
+      return ref
+          .watch(mailRemoteDataSourceProvider)
+          .fetchRecipientsByContract(shortName);
+    });
 
 Future<MailDraftSaveResult> mailSaveDraft(
   WidgetRef ref, {
@@ -215,11 +229,9 @@ Future<String> mailSend(
   List<MailComposeAttachment> files = const <MailComposeAttachment>[],
   int? draftId,
 }) async {
-  final String message = await ref.read(mailRemoteDataSourceProvider).sendMail(
-        payload: payload,
-        files: files,
-        draftId: draftId,
-      );
+  final String message = await ref
+      .read(mailRemoteDataSourceProvider)
+      .sendMail(payload: payload, files: files, draftId: draftId);
   await mailRefreshAll(ref);
   return message;
 }

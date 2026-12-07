@@ -266,32 +266,32 @@ class IssueRemoteDataSource {
     );
   }
 
-  /// UNCONFIRMED exact request encoding for `/issue/verify-issue`; per spec
-  /// defaults to multipart `FormData` with `{issue_id, verify_action,
-  /// verification_remarks}` and `ResponseType.plain`.
+  /// Live-confirmed: `/issue/verify-issue` accepts JSON
+  /// (`application/json`) with `{issue_id, verify_action, verification_remarks}`
+  /// (string values; `verify_action` is `approve`|`reject`). Response is plain
+  /// text or JSON `{ "success": "..." }` — keep `ResponseType.plain`.
   Future<String> verifyIssue({
     required String issueId,
     required String verifyAction,
     required String verificationRemarks,
   }) async {
-    final FormData form = FormData.fromMap(<String, dynamic>{
-      'issue_id': issueId.trim(),
-      'verify_action': verifyAction.trim(),
-      'verification_remarks': verificationRemarks.trim(),
-    });
     final Response<dynamic> response = await _dio.post<dynamic>(
       ApiConstants.issueVerifyPath,
-      data: form,
+      data: <String, String>{
+        'issue_id': issueId.trim(),
+        'verify_action': verifyAction.trim(),
+        'verification_remarks': verificationRemarks.trim(),
+      },
       options: Options(
-        contentType: 'multipart/form-data',
+        contentType: Headers.jsonContentType,
         responseType: ResponseType.plain,
       ),
     );
     return parseIssueMutationMessage(
       response.data,
       fallback: verifyAction.trim().toLowerCase() == 'approve'
-          ? 'Issue approved successfully.'
-          : 'Issue rejected successfully.',
+          ? 'Issue approved. It is now Raised.'
+          : 'Issue rejected. The person who raised it has been notified.',
     );
   }
 

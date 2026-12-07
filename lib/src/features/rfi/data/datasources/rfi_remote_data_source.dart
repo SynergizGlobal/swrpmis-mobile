@@ -69,6 +69,15 @@ class RfiRemoteDataSource {
     return rfiCloseMessage(response.data);
   }
 
+  /// Reopens a closed RFI. Empty POST to `/rfi/reopen/{id}`; returns the
+  /// server's plain-text / JSON message, or a default when it sends none.
+  Future<String> reopenRfi({required int id}) async {
+    final Response<dynamic> response = await _dio.post<dynamic>(
+      ApiConstants.rfiReopenPath(id),
+    );
+    return rfiReopenMessage(response.data);
+  }
+
   /// People available for Change Executive on an RFI.
   Future<List<RfiAssignPersonOption>> fetchEngineerNames({
     required String rfiCategory,
@@ -137,6 +146,7 @@ class RfiRemoteDataSource {
 
 const String rfiDeleteDefaultMessage = 'RFI marked as deleted successfully!';
 const String rfiCloseDefaultMessage = 'RFI closed successfully';
+const String rfiReopenDefaultMessage = 'RFI reopened successfully';
 const String rfiAssignClientPersonDefaultMessage =
     'Executive assigned successfully.';
 
@@ -168,6 +178,21 @@ String rfiCloseMessage(dynamic data) {
     }
   }
   return rfiCloseDefaultMessage;
+}
+
+/// The reopen endpoint answers with plain text; a JSON `message` is also
+/// accepted in case the server wraps it later.
+String rfiReopenMessage(dynamic data) {
+  if (data is String && data.trim().isNotEmpty) {
+    return data.trim();
+  }
+  if (data is Map) {
+    final Object? message = data['message'] ?? data['msg'];
+    if (message is String && message.trim().isNotEmpty) {
+      return message.trim();
+    }
+  }
+  return rfiReopenDefaultMessage;
 }
 
 String rfiAssignClientPersonMessage(dynamic data) {

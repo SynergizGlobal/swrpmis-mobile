@@ -21,6 +21,7 @@ import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_list_item.d
 import 'package:swr_pmis_mobile/src/features/rfi/domain/rfi_dashboard_card.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/rfi_inspection_actions.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/rfi_user_role.dart';
+import 'package:swr_pmis_mobile/src/features/rfi/presentation/providers/rfi_dashboard_provider.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/presentation/providers/rfi_inspection_provider.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/presentation/rfi_inspection_start.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/presentation/widgets/rfi_change_executive_dialog.dart';
@@ -448,6 +449,8 @@ class _RfiInspectionViewState extends ConsumerState<RfiInspectionView> {
         await _deleteRfi(context, row);
       case RfiInspectionAction.closeRfi:
         await _closeRfi(context, row);
+      case RfiInspectionAction.reopenRfi:
+        await _reopenRfi(context, row);
       case RfiInspectionAction.uploadAttachments:
         await _uploadAttachment(context, row);
       case RfiInspectionAction.sendForValidation:
@@ -510,8 +513,7 @@ class _RfiInspectionViewState extends ConsumerState<RfiInspectionView> {
         context,
         variant: AppDialogVariant.error,
         title: 'Change Executive',
-        message:
-            'Select a Contract filter first so people can be loaded.',
+        message: 'Select a Contract filter first so people can be loaded.',
       );
       return;
     }
@@ -585,8 +587,7 @@ class _RfiInspectionViewState extends ConsumerState<RfiInspectionView> {
         context,
         variant: AppDialogVariant.error,
         title: 'Send for Validation',
-        message:
-            'Select a Contract filter first so validators can be loaded.',
+        message: 'Select a Contract filter first so validators can be loaded.',
       );
       return;
     }
@@ -658,9 +659,7 @@ class _RfiInspectionViewState extends ConsumerState<RfiInspectionView> {
     final bool confirmed = await AppDialog.confirm(
       context,
       title: 'Close RFI',
-      message: code.isEmpty
-          ? 'Close this RFI?'
-          : 'Close RFI $code?',
+      message: code.isEmpty ? 'Close this RFI?' : 'Close RFI $code?',
       primaryLabel: 'Confirm',
     );
     if (!confirmed || !context.mounted) {
@@ -677,6 +676,7 @@ class _RfiInspectionViewState extends ConsumerState<RfiInspectionView> {
       unawaited(
         ref.read(rfiInspectionControllerProvider.notifier).refreshDetails(),
       );
+      ref.invalidate(rfiDashboardProvider);
       await AppDialog.show(
         context,
         variant: AppDialogVariant.success,
@@ -691,6 +691,68 @@ class _RfiInspectionViewState extends ConsumerState<RfiInspectionView> {
         context,
         variant: AppDialogVariant.error,
         title: 'Close failed',
+        message: error is DioException
+            ? userFriendlyErrorMessage(error)
+            : error.toString(),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _closing = false);
+      }
+    }
+  }
+
+  /// Confirm, then `POST /rfi/reopen/{id}` (numeric [RfiInspectionRow.id]).
+  Future<void> _reopenRfi(BuildContext context, RfiInspectionRow row) async {
+    final int? id = row.id;
+    if (id == null) {
+      await AppDialog.show(
+        context,
+        variant: AppDialogVariant.error,
+        title: 'Reopen RFI',
+        message: 'This RFI cannot be reopened.',
+      );
+      return;
+    }
+    if (_closing) {
+      return;
+    }
+    final String code = row.rfiId.trim();
+    final bool confirmed = await AppDialog.confirm(
+      context,
+      title: 'Reopen RFI',
+      message: code.isEmpty ? 'Reopen this RFI?' : 'Reopen RFI $code?',
+      primaryLabel: 'Confirm',
+    );
+    if (!confirmed || !context.mounted) {
+      return;
+    }
+    setState(() => _closing = true);
+    try {
+      final String message = await ref
+          .read(rfiRemoteDataSourceProvider)
+          .reopenRfi(id: id);
+      if (!context.mounted) {
+        return;
+      }
+      unawaited(
+        ref.read(rfiInspectionControllerProvider.notifier).refreshDetails(),
+      );
+      ref.invalidate(rfiDashboardProvider);
+      await AppDialog.show(
+        context,
+        variant: AppDialogVariant.success,
+        title: 'Reopened',
+        message: message,
+      );
+    } on Object catch (error) {
+      if (!context.mounted) {
+        return;
+      }
+      await AppDialog.show(
+        context,
+        variant: AppDialogVariant.error,
+        title: 'Reopen failed',
         message: error is DioException
             ? userFriendlyErrorMessage(error)
             : error.toString(),
@@ -761,6 +823,7 @@ IconData _actionIcon(RfiInspectionAction action) {
     RfiInspectionAction.submit => Icons.check_circle_outline_rounded,
     RfiInspectionAction.sendForValidation => Icons.send_rounded,
     RfiInspectionAction.closeRfi => Icons.lock_outline_rounded,
+    RfiInspectionAction.reopenRfi => Icons.lock_open_rounded,
     RfiInspectionAction.deleteRfi => Icons.delete_outline,
     RfiInspectionAction.changeExecutive => Icons.person_search_outlined,
   };

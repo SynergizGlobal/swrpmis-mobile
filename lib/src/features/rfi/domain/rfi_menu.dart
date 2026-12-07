@@ -84,18 +84,20 @@ class RfiMenuItem {
     RfiUserRole role, {
     RfiMenuAccess? access,
   }) {
-    return visibleFor(role, access: access)
-        .where((RfiMenuItem item) => item.isNav)
-        .toList();
+    return visibleFor(
+      role,
+      access: access,
+    ).where((RfiMenuItem item) => item.isNav).toList();
   }
 
   static List<RfiMenuItem> createItemsFor(
     RfiUserRole role, {
     RfiMenuAccess? access,
   }) {
-    return visibleFor(role, access: access)
-        .where((RfiMenuItem item) => item.isCreate)
-        .toList();
+    return visibleFor(
+      role,
+      access: access,
+    ).where((RfiMenuItem item) => item.isCreate).toList();
   }
 
   static ({List<RfiMenuItem> bar, List<RfiMenuItem> overflow}) navBarFor(
@@ -137,8 +139,7 @@ class RfiMenuItem {
     RfiMenuId.home => 'The RFI dashboard is not ready yet.',
     RfiMenuId.createMaterial ||
     RfiMenuId.createWork ||
-    RfiMenuId.createQuality =>
-      'This RFI list will open here.',
+    RfiMenuId.createQuality => 'This RFI list will open here.',
     RfiMenuId.inspection =>
       'Inspection will follow the same list and actions as the other RFI apps.',
     RfiMenuId.validation =>
@@ -167,8 +168,7 @@ class RfiMenuItem {
       RfiMenuId.home => true,
       RfiMenuId.createMaterial ||
       RfiMenuId.createWork ||
-      RfiMenuId.createQuality =>
-        true,
+      RfiMenuId.createQuality => true,
       RfiMenuId.inspection => role.canViewInspection,
       RfiMenuId.validation => role.canViewValidation,
       RfiMenuId.log => role.canViewRfiLog,

@@ -61,7 +61,7 @@ class RfiValidationReport {
 class RfiValidationReportDetails {
   const RfiValidationReportDetails({
     required this.project,
-    required this.consultant,
+    required this.engineerAuthority,
     required this.contract,
     required this.rfiCategory,
     required this.contractor,
@@ -100,10 +100,13 @@ class RfiValidationReportDetails {
     required this.conSupportFilePaths,
     required this.enggSupportFilePaths,
     required this.attachments,
+    this.isRfiReOpened = false,
   });
 
   final String project;
-  final String consultant;
+
+  /// Authority Engineer (replaces former Consultant on validation report APIs).
+  final String engineerAuthority;
   final String contract;
   final String rfiCategory;
   final String contractor;
@@ -142,8 +145,10 @@ class RfiValidationReportDetails {
   final String conSupportFilePaths;
   final String enggSupportFilePaths;
   final List<RfiValidationAttachment> attachments;
+  final bool isRfiReOpened;
 
-  List<String> get contractorSelfiePaths => splitRfiValidationPaths(selfieContractor);
+  List<String> get contractorSelfiePaths =>
+      splitRfiValidationPaths(selfieContractor);
 
   List<String> get clientSelfiePaths => splitRfiValidationPaths(selfieClient);
 
@@ -153,8 +158,11 @@ class RfiValidationReportDetails {
   List<String> get clientSiteImagePaths =>
       splitRfiValidationPaths(imagesUploadedByClient);
 
-  /// Web preview/PDF status chip (Active / Closed / Rejected / Deleted).
+  /// Web preview/PDF status chip (Active / Closed / Rejected / Deleted / REOPENED).
   String get displayStatus {
+    if (isRfiReOpened) {
+      return 'REOPENED';
+    }
     final String status = rfiStatus.trim().toUpperCase();
     final String test = testStatus.trim();
     final String validation = validationStatus.trim().toUpperCase();
@@ -163,6 +171,9 @@ class RfiValidationReportDetails {
     }
     if (test.toLowerCase() == 'rejected' || validation == 'REJECTED') {
       return 'Rejected';
+    }
+    if (status == 'REOPENED') {
+      return 'REOPENED';
     }
     if (status == 'INSPECTION_DONE') {
       return 'Closed';
@@ -173,7 +184,11 @@ class RfiValidationReportDetails {
   factory RfiValidationReportDetails.fromJson(Map<String, dynamic> json) {
     return RfiValidationReportDetails(
       project: _text(json['project']),
-      consultant: _text(json['consultant']),
+      engineerAuthority: _firstText(json, const <String>[
+        'engineerAuthority',
+        'authorityEngineer',
+        'consultant',
+      ]),
       contract: _text(json['contract']),
       rfiCategory: _text(json['rfiCategory']),
       contractor: _text(json['contractor']),
@@ -217,6 +232,7 @@ class RfiValidationReportDetails {
         json['attachments'],
         fallbackData: json['attachmentData'],
       ),
+      isRfiReOpened: _bool(json['isRfiReOpened'] ?? json['isRfiReopened']),
     );
   }
 }
@@ -447,7 +463,10 @@ List<String> splitRfiValidationPaths(String? raw) {
                   item,
                 );
                 return _text(
-                  map['filePath'] ?? map['file'] ?? map['fileName'] ?? map['path'],
+                  map['filePath'] ??
+                      map['file'] ??
+                      map['fileName'] ??
+                      map['path'],
                 );
               }
               return _text(item);
@@ -535,10 +554,7 @@ List<RfiValidationChecklistGroup> _checklistGroups(Object? value) {
         rfiDescription: groups[index].rfiDescription,
         enclosureName: enclosure,
         gradeOfConcrete: groups[index].gradeOfConcrete,
-        checklist: <RfiValidationChecklistRow>[
-          ...groups[index].checklist,
-          row,
-        ],
+        checklist: <RfiValidationChecklistRow>[...groups[index].checklist, row],
       );
     } else {
       groups.add(
@@ -568,9 +584,7 @@ List<RfiValidationEnclosureFile> _enclosures(Object? value) {
 
 List<RfiValidationMeasurement> _measurements(Object? value) {
   Object? raw = value;
-  if (raw is List &&
-      raw.length == 1 &&
-      raw.first is List) {
+  if (raw is List && raw.length == 1 && raw.first is List) {
     raw = raw.first;
   }
   return _asList(raw)
@@ -637,9 +651,7 @@ List<RfiValidationAttachment> _attachments(
       } else {
         final String fileName = _text(item);
         if (fileName.isNotEmpty) {
-          out.add(
-            RfiValidationAttachment(fileName: fileName, description: ''),
-          );
+          out.add(RfiValidationAttachment(fileName: fileName, description: ''));
         }
       }
     }
@@ -669,10 +681,7 @@ List<RfiValidationAttachment> _attachments(
     final String description = part.substring(sep + 2).trim();
     if (fileName.isNotEmpty) {
       out.add(
-        RfiValidationAttachment(
-          fileName: fileName,
-          description: description,
-        ),
+        RfiValidationAttachment(fileName: fileName, description: description),
       );
     }
   }
@@ -688,6 +697,30 @@ String _text(Object? value) {
     return '';
   }
   return text;
+}
+
+String _firstText(Map<String, dynamic> json, List<String> keys) {
+  for (final String key in keys) {
+    final String text = _text(json[key]);
+    if (text.isNotEmpty) {
+      return text;
+    }
+  }
+  return '';
+}
+
+bool _bool(Object? value) {
+  if (value is bool) {
+    return value;
+  }
+  if (value is num) {
+    return value != 0;
+  }
+  if (value is String) {
+    final String text = value.trim().toLowerCase();
+    return text == 'true' || text == '1' || text == 'yes';
+  }
+  return false;
 }
 
 String _qty(Object? value) {

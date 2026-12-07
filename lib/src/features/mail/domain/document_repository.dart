@@ -12,7 +12,43 @@ class RepositoryItem {
     required this.isFolder,
     required this.fileSize,
     required this.mimeType,
+    this.isMailAttachment = false,
+    this.mailDirection,
+    this.virtualKey,
   });
+
+  /// Synthetic root entries that mirror the web My Repository UI.
+  static const List<RepositoryItem> mailVirtualFolders = <RepositoryItem>[
+    RepositoryItem(
+      id: 0,
+      documentName: 'Incoming Attachments',
+      fileName: null,
+      filePath: null,
+      category: 'Mail Attachments',
+      parentId: null,
+      isFolder: true,
+      fileSize: null,
+      mimeType: null,
+      virtualKey: mailIncomingKey,
+      mailDirection: 'incoming',
+    ),
+    RepositoryItem(
+      id: 0,
+      documentName: 'Outgoing Attachments',
+      fileName: null,
+      filePath: null,
+      category: 'Mail Attachments',
+      parentId: null,
+      isFolder: true,
+      fileSize: null,
+      mimeType: null,
+      virtualKey: mailOutgoingKey,
+      mailDirection: 'outgoing',
+    ),
+  ];
+
+  static const String mailIncomingKey = 'mail-incoming';
+  static const String mailOutgoingKey = 'mail-outgoing';
 
   final int id;
   final String documentName;
@@ -23,6 +59,17 @@ class RepositoryItem {
   final bool isFolder;
   final int? fileSize;
   final String? mimeType;
+
+  /// True for files loaded from `/api/documents/repository/mail/{direction}`.
+  final bool isMailAttachment;
+
+  /// `incoming` / `outgoing` for virtual mail folders and their files.
+  final String? mailDirection;
+
+  /// Non-null for synthetic folders (`mail-incoming` / `mail-outgoing`).
+  final String? virtualKey;
+
+  bool get isVirtualFolder => virtualKey != null && isFolder;
 
   String get displayName {
     final String name = documentName.trim();
@@ -45,5 +92,18 @@ class RepositoryItem {
       return '${kb.toStringAsFixed(2)} KB';
     }
     return '${(kb / 1024).toStringAsFixed(2)} MB';
+  }
+
+  /// Maps folder titles like "Incoming" / "Incoming Attachments" to mail API
+  /// direction segments used by the web app.
+  static String? mailDirectionFromName(String? name) {
+    final String normalized = (name ?? '').trim().toLowerCase();
+    if (normalized == 'incoming' || normalized == 'incoming attachments') {
+      return 'incoming';
+    }
+    if (normalized == 'outgoing' || normalized == 'outgoing attachments') {
+      return 'outgoing';
+    }
+    return null;
   }
 }

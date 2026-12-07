@@ -84,8 +84,8 @@ class _FakeIssueDataSource extends IssueRemoteDataSource {
     lastVerifyAction = verifyAction;
     lastVerifyRemarks = verificationRemarks;
     return verifyAction == 'approve'
-        ? 'Issue approved successfully.'
-        : 'Issue rejected successfully.';
+        ? 'Issue approved. It is now Raised.'
+        : 'Issue rejected. The person who raised it has been notified.';
   }
 }
 
@@ -274,7 +274,7 @@ void main() {
 
       expect(ds.lastVerifyAction, 'approve');
       expect(ds.lastVerifyRemarks, 'Verified at site');
-      expect(find.text('Issue approved successfully.'), findsOneWidget);
+      expect(find.text('Issue approved. It is now Raised.'), findsOneWidget);
     },
   );
 

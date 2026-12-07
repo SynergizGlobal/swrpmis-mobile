@@ -1208,8 +1208,15 @@ class _AddIssueFormPageState extends ConsumerState<AddIssueFormPage> {
           attachments: uploadItems,
         );
       } else {
+        // Live add-issue omits status_fk / responsible_person / escalated_to
+        // and posts empty lifecycle dates.
         serverMessage = await ds.addIssue(
-          fields: commonFields,
+          fields: <String, String>{
+            ...commonFields,
+            'assigned_date': '',
+            'resolved_date': '',
+            'escalation_date': '',
+          },
           structureTypes: _selectedStructureTypes,
           structureIds: structureIds,
           components: _selectedComponents,

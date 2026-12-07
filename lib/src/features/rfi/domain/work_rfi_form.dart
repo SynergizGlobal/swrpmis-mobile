@@ -1,3 +1,5 @@
+import 'package:swr_pmis_mobile/src/features/rfi/domain/rfi_user_role.dart';
+
 class WorkRfiOption {
   const WorkRfiOption({required this.id, required this.label});
 
@@ -313,6 +315,7 @@ const String workRfiFixedAction = 'Create';
 /// the value posted as `action`.
 const String workRfiActionUpdate = 'Update';
 const String workRfiActionReassign = 'Reassign';
+
 /// Value the web posts for the "Rescheduled" choice; the server sets status
 /// RESCHEDULED only for this exact value.
 const String workRfiActionRescheduled = 'Reschedule';
@@ -445,6 +448,31 @@ class WorkRfiLayerRange {
 
 String _workRfiStructureTypeKey(String structureType) =>
     structureType.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+
+/// Earthwork/Blanketing additional inspection fields (FDD, compaction, …)
+/// when RFI Required is Yes — gated for both structure types so Blanketing
+/// works once data exists.
+bool rfiShowsEarthworkInspectionFields({
+  required String structureType,
+  required String isRfiRequired,
+}) {
+  if (!workRfiIsEarthworkOrBlanketing(structureType)) {
+    return false;
+  }
+  return isRfiRequiredYes(isRfiRequired);
+}
+
+/// Step-1 section title matching the web Blanketing/Earthwork inspection form.
+String rfiEarthworkInspectionSectionTitle(String structureType) {
+  final String key = _workRfiStructureTypeKey(structureType);
+  if (key == 'blanketing') {
+    return 'Blanketing Inspection Details';
+  }
+  if (key == 'earthwork') {
+    return 'Earthwork Inspection Details';
+  }
+  return 'Additional Inspection Details';
+}
 
 bool workRfiIsEarthworkOrBlanketing(String structureType) {
   final String key = _workRfiStructureTypeKey(structureType);
@@ -722,7 +750,9 @@ List<WorkRfiMeasurementDraft> workRfiRowsForSelectedActivityNames({
   final Map<String, List<WorkRfiMeasurementDraft>> byGroup =
       <String, List<WorkRfiMeasurementDraft>>{};
   for (final WorkRfiMeasurementDraft row in existing) {
-    byGroup.putIfAbsent(row.groupKey, () => <WorkRfiMeasurementDraft>[]).add(row);
+    byGroup
+        .putIfAbsent(row.groupKey, () => <WorkRfiMeasurementDraft>[])
+        .add(row);
   }
   final List<WorkRfiMeasurementDraft> next = <WorkRfiMeasurementDraft>[];
   for (final WorkRfiActivityOption option in catalog) {
@@ -781,9 +811,7 @@ String? workRfiValidationMessage(WorkRfiSubmitDraft draft) {
   requireText(draft.contract, 'Contract');
   requireText(draft.structureType, 'Structure Type');
   requireText(draft.structure, 'Structure');
-  if (draft.componentIds
-          .where((String id) => id.trim().isNotEmpty)
-          .isEmpty &&
+  if (draft.componentIds.where((String id) => id.trim().isNotEmpty).isEmpty &&
       draft.component.trim().isEmpty) {
     missing.add('Component');
   }
@@ -1216,7 +1244,9 @@ List<WorkRfiElementOption> parseWorkRfiElements(
 
 List<WorkRfiOption> parseWorkRfiActivities(dynamic data) {
   return <WorkRfiOption>[
-    for (final WorkRfiActivityOption option in parseWorkRfiActivityOptions(data))
+    for (final WorkRfiActivityOption option in parseWorkRfiActivityOptions(
+      data,
+    ))
       option.toOption(),
   ];
 }

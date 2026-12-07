@@ -39,10 +39,7 @@ Future<_Fonts> _loadFonts() async {
       bold: await PdfGoogleFonts.notoSansBold(),
     );
   } on Object {
-    return _Fonts(
-      regular: pw.Font.helvetica(),
-      bold: pw.Font.helveticaBold(),
-    );
+    return _Fonts(regular: pw.Font.helvetica(), bold: pw.Font.helveticaBold());
   }
 }
 
@@ -73,6 +70,7 @@ Future<Uint8List> _buildCoverPages({
   final String status = d.displayStatus;
   final PdfColor statusColor = switch (status) {
     'Rejected' || 'Deleted' => const PdfColor.fromInt(0xFFFF0000),
+    'REOPENED' => const PdfColor.fromInt(0xFFEA580C),
     'Closed' => const PdfColor.fromInt(0xFF0066CC),
     _ => const PdfColor.fromInt(0xFF008000),
   };
@@ -130,7 +128,10 @@ Future<Uint8List> _buildCoverPages({
             children: <pw.Widget>[
               pw.Text(
                 'Client:\n${RfiLogLinks.clientName}',
-                style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 10),
+                style: pw.TextStyle(
+                  fontWeight: pw.FontWeight.bold,
+                  fontSize: 10,
+                ),
               ),
               pw.RichText(
                 text: pw.TextSpan(
@@ -157,7 +158,10 @@ Future<Uint8List> _buildCoverPages({
           ),
           pw.SizedBox(height: 10),
           _kvTable(<List<String>>[
-            <String>['Consultant', rfiValidationBlank(d.consultant)],
+            <String>[
+              'Authority Engineer',
+              rfiValidationBlank(d.engineerAuthority),
+            ],
             <String>['Contract', rfiValidationBlank(d.contract)],
             <String>['Contractor', rfiValidationBlank(d.contractor)],
             <String>['Contract ID', rfiValidationBlank(d.contractId)],

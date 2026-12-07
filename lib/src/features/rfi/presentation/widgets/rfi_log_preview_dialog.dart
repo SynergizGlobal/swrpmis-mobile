@@ -289,9 +289,7 @@ class _RfiLogPreviewDialogState extends ConsumerState<RfiLogPreviewDialog> {
         'Request For Inspection (RFI)',
         style: Theme.of(context).textTheme.titleMedium?.copyWith(
           fontWeight: FontWeight.w800,
-          color: AppTheme.brandAccentOnSurface(
-            Theme.of(context).brightness,
-          ),
+          color: AppTheme.brandAccentOnSurface(Theme.of(context).brightness),
         ),
       ),
       const SizedBox(height: 12),
@@ -302,8 +300,11 @@ class _RfiLogPreviewDialogState extends ConsumerState<RfiLogPreviewDialog> {
         emphasize: details.statusText.isNotEmpty,
       ),
       _field(
-        'Consultant',
-        rfiLogDialogText(details.consultant, empty: RfiLogLinks.dialogMissing),
+        'Authority Engineer',
+        rfiLogDialogText(
+          details.engineerAuthority,
+          empty: RfiLogLinks.dialogMissing,
+        ),
       ),
       _field('RFI ID', rfiLogDialogText(details.rfiId)),
       _field('RFI Raised Date', rfiLogDialogText(details.dateOfCreation)),
@@ -352,6 +353,8 @@ class _RfiLogPreviewDialogState extends ConsumerState<RfiLogPreviewDialog> {
         _field('Chainage To', rfiLogDialogText(details.chainageTo)),
       if (details.layer.isNotEmpty)
         _field('Layer', rfiLogDialogText(details.layer)),
+      for (final (String label, String value) in details.earthworkDetailPairs)
+        _field(label, rfiLogDialogText(value)),
       _field(
         'Proposed Inspection Date',
         rfiLogDialogText(details.proposedDateOfInspection),

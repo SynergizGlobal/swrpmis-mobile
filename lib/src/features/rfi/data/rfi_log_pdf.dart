@@ -159,11 +159,11 @@ class RfiLogPdf {
 
   static List<pw.Widget> fieldGrid(RfiLogPdfScope scope) {
     final RfiLogReportDetails details = scope.report.details;
-    final String consultant = details.consultant.trim().isEmpty
+    final String authority = details.engineerAuthority.trim().isEmpty
         ? 'N/A'
-        : details.consultant;
+        : details.engineerAuthority;
     final List<(String, String)> pairs = <(String, String)>[
-      ('Consultant:', consultant),
+      ('Authority Engineer:', authority),
       ('RFI ID:', rfiLogPdfText(details.rfiId)),
       ('RFI Raised Date:', rfiLogPdfText(details.dateOfCreation)),
       ('Project:', rfiLogPdfText(details.project)),
@@ -195,6 +195,8 @@ class RfiLogPdf {
       if (details.chainageTo.isNotEmpty)
         ('Chainage To:', rfiLogPdfText(details.chainageTo)),
       if (details.layer.isNotEmpty) ('Layer:', rfiLogPdfText(details.layer)),
+      for (final (String label, String value) in details.earthworkDetailPairs)
+        ('$label:', rfiLogPdfText(value)),
       (
         'Proposed Inspection Date:',
         rfiLogPdfText(details.proposedDateOfInspection),

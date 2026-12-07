@@ -30,7 +30,9 @@ class RfiValidatorOption {
   factory RfiValidatorOption.fromJson(Map<String, dynamic> json) {
     return RfiValidatorOption(
       userId: _text(json['userId'] ?? json['sentToUserId']),
-      userName: _text(json['userName'] ?? json['sentToUserName'] ?? json['name']),
+      userName: _text(
+        json['userName'] ?? json['sentToUserName'] ?? json['name'],
+      ),
       validateType: _text(
         json['validateType'] ?? json['validationType'] ?? json['type'],
       ),

@@ -142,10 +142,10 @@ class _AssignTabState extends ConsumerState<_AssignTab> {
               (id: item.contractIdFk, label: item.label),
         )
         .toList(growable: false);
-    final List<({String id, String label})> structureTypeOptions =
-        form.structureTypes
-            .map((String type) => (id: type, label: type))
-            .toList(growable: false);
+    final List<({String id, String label})> structureTypeOptions = form
+        .structureTypes
+        .map((String type) => (id: type, label: type))
+        .toList(growable: false);
     final List<({String id, String label})> structureOptions = form.structures
         .map(
           (RfiAssignStructureOption item) =>
@@ -174,7 +174,6 @@ class _AssignTabState extends ConsumerState<_AssignTab> {
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
               children: <Widget>[
-
                 LayoutBuilder(
                   builder: (BuildContext context, BoxConstraints constraints) {
                     const double gap = 8;
@@ -257,7 +256,8 @@ class _AssignTabState extends ConsumerState<_AssignTab> {
                       child: _AssignMultiField(
                         label: 'Structure Type',
                         placeholder: 'Select Structure Types',
-                        enabled: form.hasContracts && !form.loadingStructureTypes,
+                        enabled:
+                            form.hasContracts && !form.loadingStructureTypes,
                         loading: form.loadingStructureTypes,
                         options: structureTypeOptions,
                         selectedIds: form.selectedStructureTypes,
@@ -280,8 +280,8 @@ class _AssignTabState extends ConsumerState<_AssignTab> {
                         onClearAll: form.selectedStructureTypes.isEmpty
                             ? null
                             : () => controller.setStructureTypes(
-                                  const <String>{},
-                                ),
+                                const <String>{},
+                              ),
                       ),
                     );
                     final Widget structureField = SizedBox(
@@ -312,8 +312,7 @@ class _AssignTabState extends ConsumerState<_AssignTab> {
                         },
                         onClearAll: form.selectedStructureIds.isEmpty
                             ? null
-                            : () =>
-                                controller.setStructureIds(const <int>{}),
+                            : () => controller.setStructureIds(const <int>{}),
                       ),
                     );
                     if (pairRow) {
@@ -447,8 +446,8 @@ class _AssignTabState extends ConsumerState<_AssignTab> {
                   'the WORK and QUALITY_OR_SAFETY categories.',
                   textAlign: TextAlign.center,
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: AppPalette.of(context).mutedText,
-                      ),
+                    color: AppPalette.of(context).mutedText,
+                  ),
                 ),
               ],
             ),
@@ -559,9 +558,9 @@ class _AssignMultiField extends StatelessWidget {
               Expanded(
                 child: Text(
                   label,
-                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
+                  style: Theme.of(
+                    context,
+                  ).textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w700),
                 ),
               ),
               if (total > 0)
@@ -756,9 +755,9 @@ class _MultiPickSheetState extends State<_MultiPickSheet> {
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
               child: Text(
                 widget.title,
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
+                style: Theme.of(
+                  context,
+                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
               ),
             ),
             Expanded(

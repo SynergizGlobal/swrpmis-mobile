@@ -621,6 +621,8 @@ class _ListRowActions extends StatelessWidget {
       role: role,
       status: item.rfiStatus,
       canModify: canModify,
+      rfiCategory: item.rfiCategory,
+      isRfiRequired: item.isRfiRequired,
     );
     if (actions.isEmpty) {
       return Text(
@@ -696,6 +698,7 @@ IconData _listActionIcon(RfiListRowAction action) {
     RfiListRowAction.startOffline => Icons.offline_pin_outlined,
     RfiListRowAction.submit => Icons.check_circle_outline_rounded,
     RfiListRowAction.closeRfi => Icons.lock_outline_rounded,
+    RfiListRowAction.reopenRfi => Icons.lock_open_rounded,
     RfiListRowAction.deleteRfi => Icons.delete_outline,
     RfiListRowAction.changeExecutive => Icons.person_search_outlined,
   };
@@ -748,4 +751,3 @@ class _CategoryChip extends StatelessWidget {
     );
   }
 }
-

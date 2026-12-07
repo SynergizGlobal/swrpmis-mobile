@@ -17,10 +17,40 @@ import 'package:swr_pmis_mobile/src/features/mail/presentation/providers/mail_pr
 import 'package:swr_pmis_mobile/src/features/mail/presentation/widgets/mail_ui_helpers.dart';
 
 class _RepoBreadcrumb {
-  const _RepoBreadcrumb({required this.id, required this.name});
+  const _RepoBreadcrumb({
+    required this.id,
+    required this.name,
+    this.virtualKey,
+    this.mailDirection,
+  });
 
   final int? id;
   final String name;
+  final String? virtualKey;
+  final String? mailDirection;
+
+  bool get isMailView {
+    if (virtualKey != null) {
+      return true;
+    }
+    if (mailDirection != null) {
+      return true;
+    }
+    return RepositoryItem.mailDirectionFromName(name) != null;
+  }
+
+  String? get resolvedMailDirection {
+    if (mailDirection != null && mailDirection!.trim().isNotEmpty) {
+      return mailDirection!.trim().toLowerCase();
+    }
+    if (virtualKey == RepositoryItem.mailIncomingKey) {
+      return 'incoming';
+    }
+    if (virtualKey == RepositoryItem.mailOutgoingKey) {
+      return 'outgoing';
+    }
+    return RepositoryItem.mailDirectionFromName(name);
+  }
 }
 
 class MailRepositoryPage extends ConsumerStatefulWidget {
@@ -49,10 +79,16 @@ class _MailRepositoryPageState extends ConsumerState<MailRepositoryPage> {
 
   int? get _folderId => _trail.last.id;
 
+  _RepoBreadcrumb get _current => _trail.last;
+
+  bool get _isMailView => _current.isMailView;
+
   String get _title {
-    final String name = _trail.last.name.trim();
+    final String name = _current.name.trim();
     return name.isEmpty ? 'My Repository' : name;
   }
+
+  bool get _canMutate => !_isMailView;
 
   @override
   void initState() {
@@ -61,10 +97,12 @@ class _MailRepositoryPageState extends ConsumerState<MailRepositoryPage> {
       const _RepoBreadcrumb(id: null, name: 'My Repository'),
     ];
     if (widget.folderId != null) {
+      final String name = (widget.folderName ?? 'Folder').trim();
       _trail.add(
         _RepoBreadcrumb(
           id: widget.folderId,
-          name: (widget.folderName ?? 'Folder').trim(),
+          name: name,
+          mailDirection: RepositoryItem.mailDirectionFromName(name),
         ),
       );
     }
@@ -77,7 +115,27 @@ class _MailRepositoryPageState extends ConsumerState<MailRepositoryPage> {
   }
 
   Future<void> _reload() async {
+    final String? direction = _current.resolvedMailDirection;
+    if (direction != null) {
+      ref.invalidate(repositoryMailAttachmentsProvider(direction));
+      return;
+    }
     ref.invalidate(repositoryItemsProvider(_folderId));
+  }
+
+  AsyncValue<List<RepositoryItem>> _watchItems() {
+    final String? direction = _current.resolvedMailDirection;
+    if (direction != null) {
+      return ref.watch(repositoryMailAttachmentsProvider(direction));
+    }
+    return ref.watch(repositoryItemsProvider(_folderId));
+  }
+
+  List<RepositoryItem> _withVirtualRoot(List<RepositoryItem> items) {
+    if (_folderId != null || _isMailView) {
+      return items;
+    }
+    return <RepositoryItem>[...RepositoryItem.mailVirtualFolders, ...items];
   }
 
   Future<String?> _promptName({
@@ -126,6 +184,10 @@ class _MailRepositoryPageState extends ConsumerState<MailRepositoryPage> {
   }
 
   Future<void> _createFolder() async {
+    if (!_canMutate) {
+      await _showMailFolderNotice();
+      return;
+    }
     final String parentName = _title;
     final String? value = await _promptName(
       title: 'New Folder',
@@ -141,10 +203,9 @@ class _MailRepositoryPageState extends ConsumerState<MailRepositoryPage> {
     }
     setState(() => _busy = true);
     try {
-      await ref.read(documentRepositoryRemoteDataSourceProvider).createFolder(
-        folderName: value,
-        parentId: _folderId,
-      );
+      await ref
+          .read(documentRepositoryRemoteDataSourceProvider)
+          .createFolder(folderName: value, parentId: _folderId);
       await _reload();
     } on Object catch (error) {
       if (!mounted) {
@@ -199,7 +260,24 @@ class _MailRepositoryPageState extends ConsumerState<MailRepositoryPage> {
     return File(path).readAsBytes();
   }
 
+  Future<void> _showMailFolderNotice() async {
+    if (!mounted) {
+      return;
+    }
+    await AppDialog.show(
+      context,
+      variant: AppDialogVariant.info,
+      title: 'Mail Attachments',
+      message:
+          'Uploads and new folders are not supported inside mail attachment folders. Open My Repository (or another regular folder) to upload files.',
+    );
+  }
+
   Future<void> _upload() async {
+    if (!_canMutate) {
+      await _showMailFolderNotice();
+      return;
+    }
     final FilePickerResult? picked = await FilePicker.platform.pickFiles(
       type: FileType.custom,
       allowedExtensions: _uploadExtensions,
@@ -245,11 +323,9 @@ class _MailRepositoryPageState extends ConsumerState<MailRepositoryPage> {
           );
           continue;
         }
-        await ref.read(documentRepositoryRemoteDataSourceProvider).uploadFile(
-          fileName: name,
-          bytes: bytes,
-          parentId: _folderId,
-        );
+        await ref
+            .read(documentRepositoryRemoteDataSourceProvider)
+            .uploadFile(fileName: name, bytes: bytes, parentId: _folderId);
       }
       await _reload();
     } on Object catch (error) {
@@ -272,6 +348,9 @@ class _MailRepositoryPageState extends ConsumerState<MailRepositoryPage> {
   }
 
   Future<void> _rename(RepositoryItem item) async {
+    if (item.isMailAttachment || item.isVirtualFolder) {
+      return;
+    }
     final String? value = await _promptName(
       title: 'Rename',
       subtitle: 'Enter the new name',
@@ -296,7 +375,14 @@ class _MailRepositoryPageState extends ConsumerState<MailRepositoryPage> {
           _trail = _trail
               .map(
                 (_RepoBreadcrumb crumb) => crumb.id == item.id
-                    ? _RepoBreadcrumb(id: crumb.id, name: value)
+                    ? _RepoBreadcrumb(
+                        id: crumb.id,
+                        name: value,
+                        virtualKey: crumb.virtualKey,
+                        mailDirection:
+                            RepositoryItem.mailDirectionFromName(value) ??
+                            crumb.mailDirection,
+                      )
                     : crumb,
               )
               .toList(growable: false);
@@ -323,6 +409,9 @@ class _MailRepositoryPageState extends ConsumerState<MailRepositoryPage> {
   }
 
   Future<void> _delete(RepositoryItem item) async {
+    if (item.isMailAttachment || item.isVirtualFolder) {
+      return;
+    }
     final bool ok = await AppDialog.confirm(
       context,
       title: 'Delete Item',
@@ -363,7 +452,7 @@ class _MailRepositoryPageState extends ConsumerState<MailRepositoryPage> {
     try {
       final Uint8List bytes = await ref
           .read(documentRepositoryRemoteDataSourceProvider)
-          .download(id: item.id);
+          .download(id: item.id, isMailAttachment: item.isMailAttachment);
       if (!mounted || bytes.isEmpty) {
         return;
       }
@@ -411,7 +500,14 @@ class _MailRepositoryPageState extends ConsumerState<MailRepositoryPage> {
       _search.clear();
       _trail = <_RepoBreadcrumb>[
         ..._trail,
-        _RepoBreadcrumb(id: item.id, name: item.displayName),
+        _RepoBreadcrumb(
+          id: item.isVirtualFolder ? null : item.id,
+          name: item.displayName,
+          virtualKey: item.virtualKey,
+          mailDirection:
+              item.mailDirection ??
+              RepositoryItem.mailDirectionFromName(item.displayName),
+        ),
       ];
     });
   }
@@ -446,7 +542,9 @@ class _MailRepositoryPageState extends ConsumerState<MailRepositoryPage> {
                   ),
                 ),
               Text(
-                'Store and manage your documents and files.',
+                _isMailView
+                    ? 'Attachments linked from your mail correspondence.'
+                    : 'Store and manage your documents and files.',
                 style: MailTheme.mutedStyle(context),
               ),
               const SizedBox(height: 10),
@@ -537,8 +635,11 @@ class _MailRepositoryPageState extends ConsumerState<MailRepositoryPage> {
                   Text(
                     async.maybeWhen(
                       data: (List<RepositoryItem> items) {
+                        final List<RepositoryItem> all = _withVirtualRoot(
+                          items,
+                        );
                         final String q = _search.text.trim().toLowerCase();
-                        final int count = items
+                        final int count = all
                             .where(
                               (RepositoryItem item) =>
                                   q.isEmpty ||
@@ -581,12 +682,12 @@ class _MailRepositoryPageState extends ConsumerState<MailRepositoryPage> {
               ),
             ),
             data: (List<RepositoryItem> items) {
+              final List<RepositoryItem> all = _withVirtualRoot(items);
               final String q = _search.text.trim().toLowerCase();
-              final List<RepositoryItem> visible = items
+              final List<RepositoryItem> visible = all
                   .where(
                     (RepositoryItem item) =>
-                        q.isEmpty ||
-                        item.displayName.toLowerCase().contains(q),
+                        q.isEmpty || item.displayName.toLowerCase().contains(q),
                   )
                   .toList(growable: false);
               if (visible.isEmpty) {
@@ -602,34 +703,42 @@ class _MailRepositoryPageState extends ConsumerState<MailRepositoryPage> {
                           color: MailTheme.pillForeground(context),
                         ),
                         const SizedBox(height: 12),
-                        const Text(
-                          'This folder is empty',
-                          style: TextStyle(fontWeight: FontWeight.w700),
+                        Text(
+                          _isMailView
+                              ? 'No mail attachments'
+                              : 'This folder is empty',
+                          style: const TextStyle(fontWeight: FontWeight.w700),
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          'Upload files or create a folder to get started.',
+                          _isMailView
+                              ? 'Attachments from correspondence will appear here.'
+                              : 'Upload files or create a folder to get started.',
                           style: MailTheme.mutedStyle(context),
                           textAlign: TextAlign.center,
                         ),
-                        const SizedBox(height: 16),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          alignment: WrapAlignment.center,
-                          children: <Widget>[
-                            OutlinedButton.icon(
-                              onPressed: _busy ? null : _createFolder,
-                              icon: const Icon(Icons.create_new_folder_outlined),
-                              label: const Text('New Folder'),
-                            ),
-                            FilledButton.icon(
-                              onPressed: _busy ? null : _upload,
-                              icon: const Icon(Icons.upload_rounded),
-                              label: const Text('Upload Files'),
-                            ),
-                          ],
-                        ),
+                        if (_canMutate) ...<Widget>[
+                          const SizedBox(height: 16),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            alignment: WrapAlignment.center,
+                            children: <Widget>[
+                              OutlinedButton.icon(
+                                onPressed: _busy ? null : _createFolder,
+                                icon: const Icon(
+                                  Icons.create_new_folder_outlined,
+                                ),
+                                label: const Text('New Folder'),
+                              ),
+                              FilledButton.icon(
+                                onPressed: _busy ? null : _upload,
+                                icon: const Icon(Icons.upload_rounded),
+                                label: const Text('Upload Files'),
+                              ),
+                            ],
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -648,13 +757,14 @@ class _MailRepositoryPageState extends ConsumerState<MailRepositoryPage> {
                   itemCount: visible.length,
                   itemBuilder: (BuildContext context, int index) {
                     final RepositoryItem item = visible[index];
+                    final bool canEdit =
+                        !item.isMailAttachment && !item.isVirtualFolder;
                     return _RepoCard(
                       item: item,
                       onOpen: item.isFolder ? () => _openFolder(item) : null,
-                      onDownload:
-                          item.isFolder ? null : () => _download(item),
-                      onRename: () => _rename(item),
-                      onDelete: () => _delete(item),
+                      onDownload: item.isFolder ? null : () => _download(item),
+                      onRename: canEdit ? () => _rename(item) : null,
+                      onDelete: canEdit ? () => _delete(item) : null,
                     );
                   },
                 ),
@@ -668,9 +778,7 @@ class _MailRepositoryPageState extends ConsumerState<MailRepositoryPage> {
 
   @override
   Widget build(BuildContext context) {
-    final AsyncValue<List<RepositoryItem>> async = ref.watch(
-      repositoryItemsProvider(_folderId),
-    );
+    final AsyncValue<List<RepositoryItem>> async = _watchItems();
     if (widget.embedded) {
       return _body(async);
     }
@@ -693,8 +801,8 @@ class _MailRepositoryPageState extends ConsumerState<MailRepositoryPage> {
 class _RepoCard extends StatelessWidget {
   const _RepoCard({
     required this.item,
-    required this.onRename,
-    required this.onDelete,
+    this.onRename,
+    this.onDelete,
     this.onOpen,
     this.onDownload,
   });
@@ -702,11 +810,13 @@ class _RepoCard extends StatelessWidget {
   final RepositoryItem item;
   final VoidCallback? onOpen;
   final VoidCallback? onDownload;
-  final VoidCallback onRename;
-  final VoidCallback onDelete;
+  final VoidCallback? onRename;
+  final VoidCallback? onDelete;
 
   @override
   Widget build(BuildContext context) {
+    final bool hasMenu =
+        onDownload != null || onRename != null || onDelete != null;
     return Card(
       child: InkWell(
         onTap: onOpen,
@@ -729,37 +839,40 @@ class _RepoCard extends StatelessWidget {
                       ),
                     ),
                   ),
-                  PopupMenuButton<String>(
-                    onSelected: (String value) {
-                      switch (value) {
-                        case 'download':
-                          onDownload?.call();
-                        case 'rename':
-                          onRename();
-                        case 'delete':
-                          onDelete();
-                      }
-                    },
-                    itemBuilder: (BuildContext context) =>
-                        <PopupMenuEntry<String>>[
-                      if (onDownload != null)
-                        const PopupMenuItem<String>(
-                          value: 'download',
-                          child: Text('Download'),
-                        ),
-                      const PopupMenuItem<String>(
-                        value: 'rename',
-                        child: Text('Rename'),
-                      ),
-                      const PopupMenuItem<String>(
-                        value: 'delete',
-                        child: Text(
-                          'Delete',
-                          style: TextStyle(color: Colors.red),
-                        ),
-                      ),
-                    ],
-                  ),
+                  if (hasMenu)
+                    PopupMenuButton<String>(
+                      onSelected: (String value) {
+                        switch (value) {
+                          case 'download':
+                            onDownload?.call();
+                          case 'rename':
+                            onRename?.call();
+                          case 'delete':
+                            onDelete?.call();
+                        }
+                      },
+                      itemBuilder: (BuildContext context) =>
+                          <PopupMenuEntry<String>>[
+                            if (onDownload != null)
+                              const PopupMenuItem<String>(
+                                value: 'download',
+                                child: Text('Download'),
+                              ),
+                            if (onRename != null)
+                              const PopupMenuItem<String>(
+                                value: 'rename',
+                                child: Text('Rename'),
+                              ),
+                            if (onDelete != null)
+                              const PopupMenuItem<String>(
+                                value: 'delete',
+                                child: Text(
+                                  'Delete',
+                                  style: TextStyle(color: Colors.red),
+                                ),
+                              ),
+                          ],
+                    ),
                 ],
               ),
               const Spacer(),
@@ -771,7 +884,9 @@ class _RepoCard extends StatelessWidget {
               ),
               const SizedBox(height: 4),
               Text(
-                item.sizeLabel,
+                item.isMailAttachment
+                    ? (item.sizeLabel == '—' ? 'Mail file' : item.sizeLabel)
+                    : item.sizeLabel,
                 style: MailTheme.mutedStyle(context, fontSize: 12),
               ),
             ],

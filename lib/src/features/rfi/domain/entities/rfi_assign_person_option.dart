@@ -40,9 +40,7 @@ class RfiAssignPersonOption {
             json['name'] ??
             json['assignedPersonClient'],
       ),
-      department: _text(
-        json['department'] ?? json['clientDepartment'],
-      ),
+      department: _text(json['department'] ?? json['clientDepartment']),
     );
   }
 }

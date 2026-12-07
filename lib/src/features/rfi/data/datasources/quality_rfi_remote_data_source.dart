@@ -5,10 +5,11 @@ import 'package:swr_pmis_mobile/src/core/constants/api_constants.dart';
 import 'package:swr_pmis_mobile/src/core/network/dio_client.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/quality_rfi_form.dart';
 
-final qualityRfiRemoteDataSourceProvider =
-    Provider<QualityRfiRemoteDataSource>((Ref ref) {
-  return QualityRfiRemoteDataSource(ref.watch(dioProvider));
-});
+final qualityRfiRemoteDataSourceProvider = Provider<QualityRfiRemoteDataSource>(
+  (Ref ref) {
+    return QualityRfiRemoteDataSource(ref.watch(dioProvider));
+  },
+);
 
 class QualityRfiLoadException implements Exception {
   const QualityRfiLoadException(this.message);
@@ -76,9 +77,7 @@ class QualityRfiRemoteDataSource {
   Future<List<QualityRfiOption>> fetchDescriptions() async {
     final Response<dynamic> response = await _dio.get<dynamic>(
       ApiConstants.materialRfiDescriptionsPath,
-      queryParameters: <String, dynamic>{
-        'rfiCategory': qualityRfiCategory,
-      },
+      queryParameters: <String, dynamic>{'rfiCategory': qualityRfiCategory},
     );
     return parseQualityRfiDescriptions(response.data);
   }

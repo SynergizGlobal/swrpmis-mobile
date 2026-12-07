@@ -175,16 +175,38 @@ void main() {
         'chainageFrom': '39740',
         'chainageTo': '39920',
         'layer': 'Layer 3',
+        'engineerAuthority': 'AE Test',
+        'fddTestPitNos': 'TP-1',
+        'fieldCompactionPercentage': 33,
+        'manpowerDeployment': '12',
+        'mpDeploymentDetails': 'Dozer + roller',
       },
     });
     final RfiLogReportDetails details = report.details;
     expect(details.chainageFrom, '39740');
     expect(details.chainageTo, '39920');
     expect(details.layer, 'Layer 3');
+    expect(details.engineerAuthority, 'AE Test');
+    expect(details.earthworkDetailPairs, <(String, String)>[
+      ('FDD Test Pit Nos', 'TP-1'),
+      ('Field Compaction (%)', '33'),
+      ('Manpower Deployment', '12'),
+      ('M&P Deployment Details', 'Dozer + roller'),
+    ]);
     expect(
       details.workLocationDetailsLine,
       'Earthwork/CH 34000 to CH 55800/Earthwork Filling/CH 39000 to CH 40000/39740/39920/3/Formation - Embankment',
     );
+  });
+
+  test('log row prefers REOPENED when isRfiReOpened is true', () {
+    final RfiLogRow row = RfiLogRow.fromJson(<String, dynamic>{
+      ...logRow,
+      'status': 'INSPECTION_DONE',
+      'isRfiReOpened': true,
+    });
+    expect(row.isRfiReOpened, isTrue);
+    expect(row.statusLabel, 'REOPENED');
   });
 
   test('log report keeps all multi-element measurements with description', () {

@@ -181,6 +181,10 @@ class RfiInspectionFlowState {
     this.timeOfInspection = '',
     this.contractorRepresentative = '',
     this.contractorDescription = '',
+    this.fddTestPitNos = '',
+    this.fieldCompactionPercentage = '',
+    this.manpowerDeployment = '',
+    this.mpDeploymentDetails = '',
     this.testInSiteLab = 'Visual',
     this.testReportPath,
     this.conInspectionId,
@@ -211,6 +215,10 @@ class RfiInspectionFlowState {
   final String timeOfInspection;
   final String contractorRepresentative;
   final String contractorDescription;
+  final String fddTestPitNos;
+  final String fieldCompactionPercentage;
+  final String manpowerDeployment;
+  final String mpDeploymentDetails;
   final String testInSiteLab;
   final String? testReportPath;
   final int? conInspectionId;
@@ -257,6 +265,10 @@ class RfiInspectionFlowState {
     String? timeOfInspection,
     String? contractorRepresentative,
     String? contractorDescription,
+    String? fddTestPitNos,
+    String? fieldCompactionPercentage,
+    String? manpowerDeployment,
+    String? mpDeploymentDetails,
     String? testInSiteLab,
     String? testReportPath = _keepString,
     bool clearTestReport = false,
@@ -278,9 +290,7 @@ class RfiInspectionFlowState {
       currentStep: currentStep ?? this.currentStep,
       loading: loading ?? this.loading,
       busy: busy ?? this.busy,
-      error: clearError
-          ? null
-          : (identical(error, _keep) ? this.error : error),
+      error: clearError ? null : (identical(error, _keep) ? this.error : error),
       selfiePath: clearSelfie
           ? null
           : (identical(selfiePath, _keepString) ? this.selfiePath : selfiePath),
@@ -292,12 +302,17 @@ class RfiInspectionFlowState {
           contractorRepresentative ?? this.contractorRepresentative,
       contractorDescription:
           contractorDescription ?? this.contractorDescription,
+      fddTestPitNos: fddTestPitNos ?? this.fddTestPitNos,
+      fieldCompactionPercentage:
+          fieldCompactionPercentage ?? this.fieldCompactionPercentage,
+      manpowerDeployment: manpowerDeployment ?? this.manpowerDeployment,
+      mpDeploymentDetails: mpDeploymentDetails ?? this.mpDeploymentDetails,
       testInSiteLab: testInSiteLab ?? this.testInSiteLab,
       testReportPath: clearTestReport
           ? null
           : (identical(testReportPath, _keepString)
-              ? this.testReportPath
-              : testReportPath),
+                ? this.testReportPath
+                : testReportPath),
       conInspectionId: identical(conInspectionId, _keepInt)
           ? this.conInspectionId
           : conInspectionId,
@@ -312,8 +327,8 @@ class RfiInspectionFlowState {
       checklistChecking: checklistChecking ?? this.checklistChecking,
       checklistIncompleteEnclosure:
           identical(checklistIncompleteEnclosure, _keep)
-              ? this.checklistIncompleteEnclosure
-              : checklistIncompleteEnclosure as String?,
+          ? this.checklistIncompleteEnclosure
+          : checklistIncompleteEnclosure as String?,
       checklistIncompleteMessage: identical(checklistIncompleteMessage, _keep)
           ? this.checklistIncompleteMessage
           : checklistIncompleteMessage as String?,
@@ -326,12 +341,18 @@ const String _keepString = '__keep__';
 const int _keepInt = -999999001;
 
 final rfiInspectionFlowControllerProvider = NotifierProvider.autoDispose
-    .family<RfiInspectionFlowController, RfiInspectionFlowState,
-        RfiInspectionFlowArgs>(RfiInspectionFlowController.new);
+    .family<
+      RfiInspectionFlowController,
+      RfiInspectionFlowState,
+      RfiInspectionFlowArgs
+    >(RfiInspectionFlowController.new);
 
 class RfiInspectionFlowController
-    extends AutoDisposeFamilyNotifier<RfiInspectionFlowState,
-        RfiInspectionFlowArgs> {
+    extends
+        AutoDisposeFamilyNotifier<
+          RfiInspectionFlowState,
+          RfiInspectionFlowArgs
+        > {
   @override
   RfiInspectionFlowState build(RfiInspectionFlowArgs arg) {
     Future<void>.microtask(load);
@@ -372,35 +393,34 @@ class RfiInspectionFlowController
     }
     state = state.copyWith(loading: true, clearError: true);
     try {
-      final RfiInspectionDetails details =
-          await _source.fetchDetails(arg.rfiId);
+      final RfiInspectionDetails details = await _source.fetchDetails(
+        arg.rfiId,
+      );
       final RfiInspectionDetailRfi rfi = details.rfi;
       final List<RfiInspectionMeasurementRow> rows =
           details.measurements.isEmpty
-              ? <RfiInspectionMeasurementRow>[
-                  const RfiInspectionMeasurementRow(),
-                ]
-              : details.measurements
-                  .map(
-                    (RfiInspectionMeasurement m) => RfiInspectionMeasurementRow(
-                      activityName: m.activityName,
-                      component: m.component,
-                      element: m.element,
-                      description: m.description,
-                      activityIdFk: m.activityIdFk,
-                      type: m.measurementType.isEmpty
-                          ? 'Select'
-                          : m.measurementType,
-                      units: m.units.isEmpty ? 'Select U' : m.units,
-                      length: m.length,
-                      breadth: m.breadth,
-                      height: m.height,
-                      weight: m.weight,
-                      no: m.noOfItems,
-                      totalQty: m.totalQty,
-                    ),
-                  )
-                  .toList();
+          ? <RfiInspectionMeasurementRow>[const RfiInspectionMeasurementRow()]
+          : details.measurements
+                .map(
+                  (RfiInspectionMeasurement m) => RfiInspectionMeasurementRow(
+                    activityName: m.activityName,
+                    component: m.component,
+                    element: m.element,
+                    description: m.description,
+                    activityIdFk: m.activityIdFk,
+                    type: m.measurementType.isEmpty
+                        ? 'Select'
+                        : m.measurementType,
+                    units: m.units.isEmpty ? 'Select U' : m.units,
+                    length: m.length,
+                    breadth: m.breadth,
+                    height: m.height,
+                    weight: m.weight,
+                    no: m.noOfItems,
+                    totalQty: m.totalQty,
+                  ),
+                )
+                .toList();
       final bool engineer = isEngineer;
       final List<RfiSupportingDocument> serverDocs = engineer
           ? (rfi.enggSupDocs.isNotEmpty ? rfi.enggSupDocs : rfi.conSupDocs)
@@ -446,13 +466,26 @@ class RfiInspectionFlowController
         contractorDescription: state.contractorDescription.isEmpty
             ? descriptionFromServer
             : state.contractorDescription,
+        fddTestPitNos: state.fddTestPitNos.isEmpty
+            ? rfi.field('fddTestPitNos')
+            : state.fddTestPitNos,
+        fieldCompactionPercentage: state.fieldCompactionPercentage.isEmpty
+            ? rfi.field('fieldCompactionPercentage')
+            : state.fieldCompactionPercentage,
+        manpowerDeployment: state.manpowerDeployment.isEmpty
+            ? rfi.field('manpowerDeployment')
+            : state.manpowerDeployment,
+        mpDeploymentDetails: state.mpDeploymentDetails.isEmpty
+            ? rfi.field('mpDeploymentDetails')
+            : state.mpDeploymentDetails,
         testInSiteLab: rfi.testInSiteOrLab.isEmpty
             ? state.testInSiteLab
             : _displayTestType(rfi.testInSiteOrLab),
         conInspectionId: rfi.conInspectionId ?? state.conInspectionId,
         measurements: rows,
-        supportingDocuments:
-            state.supportingDocuments.isEmpty ? docs : state.supportingDocuments,
+        supportingDocuments: state.supportingDocuments.isEmpty
+            ? docs
+            : state.supportingDocuments,
         engineerStatus: state.engineerStatus.isEmpty
             ? statusFromServer
             : state.engineerStatus,
@@ -483,14 +516,35 @@ class RfiInspectionFlowController
     }
   }
 
-  void updateChainage(String value) =>
-      state = state.copyWith(chainage: value);
+  void updateChainage(String value) => state = state.copyWith(chainage: value);
 
-  void updateLocation(String value) =>
-      state = state.copyWith(location: value);
+  void updateLocation(String value) => state = state.copyWith(location: value);
 
   void updateContractorRepresentative(String value) =>
       state = state.copyWith(contractorRepresentative: value);
+
+  void updateFddTestPitNos(String value) =>
+      state = state.copyWith(fddTestPitNos: value);
+
+  void updateFieldCompactionPercentage(String value) =>
+      state = state.copyWith(fieldCompactionPercentage: value);
+
+  void updateManpowerDeployment(String value) =>
+      state = state.copyWith(manpowerDeployment: value);
+
+  void updateMpDeploymentDetails(String value) =>
+      state = state.copyWith(mpDeploymentDetails: value);
+
+  bool get showsEarthworkInspectionFields {
+    final RfiInspectionDetailRfi? rfi = state.details?.rfi;
+    if (rfi == null) {
+      return false;
+    }
+    return rfiShowsEarthworkInspectionFields(
+      structureType: rfi.structureType,
+      isRfiRequired: rfi.field('isRfiRequired'),
+    );
+  }
 
   /// True for the client/engineer side; the web's `inspectionAccessType`
   /// is ENGINEER for every non-contractor role.
@@ -498,6 +552,27 @@ class RfiInspectionFlowController
 
   /// `uploadedBy` for submit and PDF upload: CON or ENGG (web values).
   String get submitUploadedBy => isEngineer ? 'ENGG' : 'CON';
+
+  /// Server path for a CON-uploaded Lab/Site test report (`rfi.testReport`).
+  ///
+  /// ENGG finalSubmit keeps this on the server and does not re-upload the file.
+  String get serverTestReportPath {
+    final RfiInspectionDetailRfi? rfi = state.details?.rfi;
+    if (rfi == null) {
+      return '';
+    }
+    return rfiFirstNonEmpty(<String>[
+      rfi.field('testReport'),
+      rfi.field('testSiteDocumentsContractor'),
+    ]);
+  }
+
+  /// Local pick or an already-uploaded server report (web ENGG path).
+  bool get hasTestReportForSubmit => rfiInspectionHasTestReport(
+    testInSiteLab: state.testInSiteLab,
+    localTestReportPath: state.testReportPath,
+    serverTestReportPath: serverTestReportPath,
+  );
 
   bool get isRfiNotRequired =>
       !rfiRequiresStamp(state.details?.rfi.field('isRfiRequired') ?? '');
@@ -622,8 +697,9 @@ class RfiInspectionFlowController
       return message;
     }
     final String? enclosure = state.checklistIncompleteEnclosure;
-    final String name =
-        (enclosure == null || enclosure.isEmpty) ? 'enclosure' : enclosure;
+    final String name = (enclosure == null || enclosure.isEmpty)
+        ? 'enclosure'
+        : enclosure;
     return rfiEnclosureStep2IncompleteMessage(
       enclosureName: name,
       gap: RfiEnclosureStep2Gap.needsChecklist,
@@ -666,10 +742,9 @@ class RfiInspectionFlowController
   }
 
   void updateTestInSiteLab(String value) {
-    final bool needsReport = value == 'Lab Test' || value == 'Site Test';
     state = state.copyWith(
       testInSiteLab: value,
-      clearTestReport: !needsReport,
+      clearTestReport: !rfiInspectionRequiresTestReport(value),
     );
   }
 
@@ -727,8 +802,9 @@ class RfiInspectionFlowController
   }
 
   void updateSupportingDocDescription(int index, String description) {
-    final List<RfiLocalSupportingDoc> list =
-        List<RfiLocalSupportingDoc>.from(state.supportingDocuments);
+    final List<RfiLocalSupportingDoc> list = List<RfiLocalSupportingDoc>.from(
+      state.supportingDocuments,
+    );
     if (index < 0 || index >= list.length) {
       return;
     }
@@ -737,8 +813,9 @@ class RfiInspectionFlowController
   }
 
   void removeSupportingDoc(int index) {
-    final List<RfiLocalSupportingDoc> list =
-        List<RfiLocalSupportingDoc>.from(state.supportingDocuments);
+    final List<RfiLocalSupportingDoc> list = List<RfiLocalSupportingDoc>.from(
+      state.supportingDocuments,
+    );
     if (index < 0 || index >= list.length) {
       return;
     }
@@ -787,17 +864,19 @@ class RfiInspectionFlowController
         return;
       }
       final Placemark p = marks.first;
-      final String address = <String?>[
-        p.name,
-        p.subLocality,
-        p.locality,
-        p.subAdministrativeArea,
-        p.administrativeArea,
-        p.postalCode,
-        p.country,
-      ].whereType<String>().where((String part) => part.trim().isNotEmpty).join(
-            ', ',
-          );
+      final String address =
+          <String?>[
+                p.name,
+                p.subLocality,
+                p.locality,
+                p.subAdministrativeArea,
+                p.administrativeArea,
+                p.postalCode,
+                p.country,
+              ]
+              .whereType<String>()
+              .where((String part) => part.trim().isNotEmpty)
+              .join(', ');
       state = state.copyWith(location: address, locationLoading: false);
     } on Object catch (error) {
       state = state.copyWith(
@@ -842,10 +921,8 @@ class RfiInspectionFlowController
         selfiePath: state.selfiePath,
         supportingFiles: rfiSupportingUploads(state.supportingDocuments)
             .map(
-              (RfiLocalSupportingDoc d) => (
-                path: d.path,
-                description: d.description,
-              ),
+              (RfiLocalSupportingDoc d) =>
+                  (path: d.path, description: d.description),
             )
             .toList(growable: false),
         testReportPath: state.testReportPath,
@@ -868,17 +945,16 @@ class RfiInspectionFlowController
   ) async {
     state = state.copyWith(busy: true, clearError: true);
     final bool rectification = isReturningForRectification;
-    RfiSubmitStep current =
-        rectification ? RfiSubmitStep.rectifyPrepare : RfiSubmitStep.session;
+    RfiSubmitStep current = rectification
+        ? RfiSubmitStep.rectifyPrepare
+        : RfiSubmitStep.session;
     Future<String> finalSubmit() => _source.finalSubmit(
       data: _submitPayload(),
       selfiePath: state.selfiePath,
       supportingFiles: rfiSupportingUploads(state.supportingDocuments)
           .map(
-            (RfiLocalSupportingDoc d) => (
-              path: d.path,
-              description: d.description,
-            ),
+            (RfiLocalSupportingDoc d) =>
+                (path: d.path, description: d.description),
           )
           .toList(growable: false),
       testReportPath: state.testReportPath,
@@ -1035,22 +1111,27 @@ class RfiInspectionFlowController
       for (final RfiLocalSupportingDoc d in state.supportingDocuments)
         d.onServer
             ? stored(d.path)
-            : File(d.path).readAsBytes().then<Uint8List?>((Uint8List b) => b,
-                onError: (Object _) => null),
+            : File(d.path).readAsBytes().then<Uint8List?>(
+                (Uint8List b) => b,
+                onError: (Object _) => null,
+              ),
       for (final RfiSupportingDocument d in rfi.enggSupDocs) stored(d.path),
     ]);
 
     final String? localReport = state.testReportPath;
     final List<Uint8List> testReports = await all(<Future<Uint8List?>>[
       if (localReport != null && localReport.isNotEmpty)
-        File(localReport).readAsBytes().then<Uint8List?>((Uint8List b) => b,
-            onError: (Object _) => null)
+        File(localReport).readAsBytes().then<Uint8List?>(
+          (Uint8List b) => b,
+          onError: (Object _) => null,
+        )
       else
         stored(rfi.field('testReport')),
     ]);
 
-    final String structureKey =
-        rfi.structureType.replaceAll(RegExp(r'\s+'), '').toLowerCase();
+    final String structureKey = rfi.structureType
+        .replaceAll(RegExp(r'\s+'), '')
+        .toLowerCase();
     final bool chainageType = <String>{
       'earthwork',
       'blanketing',
@@ -1137,15 +1218,39 @@ class RfiInspectionFlowController
       ],
       earthworkDetails: layerType
           ? <(String, String)>[
-              for (final (String label, String key) in const <(String, String)>[
-                ('FDD Test Pit Nos', 'fddTestPitNos'),
-                ('Field Compaction (%)', 'fieldCompactionPercentage'),
-                ('Manpower Deployment', 'manpowerDeployment'),
-                ('M&P Deployment Details', 'mpDeploymentDetails'),
+              for (final (String label, String value) in <(String, String)>[
+                (
+                  'FDD Test Pit Nos',
+                  state.fddTestPitNos.isNotEmpty
+                      ? state.fddTestPitNos
+                      : rfi.field('fddTestPitNos'),
+                ),
+                (
+                  'Field Compaction (%)',
+                  state.fieldCompactionPercentage.isNotEmpty
+                      ? state.fieldCompactionPercentage
+                      : rfi.field('fieldCompactionPercentage'),
+                ),
+                (
+                  'Manpower Deployment',
+                  state.manpowerDeployment.isNotEmpty
+                      ? state.manpowerDeployment
+                      : rfi.field('manpowerDeployment'),
+                ),
+                (
+                  'M&P Deployment Details',
+                  state.mpDeploymentDetails.isNotEmpty
+                      ? state.mpDeploymentDetails
+                      : rfi.field('mpDeploymentDetails'),
+                ),
               ])
-                if (rfi.field(key).isNotEmpty) (label, rfi.field(key)),
+                if (value.trim().isNotEmpty) (label, value.trim()),
             ]
           : const <(String, String)>[],
+      authorityEngineer: _firstNonEmpty(<String>[
+        rfi.field('authorityEngineer'),
+        rfi.field('engineerAuthority'),
+      ]),
       validationRows: rfiPdfValidationRows(details.validationList),
       contractorImages: conImages,
       engineerImages: enggImages,
@@ -1153,9 +1258,9 @@ class RfiInspectionFlowController
 
     Uint8List? logo;
     try {
-      logo = (await rootBundle.load('assets/brand/swr_logo.png'))
-          .buffer
-          .asUint8List();
+      logo = (await rootBundle.load(
+        'assets/brand/swr_logo.png',
+      )).buffer.asUint8List();
     } on Object {
       logo = null;
     }
@@ -1311,9 +1416,10 @@ class RfiInspectionFlowController
     if (rfiRoleIsContractorSide(role) && state.testInSiteLab == 'Select') {
       return false;
     }
-    final String test = state.testInSiteLab;
-    if ((test == 'Lab Test' || test == 'Site Test') &&
-        (state.testReportPath == null || state.testReportPath!.isEmpty)) {
+    // CON must upload Lab/Site PDF; ENGG may rely on the server copy CON
+    // already submitted (web finalSubmit: selfie + data only, no testReport).
+    if (rfiInspectionRequiresTestReport(state.testInSiteLab) &&
+        !hasTestReportForSubmit) {
       return false;
     }
     // Enclosure rule: fail closed while checking or any enclosure unsatisfied.
@@ -1352,6 +1458,7 @@ class RfiInspectionFlowController
 
   /// The multipart `data` JSON for saveDraft / finalSubmit, matching the web.
   Map<String, dynamic> _submitPayload() {
+    final bool earthwork = showsEarthworkInspectionFields;
     return buildRfiFinalSubmitPayload(
       inspectionId: isEngineer
           ? int.tryParse(state.details?.rfi.field('enggInspectionId') ?? '')
@@ -1390,10 +1497,15 @@ class RfiInspectionFlowController
           ? state.engineerRemarks
           : null,
       descriptionEnclosure: state.contractorDescription,
-      supportingDescriptions: rfiSupportingUploads(state.supportingDocuments)
-          .map((RfiLocalSupportingDoc d) => d.description)
-          .toList(growable: false),
+      supportingDescriptions: rfiSupportingUploads(
+        state.supportingDocuments,
+      ).map((RfiLocalSupportingDoc d) => d.description).toList(growable: false),
       inspectionMode: arg.inspectionMode,
+      includeEarthworkFields: earthwork,
+      fddTestPitNos: state.fddTestPitNos,
+      fieldCompactionPercentage: state.fieldCompactionPercentage,
+      manpowerDeployment: state.manpowerDeployment,
+      mpDeploymentDetails: state.mpDeploymentDetails,
     );
   }
 
@@ -1431,8 +1543,7 @@ class RfiInspectionFlowController
     };
   }
 
-  static String _firstNonEmpty(List<String> values) =>
-      rfiFirstNonEmpty(values);
+  static String _firstNonEmpty(List<String> values) => rfiFirstNonEmpty(values);
 
   static String? _mapTestType(String value) {
     return switch (value) {
@@ -1466,7 +1577,6 @@ String rfiSubmitFailureMessage(Object error) {
       ? '$reason\n\nYour inspection was saved as a draft.'
       : '$reason\n\nThe draft could not be saved either. Please try again.';
 }
-
 
 /// Placeholder shown before a unit is chosen.
 const String rfiInspectionNoUnit = 'Select U';
@@ -1512,6 +1622,28 @@ List<String> rfiInspectionTestOptions(String current) {
   return options;
 }
 
+/// Lab Test and Site Test both require a PDF `testReport` multipart (web).
+bool rfiInspectionRequiresTestReport(String testInSiteLab) {
+  final String value = testInSiteLab.trim().toUpperCase().replaceAll('_', ' ');
+  return value == 'LAB TEST' || value == 'SITE TEST';
+}
+
+/// Whether Step 2 has a Lab/Site test report: a local pick, or the server
+/// path CON already uploaded (ENGG View/Download / finalSubmit without file).
+bool rfiInspectionHasTestReport({
+  required String testInSiteLab,
+  String? localTestReportPath,
+  String serverTestReportPath = '',
+}) {
+  if (!rfiInspectionRequiresTestReport(testInSiteLab)) {
+    return true;
+  }
+  if (localTestReportPath != null && localTestReportPath.trim().isNotEmpty) {
+    return true;
+  }
+  return serverTestReportPath.trim().isNotEmpty;
+}
+
 /// Steps of the inspection submit, shown like the web's progress modal.
 enum RfiSubmitStep {
   session('Verifying session'),
@@ -1545,8 +1677,7 @@ class RfiSubmitStepFailure implements Exception {
 String rfiSubmitStepMessage(RfiSubmitStepFailure failure) {
   final String reason = rfiInspectionErrorMessage(failure.cause);
   return switch (failure.step) {
-    RfiSubmitStep.session =>
-      'Your session has expired. Please log in again.',
+    RfiSubmitStep.session => 'Your session has expired. Please log in again.',
     RfiSubmitStep.pdf => 'PDF generation failed: $reason',
     RfiSubmitStep.upload => 'Upload Inspection Pdf failed: $reason',
     RfiSubmitStep.stamp => 'E-sign failed: $reason',

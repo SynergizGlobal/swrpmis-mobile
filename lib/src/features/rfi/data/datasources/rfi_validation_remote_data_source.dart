@@ -82,10 +82,7 @@ class RfiValidationRemoteDataSource {
   }) async {
     final Response<List<int>> response = await _dio.get<List<int>>(
       ApiConstants.rfiLogAttachmentFilePath,
-      queryParameters: <String, dynamic>{
-        'fileName': fileName,
-        'dir': dir,
-      },
+      queryParameters: <String, dynamic>{'fileName': fileName, 'dir': dir},
       options: Options(responseType: ResponseType.bytes),
     );
     final List<int>? data = response.data;

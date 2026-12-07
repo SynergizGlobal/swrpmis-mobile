@@ -97,7 +97,7 @@ class RfiLogChecklistGroup {
 class RfiLogReportDetails {
   const RfiLogReportDetails({
     required this.rfiStatus,
-    required this.consultant,
+    required this.engineerAuthority,
     required this.rfiId,
     required this.dateOfCreation,
     required this.project,
@@ -136,10 +136,17 @@ class RfiLogReportDetails {
     required this.selfieContractor,
     required this.selfieClient,
     required this.testSiteDocumentsContractor,
+    this.fddTestPitNos = '',
+    this.fieldCompactionPercentage = '',
+    this.manpowerDeployment = '',
+    this.mpDeploymentDetails = '',
+    this.isRfiReOpened = false,
   });
 
   final String rfiStatus;
-  final String consultant;
+
+  /// Authority Engineer (replaces former Consultant on log report APIs).
+  final String engineerAuthority;
   final String rfiId;
   final String dateOfCreation;
   final String project;
@@ -180,10 +187,39 @@ class RfiLogReportDetails {
   final String selfieContractor;
   final String selfieClient;
   final String testSiteDocumentsContractor;
+  final String fddTestPitNos;
+  final String fieldCompactionPercentage;
+  final String manpowerDeployment;
+  final String mpDeploymentDetails;
+  final bool isRfiReOpened;
+
+  /// Non-empty earthwork/blanketing inspection detail pairs for preview/PDF.
+  List<(String, String)> get earthworkDetailPairs {
+    final List<(String, String)> pairs = <(String, String)>[];
+    void add(String label, String value) {
+      final String text = value.trim();
+      if (text.isNotEmpty) {
+        pairs.add((label, text));
+      }
+    }
+
+    add('FDD Test Pit Nos', fddTestPitNos);
+    add('Field Compaction (%)', fieldCompactionPercentage);
+    add('Manpower Deployment', manpowerDeployment);
+    add('M&P Deployment Details', mpDeploymentDetails);
+    return pairs;
+  }
 
   String get statusText {
+    if (isRfiReOpened) {
+      return 'REOPENED';
+    }
     if (rfiStatus.isEmpty) {
       return '';
+    }
+    final String upper = rfiStatus.trim().toUpperCase();
+    if (upper == 'REOPENED') {
+      return 'REOPENED';
     }
     return rfiStatus.replaceAll('_', ' ');
   }
@@ -219,9 +255,11 @@ class RfiLogReportDetails {
     if (category != 'WORK' && category.isNotEmpty) {
       return '';
     }
-    final String key =
-        structureType.replaceAll(RegExp(r'\s+'), '').toLowerCase();
-    final bool withChainage = key == 'earthwork' ||
+    final String key = structureType
+        .replaceAll(RegExp(r'\s+'), '')
+        .toLowerCase();
+    final bool withChainage =
+        key == 'earthwork' ||
         key == 'blanketing' ||
         key == 'tunnel' ||
         key == 'trackwork';
@@ -274,7 +312,11 @@ class RfiLogReportDetails {
   factory RfiLogReportDetails.fromJson(Map<String, dynamic> json) {
     return RfiLogReportDetails(
       rfiStatus: _text(json['rfiStatus']),
-      consultant: _text(json['consultant']),
+      engineerAuthority: _firstText(json, const <String>[
+        'engineerAuthority',
+        'authorityEngineer',
+        'consultant',
+      ]),
       rfiId: _text(json['rfiId']),
       dateOfCreation: _text(json['dateOfCreation']),
       project: _text(json['project']),
@@ -323,8 +365,27 @@ class RfiLogReportDetails {
       selfieContractor: _text(json['selfieContractor']),
       selfieClient: _text(json['selfieClient']),
       testSiteDocumentsContractor: _text(json['testSiteDocumentsContractor']),
+      fddTestPitNos: _text(json['fddTestPitNos']),
+      fieldCompactionPercentage: _text(json['fieldCompactionPercentage']),
+      manpowerDeployment: _text(json['manpowerDeployment']),
+      mpDeploymentDetails: _text(json['mpDeploymentDetails']),
+      isRfiReOpened: _bool(json['isRfiReOpened'] ?? json['isRfiReopened']),
     );
   }
+}
+
+bool _bool(Object? value) {
+  if (value is bool) {
+    return value;
+  }
+  if (value is num) {
+    return value != 0;
+  }
+  if (value is String) {
+    final String text = value.trim().toLowerCase();
+    return text == 'true' || text == '1' || text == 'yes';
+  }
+  return false;
 }
 
 class RfiLogWorkDetail {
@@ -398,7 +459,9 @@ class RfiLogMeasurement {
       breadth: rfiLogQuantityText(json['b'] ?? json['breadth']),
       height: rfiLogQuantityText(json['h'] ?? json['height']),
       weight: rfiLogQuantityText(json['weight']),
-      count: rfiLogQuantityText(json['no'] ?? json['count'] ?? json['noOfItems']),
+      count: rfiLogQuantityText(
+        json['no'] ?? json['count'] ?? json['noOfItems'],
+      ),
       totalQty: rfiLogQuantityText(json['totalQty'] ?? json['totalQuantity']),
     );
   }

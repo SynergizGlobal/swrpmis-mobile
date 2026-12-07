@@ -455,6 +455,9 @@ class ApiConstants {
   /// POST (no body). Closes an RFI; server replies "RFI closed successfully".
   static String rfiClosePath(int id) => '/rfi/close/rfi/$id';
 
+  /// POST (no body). Reopens a closed RFI (`INSPECTION_DONE`).
+  static String rfiReopenPath(int id) => '/rfi/reopen/$id';
+
   /// GET `?rfiCategory=&contractId=` → people for Change Executive.
   static const String rfiEngineerNamesPath = '/rfi/engineer-names';
 
@@ -616,6 +619,9 @@ class ApiConstants {
 
   static const String rfiInspectionCountPath = '/rfi/inspection-count';
   static const String rfiStatusCountsPath = '/rfi/status-counts';
+
+  /// GET → `engineer`, `hasValidationPageAccess`, `cardAccess` for RFI Home.
+  static const String rfiHomeAccessPath = '/rfi/home-access';
   static const String rfiProjectNamesPath = '/rfi/projectNames';
   static const String rfiContractNamesPath = '/rfi/contractNames';
 
@@ -770,6 +776,10 @@ class ApiConstants {
 
   static String documentsRepositoryFolderPath(int folderId) =>
       '/api/documents/repository/folder/$folderId';
+
+  /// Mail-linked repository attachments: `GET .../mail/incoming|outgoing`.
+  static String documentsRepositoryMailPath(String direction) =>
+      '/api/documents/repository/mail/${Uri.encodeComponent(direction.trim())}';
 
   static const String documentsRepositoryCreateFolderPath =
       '/api/documents/repository/folder';

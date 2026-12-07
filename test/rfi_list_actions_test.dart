@@ -105,6 +105,39 @@ void main() {
         isNot(contains(RfiListRowAction.closeRfi)),
       );
     });
+
+    test('Reopen RFI is gated for closed WORK with RFI Required Yes', () {
+      expect(
+        rfiListRowActions(
+          role: RfiUserRole.engineer,
+          status: 'INSPECTION_DONE',
+          canModify: true,
+          rfiCategory: 'WORK',
+          isRfiRequired: 'Yes',
+        ),
+        contains(RfiListRowAction.reopenRfi),
+      );
+      expect(
+        rfiListRowActions(
+          role: RfiUserRole.engineer,
+          status: 'INSPECTION_DONE',
+          canModify: true,
+          rfiCategory: 'WORK',
+          isRfiRequired: 'No',
+        ),
+        isNot(contains(RfiListRowAction.reopenRfi)),
+      );
+      expect(
+        rfiListRowActions(
+          role: RfiUserRole.contractor,
+          status: 'INSPECTION_DONE',
+          canModify: true,
+          rfiCategory: 'WORK',
+          isRfiRequired: 'Yes',
+        ),
+        isNot(contains(RfiListRowAction.reopenRfi)),
+      );
+    });
   });
 
   group('canEditRfi', () {

@@ -19,10 +19,10 @@ class RfiMenuAccessRemoteDataSource {
     required String userType,
     required String userId,
   }) async {
-    final String role = userRole
-        .trim()
-        .toLowerCase()
-        .replaceAll(RegExp(r'\s+'), '+');
+    final String role = userRole.trim().toLowerCase().replaceAll(
+      RegExp(r'\s+'),
+      '+',
+    );
     final String type = Uri.encodeQueryComponent(userType.trim());
     final String id = Uri.encodeQueryComponent(userId.trim());
     final Response<dynamic> response = await _dio.get<dynamic>(

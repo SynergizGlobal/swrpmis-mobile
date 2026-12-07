@@ -63,8 +63,13 @@ Map<String, dynamic> buildRfiFinalSubmitPayload({
   required String descriptionEnclosure,
   required List<String> supportingDescriptions,
   required String inspectionMode,
+  String fddTestPitNos = '',
+  String fieldCompactionPercentage = '',
+  String manpowerDeployment = '',
+  String mpDeploymentDetails = '',
+  bool includeEarthworkFields = false,
 }) {
-  return <String, dynamic>{
+  final Map<String, dynamic> data = <String, dynamic>{
     'inspectionId': inspectionId,
     'rfiId': rfiId,
     'uploadedBy': uploadedBy,
@@ -81,6 +86,15 @@ Map<String, dynamic> buildRfiFinalSubmitPayload({
     'supportingDescriptions': supportingDescriptions,
     'inspectionMode': inspectionMode,
   };
+  if (includeEarthworkFields) {
+    data['fddTestPitNos'] = _textOrNull(fddTestPitNos);
+    data['fieldCompactionPercentage'] = _numberOrNull(
+      fieldCompactionPercentage,
+    );
+    data['manpowerDeployment'] = _textOrNull(manpowerDeployment);
+    data['mpDeploymentDetails'] = _textOrNull(mpDeploymentDetails);
+  }
+  return data;
 }
 
 /// Transaction id for `/rfi/stampPdfFromXml`, built like the web:
@@ -114,4 +128,17 @@ num? _whole(num? value) {
     return null;
   }
   return value == value.roundToDouble() ? value.toInt() : value;
+}
+
+/// Web sends field compaction as a number when parseable (e.g. `33`).
+Object? _numberOrNull(String raw) {
+  final String text = raw.trim();
+  if (text.isEmpty) {
+    return null;
+  }
+  final num? parsed = num.tryParse(text);
+  if (parsed == null) {
+    return text;
+  }
+  return parsed == parsed.roundToDouble() ? parsed.toInt() : parsed;
 }

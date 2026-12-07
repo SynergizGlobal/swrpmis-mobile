@@ -281,7 +281,11 @@ class RfiAssignFormController extends AutoDisposeNotifier<RfiAssignFormState> {
     }
     final int ticket = ++_contractTicket;
     state = state.copyWith(loadingContracts: true, clearContractError: true);
-    await _loadContracts(<String>[projectId], ticket, keepSelection: keepSelection);
+    await _loadContracts(
+      <String>[projectId],
+      ticket,
+      keepSelection: keepSelection,
+    );
   }
 
   Future<void> setContracts(Set<String> contractIds) async {
@@ -404,8 +408,9 @@ class RfiAssignFormController extends AutoDisposeNotifier<RfiAssignFormState> {
     if (state.structures.isEmpty) {
       return;
     }
-    final Set<int> all =
-        state.structures.map((RfiAssignStructureOption s) => s.structureId).toSet();
+    final Set<int> all = state.structures
+        .map((RfiAssignStructureOption s) => s.structureId)
+        .toSet();
     if (state.selectedStructureIds.length == all.length) {
       setStructureIds(const <int>{});
     } else {
@@ -421,8 +426,9 @@ class RfiAssignFormController extends AutoDisposeNotifier<RfiAssignFormState> {
     if (state.executives.isEmpty) {
       return;
     }
-    final Set<String> all =
-        state.executives.map((RfiAssignExecutiveOption e) => e.userId).toSet();
+    final Set<String> all = state.executives
+        .map((RfiAssignExecutiveOption e) => e.userId)
+        .toSet();
     if (state.selectedExecutiveIds.length == all.length) {
       setExecutiveIds(const <String>{});
     } else {
@@ -469,15 +475,21 @@ class RfiAssignFormController extends AutoDisposeNotifier<RfiAssignFormState> {
       throw StateError(validation);
     }
     final List<RfiAssignContract> contracts = state.contracts
-        .where((RfiAssignContract c) => state.contractIds.contains(c.contractIdFk))
+        .where(
+          (RfiAssignContract c) => state.contractIds.contains(c.contractIdFk),
+        )
         .toList(growable: false);
     final List<RfiAssignStructureOption> structures = state.structures
-        .where((RfiAssignStructureOption s) =>
-            state.selectedStructureIds.contains(s.structureId))
+        .where(
+          (RfiAssignStructureOption s) =>
+              state.selectedStructureIds.contains(s.structureId),
+        )
         .toList(growable: false);
     final List<RfiAssignExecutiveOption> executives = state.executives
-        .where((RfiAssignExecutiveOption e) =>
-            state.selectedExecutiveIds.contains(e.userId))
+        .where(
+          (RfiAssignExecutiveOption e) =>
+              state.selectedExecutiveIds.contains(e.userId),
+        )
         .toList(growable: false);
     final Map<String, dynamic> body = buildRfiAssignExecutiveSubmitBody(
       contracts: contracts,
@@ -508,8 +520,9 @@ class RfiAssignFormController extends AutoDisposeNotifier<RfiAssignFormState> {
     int ticket, {
     required bool keepSelection,
   }) async {
-    final Set<String> previous =
-        keepSelection ? Set<String>.from(state.contractIds) : const <String>{};
+    final Set<String> previous = keepSelection
+        ? Set<String>.from(state.contractIds)
+        : const <String>{};
     try {
       final List<RfiAssignContract> contracts = await ref
           .read(rfiAssignExecutiveRemoteDataSourceProvider)

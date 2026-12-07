@@ -221,6 +221,30 @@ extension RfiUserRolePermissions on RfiUserRole {
     return false;
   }
 
+  /// Reopen closed RFIs (`INSPECTION_DONE`). WORK also requires RFI Required
+  /// Yes (Word doc); other categories are allowed without that gate.
+  bool canReopenRfi({
+    required String status,
+    required String rfiCategory,
+    required String isRfiRequired,
+  }) {
+    final String s = status.trim().toUpperCase();
+    if (s != 'INSPECTION_DONE' && s != 'INSPECTION DONE') {
+      return false;
+    }
+    if (this != RfiUserRole.engineer &&
+        this != RfiUserRole.dyHod &&
+        this != RfiUserRole.dyHodEngineer &&
+        this != RfiUserRole.hod) {
+      return false;
+    }
+    final String category = rfiCategory.trim().toUpperCase();
+    if (category == 'WORK') {
+      return isRfiRequiredYes(isRfiRequired);
+    }
+    return true;
+  }
+
   bool canViewRfi(String status) {
     return true;
   }
@@ -244,6 +268,12 @@ extension RfiUserRolePermissions on RfiUserRole {
   }
 }
 
+/// True when [isRfiRequired] is an affirmative Yes (Word/web gate).
+bool isRfiRequiredYes(String isRfiRequired) {
+  final String text = isRfiRequired.trim().toLowerCase();
+  return text == 'yes' || text == 'y' || text == 'true' || text == '1';
+}
+
 /// The role used for inspection actions. Roles mobile cannot work out from
 /// the user type fall back to the server's `/inspection-access` answer
 /// (ENGINEER or CONTRACTOR), which is what the web relies on.
@@ -256,7 +286,8 @@ const Set<String> _contractorEditableStatuses = <String>{
 };
 
 RfiUserRole rfiInspectionRole(RfiUserRole sessionRole, String accessType) {
-  final bool known = sessionRole != RfiUserRole.unknown &&
+  final bool known =
+      sessionRole != RfiUserRole.unknown &&
       sessionRole != RfiUserRole.superUser &&
       sessionRole != RfiUserRole.itAdmin;
   if (known) {

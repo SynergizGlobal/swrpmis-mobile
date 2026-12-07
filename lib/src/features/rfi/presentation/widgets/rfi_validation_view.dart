@@ -142,7 +142,10 @@ class _RfiValidationViewState extends ConsumerState<RfiValidationView> {
       return;
     }
     final bool canDecide = rfiValidationCanDecide(
-      isValidator: ref.read(rfiValidationControllerProvider).catalog.isValidator,
+      isValidator: ref
+          .read(rfiValidationControllerProvider)
+          .catalog
+          .isValidator,
       status: row.status,
     );
     if (!canDecide) {
@@ -467,7 +470,8 @@ class _RfiValidationViewState extends ConsumerState<RfiValidationView> {
             return const Text('—');
           }
           final String? longRfiId = entry.row.longRfiId?.trim();
-          final bool downloading = longRfiId != null &&
+          final bool downloading =
+              longRfiId != null &&
               longRfiId.isNotEmpty &&
               _downloadingRfiId == longRfiId;
           final bool enabled =
@@ -614,16 +618,14 @@ class _RfiValidationViewState extends ConsumerState<RfiValidationView> {
             status: entry.row.status,
           );
           if (!canDecide) {
-            return const _PendingOrValueText(
-              value: null,
-              pendingStyle: true,
-            );
+            return const _PendingOrValueText(value: null, pendingStyle: true);
           }
           final bool enabled = !_busy;
           return Wrap(
             spacing: 4,
             runSpacing: 4,
             children: <Widget>[
+              if (entry.row.isRfiReOpened) const _RfiReopenedPill(),
               for (final RfiValidationDecision decision
                   in rfiValidationDecisions(entry.row.status))
                 _ActionButton(
@@ -673,10 +675,7 @@ class _VisibleRow {
 }
 
 class _PendingOrValueText extends StatelessWidget {
-  const _PendingOrValueText({
-    required this.value,
-    required this.pendingStyle,
-  });
+  const _PendingOrValueText({required this.value, required this.pendingStyle});
 
   final String? value;
   final bool pendingStyle;
@@ -697,6 +696,31 @@ class _PendingOrValueText extends StatelessWidget {
         fontWeight: pending ? FontWeight.w500 : FontWeight.w600,
         fontStyle: pending ? FontStyle.italic : FontStyle.normal,
         height: 1.25,
+      ),
+    );
+  }
+}
+
+class _RfiReopenedPill extends StatelessWidget {
+  const _RfiReopenedPill();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: const Color(0xFFEA580C),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: const Text(
+        'RFI REOPENED',
+        style: TextStyle(
+          color: Colors.white,
+          fontWeight: FontWeight.w800,
+          fontSize: 10,
+          height: 1.1,
+          letterSpacing: 0.2,
+        ),
       ),
     );
   }
