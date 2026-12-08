@@ -74,10 +74,8 @@ class HomeDashboardData {
         .toList(growable: false);
     return HomeDashboardData(
       totalProjects: projects.length,
-      totalLengthKm: projects.fold<double>(
-        0,
-        (double sum, DashboardProject item) => sum + item.lengthKm,
-      ),
+      // total_length is a portfolio aggregate duplicated on every row — use once.
+      totalLengthKm: _portfolioLengthKm(projectList, projects),
       commissionedKm: projects.fold<double>(
         0,
         (double sum, DashboardProject item) => sum + item.commissionedLengthKm,
@@ -96,11 +94,33 @@ class HomeDashboardData {
   }
 }
 
+/// Portfolio TOTAL LENGTH:
+/// 1) [total_length] once (duplicated on rows — never sum),
+/// 2) else sum of per-project proposed_length,
+/// 3) else sum of per-project length
+/// (via [DashboardProject.lengthKm] which prefers proposed then length).
+double _portfolioLengthKm(
+  List<Map<String, dynamic>> projectList,
+  List<DashboardProject> projects,
+) {
+  for (final Map<String, dynamic> row in projectList) {
+    final Object? raw = _firstPresent(row, const <String>[
+      'total_length',
+      'totalLength',
+    ]);
+    if (raw == null) {
+      continue;
+    }
+    return _toDouble(raw);
+  }
+  return projects.fold<double>(
+    0,
+    (double sum, DashboardProject item) => sum + item.lengthKm,
+  );
+}
+
 class DashboardProjectType {
-  const DashboardProjectType({
-    required this.id,
-    required this.name,
-  });
+  const DashboardProjectType({required this.id, required this.name});
 
   final String id;
   final String name;
@@ -108,10 +128,11 @@ class DashboardProjectType {
   factory DashboardProjectType.fromJson(Map<String, dynamic> json) {
     return DashboardProjectType(
       id: _read(json, const <String>['project_type_id', 'id']),
-      name: _read(
-        json,
-        const <String>['project_type_name', 'name', 'type_name'],
-      ),
+      name: _read(json, const <String>[
+        'project_type_name',
+        'name',
+        'type_name',
+      ]),
     );
   }
 }
@@ -145,26 +166,42 @@ class DashboardProject {
     return DashboardProject(
       projectId: _read(json, const <String>['project_id', 'projectId']),
       projectName: _read(json, const <String>['project_name', 'projectName']),
-      projectTypeId: _read(
-        json,
-        const <String>[
-          'project_type_id_fk',
-          'project_type_id',
-          'projectTypeIdFk',
-          'projectTypeId',
-        ],
-      ),
-      projectTypeName: _read(
-        json,
-        const <String>['project_type_name', 'projectTypeName'],
-      ),
+      projectTypeId: _read(json, const <String>[
+        'project_type_id_fk',
+        'project_type_id',
+        'projectTypeIdFk',
+        'projectTypeId',
+      ]),
+      projectTypeName: _read(json, const <String>[
+        'project_type_name',
+        'projectTypeName',
+      ]),
       status: _read(json, const <String>['project_status', 'status']),
-      lengthKm: _toDouble(json['length']),
-      commissionedLengthKm: _toDouble(json['commissioned_length']),
-      structureType: _read(
-        json,
-        const <String>['structure_type', 'structureType'],
+      // Per-project length only — never map total_length (portfolio aggregate).
+      lengthKm: _toDouble(
+        _firstPresent(json, const <String>[
+          'proposed_length',
+          'proposedLength',
+          'length_km',
+          'lengthKm',
+          'length',
+          'project_length',
+          'projectLength',
+        ]),
       ),
+      // No portfolio-level commissioned field in live API; sum per project.
+      commissionedLengthKm: _toDouble(
+        _firstPresent(json, const <String>[
+          'commissioned_length',
+          'commissionedLength',
+          'commissioned_length_km',
+          'commissioned',
+        ]),
+      ),
+      structureType: _read(json, const <String>[
+        'structure_type',
+        'structureType',
+      ]),
       scope: _read(json, const <String>['scope']),
       completed: _read(json, const <String>['completed']),
     );
@@ -208,9 +245,7 @@ class DashboardOrgUser {
         byId[user.userId] = user;
       }
     }
-    return order
-        .map((String id) => byId[id]!)
-        .toList(growable: false);
+    return order.map((String id) => byId[id]!).toList(growable: false);
   }
 
   factory DashboardOrgUser.fromJson(Map<String, dynamic> json) {
@@ -218,19 +253,16 @@ class DashboardOrgUser {
       userId: _read(json, const <String>['userId', 'user_id']),
       userName: _read(json, const <String>['userName', 'user_name']),
       designation: _read(json, const <String>['designation']),
-      userTypeFk: _read(
-        json,
-        const <String>['userTypeFk', 'user_type_fk'],
-      ).toUpperCase(),
-      reportingToId: _read(
-        json,
-        const <String>['reportingToIdSrfk', 'reporting_to_id_srfk'],
-      ),
+      userTypeFk: _read(json, const <String>[
+        'userTypeFk',
+        'user_type_fk',
+      ]).toUpperCase(),
+      reportingToId: _read(json, const <String>[
+        'reportingToIdSrfk',
+        'reporting_to_id_srfk',
+      ]),
       projectCount: _toInt(json['projectCount'] ?? json['project_count']),
-      projectName: _read(
-        json,
-        const <String>['projectName', 'project_name'],
-      ),
+      projectName: _read(json, const <String>['projectName', 'project_name']),
     );
   }
 }
@@ -249,11 +281,25 @@ String _read(Map<String, dynamic> json, List<String> keys) {
   return '';
 }
 
+Object? _firstPresent(Map<String, dynamic> json, List<String> keys) {
+  for (final String key in keys) {
+    final Object? value = json[key];
+    if (value == null) {
+      continue;
+    }
+    if (value is String && value.trim().isEmpty) {
+      continue;
+    }
+    return value;
+  }
+  return null;
+}
+
 double _toDouble(Object? value) {
   if (value == null) {
     return 0;
   }
-  return double.tryParse(value.toString().trim()) ?? 0;
+  return double.tryParse(value.toString().trim().replaceAll(',', '')) ?? 0;
 }
 
 int _toInt(Object? value) {
@@ -264,10 +310,7 @@ int _toInt(Object? value) {
 }
 
 class OrgChartNode {
-  const OrgChartNode({
-    required this.user,
-    required this.children,
-  });
+  const OrgChartNode({required this.user, required this.children});
 
   final DashboardOrgUser user;
   final List<OrgChartNode> children;
@@ -335,10 +378,7 @@ String? _parentId(
   return _fallbackParentId(user, users);
 }
 
-String? _fallbackParentId(
-  DashboardOrgUser user,
-  List<DashboardOrgUser> users,
-) {
+String? _fallbackParentId(DashboardOrgUser user, List<DashboardOrgUser> users) {
   String? firstOf(String type) {
     for (final DashboardOrgUser candidate in users) {
       if (candidate.userId == user.userId) {

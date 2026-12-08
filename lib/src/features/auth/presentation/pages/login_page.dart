@@ -4,10 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:package_info_plus/package_info_plus.dart';
 import 'package:swr_pmis_mobile/src/app/theme/app_theme.dart';
 import 'package:swr_pmis_mobile/src/core/constants/app_assets.dart';
 import 'package:swr_pmis_mobile/src/core/constants/app_constants.dart';
+import 'package:swr_pmis_mobile/src/core/constants/app_version.dart';
 import 'package:swr_pmis_mobile/src/core/result/failure.dart';
 import 'package:swr_pmis_mobile/src/core/widgets/app_button_lottie.dart';
 import 'package:swr_pmis_mobile/src/core/widgets/app_dialog.dart';
@@ -35,20 +35,11 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   bool _rememberMe = true;
   AppButtonPhase _submitPhase = AppButtonPhase.idle;
   bool _autoLoggingIn = false;
-  String _versionLabel = '';
 
   @override
   void initState() {
     super.initState();
-    _loadVersion();
     WidgetsBinding.instance.addPostFrameCallback((_) => _bootstrapRemembered());
-  }
-
-  Future<void> _loadVersion() async {
-    final PackageInfo info = await PackageInfo.fromPlatform();
-    if (mounted) {
-      setState(() => _versionLabel = 'v${info.version}(${info.buildNumber})');
-    }
   }
 
   Future<void> _bootstrapRemembered() async {
@@ -138,8 +129,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   Widget build(BuildContext context) {
     final AppPalette palette = AppPalette.of(context);
     final double topInset = MediaQuery.paddingOf(context).top;
-    final bool busy =
-        _autoLoggingIn || _submitPhase != AppButtonPhase.idle;
+    final bool busy = _autoLoggingIn || _submitPhase != AppButtonPhase.idle;
     final AppButtonPhase buttonPhase = _autoLoggingIn
         ? AppButtonPhase.loading
         : _submitPhase;
@@ -230,20 +220,17 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                                         .labelMedium
                                         ?.copyWith(color: palette.mutedText),
                                   ),
-                                  if (_versionLabel.isNotEmpty)
-                                    Padding(
-                                      padding: const EdgeInsets.only(top: 4),
-                                      child: Text(
-                                        _versionLabel,
-                                        textAlign: TextAlign.center,
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .labelSmall
-                                            ?.copyWith(
-                                              color: palette.mutedText,
-                                            ),
-                                      ),
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 4),
+                                    child: Text(
+                                      kAppVersionCompactLabel,
+                                      textAlign: TextAlign.center,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .labelSmall
+                                          ?.copyWith(color: palette.mutedText),
                                     ),
+                                  ),
                                 ],
                               ),
                             ),

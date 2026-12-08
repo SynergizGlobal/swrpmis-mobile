@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:package_info_plus/package_info_plus.dart';
 import 'package:swr_pmis_mobile/src/app/theme/app_theme.dart';
 import 'package:swr_pmis_mobile/src/core/constants/app_constants.dart';
+import 'package:swr_pmis_mobile/src/core/constants/app_version.dart';
 import 'package:swr_pmis_mobile/src/core/widgets/app_action_card.dart';
 import 'package:swr_pmis_mobile/src/core/widgets/app_dialog.dart';
 import 'package:swr_pmis_mobile/src/features/auth/domain/entities/auth_session.dart';
@@ -124,21 +124,12 @@ class ProfilePage extends ConsumerWidget {
                   label: const Text('Log out'),
                 ),
                 const SizedBox(height: 8),
-                FutureBuilder<PackageInfo>(
-                  future: PackageInfo.fromPlatform(),
-                  builder: (BuildContext context, AsyncSnapshot<PackageInfo> snap) {
-                    final PackageInfo? info = snap.data;
-                    if (info == null) {
-                      return const SizedBox(height: 16);
-                    }
-                    return Text(
-                      'Version ${info.version} (${info.buildNumber})',
-                      textAlign: TextAlign.center,
-                      style: Theme.of(
-                        context,
-                      ).textTheme.bodySmall?.copyWith(color: palette.mutedText),
-                    );
-                  },
+                Text(
+                  kAppVersionDisplayLabel,
+                  textAlign: TextAlign.center,
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodySmall?.copyWith(color: palette.mutedText),
                 ),
               ],
             ),
