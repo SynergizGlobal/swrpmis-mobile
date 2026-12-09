@@ -646,36 +646,37 @@ class _MaterialRfiFormPageState extends ConsumerState<MaterialRfiFormPage> {
     }
     setState(() => _submitting = true);
     try {
-      final DateFormat dateFmt = DateFormat('dd-MM-yyyy');
       final String inspTime =
           '${_inspectionTime!.hour.toString().padLeft(2, '0')}:${_inspectionTime!.minute.toString().padLeft(2, '0')}';
-      final Map<String, dynamic> body = <String, dynamic>{
-        'projectId': _projectId,
-        'contractId': _contractId,
-        'itemId': int.parse(_itemId),
-        'materials': _selectedMaterials.map((MaterialRfiMaterial m) {
-          final _QtyRow? row = _qtyRows.cast<_QtyRow?>().firstWhere(
-            (_QtyRow? r) => r!.materialId == m.id,
-            orElse: () => null,
-          );
-          return <String, dynamic>{
-            'materialId': m.id,
-            'materialName': m.name,
-            'inspectionQty': row?.controller.text.trim() ?? '',
-          };
-        }).toList(),
-        'batchLotNo': _batchLotNo.text.trim(),
-        'location': _location.text.trim(),
-        'action': 'Create',
-        'typeOfRfi': _typeOfRfi,
-        'representativeId': _representativeId,
-        'dateOfSubmission': dateFmt.format(_submissionDate ?? DateTime.now()),
-        'dateOfInspection': dateFmt.format(_inspectionDate!),
-        'timeOfInspection': inspTime,
-        'rfiDescriptionList': _selectedDescriptionIds,
-        'enclosuresList': _selectedEnclosureIds,
-        'description': _description.text.trim(),
-      };
+      final List<MaterialRfiQuantityRow> materialRows = _selectedMaterials
+          .map((MaterialRfiMaterial m) {
+            final _QtyRow? row = _qtyRows.cast<_QtyRow?>().firstWhere(
+              (_QtyRow? r) => r!.materialId == m.id,
+              orElse: () => null,
+            );
+            return MaterialRfiQuantityRow(
+              materialId: m.id,
+              materialName: m.name,
+              quantity: row?.controller.text.trim() ?? '',
+            );
+          })
+          .toList(growable: false);
+      final Map<String, dynamic> body = buildMaterialRfiCreatePayload(
+        projectId: _projectId,
+        contractId: _contractId,
+        itemId: _itemId,
+        batchNo: _batchLotNo.text,
+        location: _location.text,
+        typeOfRfi: _typeOfRfi,
+        contractorRepresentative: _representativeId,
+        description: _description.text,
+        submissionDate: _submissionDate ?? DateTime.now(),
+        inspectionDate: _inspectionDate!,
+        inspectionTime: inspTime,
+        materials: materialRows,
+        rfiDescriptions: _selectedDescriptionIds,
+        enclosures: _selectedEnclosureIds,
+      );
       await _source.create(body);
       if (!mounted) {
         return;

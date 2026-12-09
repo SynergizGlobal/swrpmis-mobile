@@ -58,8 +58,7 @@ class _FakeMaterialRfiRemoteDataSource extends MaterialRfiRemoteDataSource {
   @override
   Future<List<MaterialRfiOption>> fetchRepresentatives(
     String contractId,
-  ) async =>
-      const <MaterialRfiOption>[];
+  ) async => const <MaterialRfiOption>[];
 
   @override
   Future<List<MaterialRfiOption>> fetchDescriptions(int materialId) async =>
@@ -68,8 +67,7 @@ class _FakeMaterialRfiRemoteDataSource extends MaterialRfiRemoteDataSource {
   @override
   Future<List<MaterialRfiOption>> fetchEnclosures(
     List<String> rfiDescriptionLabels,
-  ) async =>
-      const <MaterialRfiOption>[];
+  ) async => const <MaterialRfiOption>[];
 }
 
 Widget _app(Widget home, {_FakeMaterialRfiRemoteDataSource? source}) {
@@ -79,10 +77,7 @@ Widget _app(Widget home, {_FakeMaterialRfiRemoteDataSource? source}) {
         source ?? _FakeMaterialRfiRemoteDataSource(),
       ),
     ],
-    child: MaterialApp(
-      theme: AppTheme.light,
-      home: home,
-    ),
+    child: MaterialApp(theme: AppTheme.light, home: home),
   );
 }
 
@@ -122,19 +117,22 @@ void main() {
       );
     });
 
-    test('normalizeMaterialRfiType keeps Regular/Spot and clears legacy types', () {
-      expect(normalizeMaterialRfiType('Regular RFI'), 'Regular RFI');
-      expect(normalizeMaterialRfiType(' spot rfi '), 'Spot RFI');
-      for (final String? stale in <String?>[
-        'Routine',
-        'Audit',
-        'Reinspection',
-        '',
-        null,
-      ]) {
-        expect(normalizeMaterialRfiType(stale), '');
-      }
-    });
+    test(
+      'normalizeMaterialRfiType keeps Regular/Spot and clears legacy types',
+      () {
+        expect(normalizeMaterialRfiType('Regular RFI'), 'Regular RFI');
+        expect(normalizeMaterialRfiType(' spot rfi '), 'Spot RFI');
+        for (final String? stale in <String?>[
+          'Routine',
+          'Audit',
+          'Reinspection',
+          '',
+          null,
+        ]) {
+          expect(normalizeMaterialRfiType(stale), '');
+        }
+      },
+    );
 
     test('empty seed values would otherwise crash DropdownButtonFormField', () {
       final List<MaterialRfiOption> types = parseMaterialRfiInspectionTypes(
@@ -147,13 +145,141 @@ void main() {
       expect(types, isEmpty);
       const String selected = '';
       final bool hasValue =
-          selected.isNotEmpty && types.any((MaterialRfiOption o) => o.id == selected);
+          selected.isNotEmpty &&
+          types.any((MaterialRfiOption o) => o.id == selected);
       expect(hasValue, isFalse);
     });
   });
 
+  group('buildMaterialRfiCreatePayload', () {
+    test('matches exact web create payload schema', () {
+      final Map<String, dynamic> payload = buildMaterialRfiCreatePayload(
+        projectId: 'P01',
+        contractId: 'P01EN02',
+        itemId: '5',
+        batchNo: ' 1 ',
+        location: '',
+        typeOfRfi: 'Spot RFI',
+        contractorRepresentative: 'PMIS_CO_003',
+        description: ' test ',
+        submissionDate: DateTime(2026, 12, 9),
+        inspectionDate: DateTime(2026, 12, 9),
+        inspectionTime: '23:06',
+        materials: const <MaterialRfiQuantityRow>[
+          MaterialRfiQuantityRow(
+            materialId: 5,
+            materialName: 'Prestressing Steel',
+            quantity: '2',
+          ),
+        ],
+        rfiDescriptions: const <String>['211'],
+        enclosures: const <String>['39'],
+      );
+
+      expect(payload, <String, dynamic>{
+        'project': 'P01',
+        'contract': 'P01EN02',
+        'item': '5',
+        'batchNo': '1',
+        'location': '',
+        'action': 'Create',
+        'typeOfRfi': 'Spot RFI',
+        'inspectionDate': '2026-12-09',
+        'inspectionTime': '23:06',
+        'contractorRepresentative': 'PMIS_CO_003',
+        'description': 'test',
+        'dateOfSubmission': '2026-12-09',
+        'dateOfInspection': '2026-12-09',
+        'timeOfInspection': '23:06',
+        'materials': <Map<String, dynamic>>[
+          <String, dynamic>{
+            'id': '5',
+            'materialName': 'Prestressing Steel',
+            'quantity': '2',
+            'unit': '',
+          },
+        ],
+        'materialIds': <String>['5'],
+        'rfiDescriptions': <String>['211'],
+        'enclosures': <String>['39'],
+      });
+
+      // Ensure legacy mobile keys that caused 400 JSON parse errors are absent.
+      expect(payload.containsKey('projectId'), isFalse);
+      expect(payload.containsKey('contractId'), isFalse);
+      expect(payload.containsKey('itemId'), isFalse);
+      expect(payload.containsKey('batchLotNo'), isFalse);
+      expect(payload.containsKey('representativeId'), isFalse);
+      expect(payload.containsKey('rfiDescriptionList'), isFalse);
+      expect(payload.containsKey('enclosuresList'), isFalse);
+      final Map<String, dynamic> firstMat =
+          (payload['materials'] as List<dynamic>).first as Map<String, dynamic>;
+      expect(firstMat.containsKey('materialId'), isFalse);
+      expect(firstMat.containsKey('inspectionQty'), isFalse);
+    });
+
+    test(
+      'formats single-digit month/day as yyyy-MM-dd and preserves multiple materials with units',
+      () {
+        final Map<String, dynamic> payload = buildMaterialRfiCreatePayload(
+          projectId: 'P02',
+          contractId: 'P02EN01',
+          itemId: '12',
+          batchNo: 'B-9',
+          location: 'Ch 10+200',
+          typeOfRfi: 'Regular RFI',
+          contractorRepresentative: 'PMIS_CO_007',
+          description: 'Multi material check',
+          submissionDate: DateTime(2026, 4, 5),
+          inspectionDate: DateTime(2026, 4, 7),
+          inspectionTime: '09:30',
+          materials: const <MaterialRfiQuantityRow>[
+            MaterialRfiQuantityRow(
+              materialId: 5,
+              materialName: 'Prestressing Steel',
+              quantity: '2',
+              unit: 'MT',
+            ),
+            MaterialRfiQuantityRow(
+              materialId: 8,
+              materialName: 'Cement',
+              quantity: '50',
+            ),
+          ],
+          rfiDescriptions: const <String>['211', '212'],
+          enclosures: const <String>['39', '40'],
+        );
+
+        expect(payload['dateOfSubmission'], '2026-04-05');
+        expect(payload['dateOfInspection'], '2026-04-07');
+        expect(payload['inspectionDate'], '2026-04-07');
+        expect(payload['inspectionTime'], '09:30');
+        expect(payload['timeOfInspection'], '09:30');
+        expect(payload['materialIds'], <String>['5', '8']);
+        expect(payload['materials'], <Map<String, dynamic>>[
+          <String, dynamic>{
+            'id': '5',
+            'materialName': 'Prestressing Steel',
+            'quantity': '2',
+            'unit': 'MT',
+          },
+          <String, dynamic>{
+            'id': '8',
+            'materialName': 'Cement',
+            'quantity': '50',
+            'unit': '',
+          },
+        ]);
+        expect(payload['rfiDescriptions'], <String>['211', '212']);
+        expect(payload['enclosures'], <String>['39', '40']);
+      },
+    );
+  });
+
   group('MaterialRfiFormPage add', () {
-    testWidgets('shows create form after seed load', (WidgetTester tester) async {
+    testWidgets('shows create form after seed load', (
+      WidgetTester tester,
+    ) async {
       final List<FlutterErrorDetails> errors = <FlutterErrorDetails>[];
       final void Function(FlutterErrorDetails)? previous = FlutterError.onError;
       FlutterError.onError = (FlutterErrorDetails details) {

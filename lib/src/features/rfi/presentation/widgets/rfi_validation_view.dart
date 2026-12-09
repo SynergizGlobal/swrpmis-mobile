@@ -621,11 +621,10 @@ class _RfiValidationViewState extends ConsumerState<RfiValidationView> {
             return const _PendingOrValueText(value: null, pendingStyle: true);
           }
           final bool enabled = !_busy;
-          return Wrap(
+          final Widget buttons = Wrap(
             spacing: 4,
             runSpacing: 4,
             children: <Widget>[
-              if (entry.row.isRfiReOpened) const _RfiReopenedPill(),
               for (final RfiValidationDecision decision
                   in rfiValidationDecisions(entry.row.status))
                 _ActionButton(
@@ -636,6 +635,18 @@ class _RfiValidationViewState extends ConsumerState<RfiValidationView> {
                       ? () => _decide(entry.row, entry.rowKey, decision)
                       : null,
                 ),
+            ],
+          );
+          if (!entry.row.isRfiReOpened) {
+            return buttons;
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              const _RfiReopenedTag(),
+              const SizedBox(height: 4),
+              buttons,
             ],
           );
         },
@@ -701,26 +712,38 @@ class _PendingOrValueText extends StatelessWidget {
   }
 }
 
-class _RfiReopenedPill extends StatelessWidget {
-  const _RfiReopenedPill();
+class _RfiReopenedTag extends StatelessWidget {
+  const _RfiReopenedTag();
 
   @override
   Widget build(BuildContext context) {
+    final bool isDark = Theme.of(context).brightness == Brightness.dark;
+    final Color accent = isDark
+        ? const Color(0xFFFBBF24)
+        : const Color(0xFFB45309);
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
       decoration: BoxDecoration(
-        color: const Color(0xFFEA580C),
-        borderRadius: BorderRadius.circular(999),
+        color: accent.withValues(alpha: 0.10),
+        border: Border.all(color: accent.withValues(alpha: 0.28), width: 0.75),
+        borderRadius: BorderRadius.circular(4),
       ),
-      child: const Text(
-        'RFI REOPENED',
-        style: TextStyle(
-          color: Colors.white,
-          fontWeight: FontWeight.w800,
-          fontSize: 10,
-          height: 1.1,
-          letterSpacing: 0.2,
-        ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Icon(Icons.replay_rounded, size: 11, color: accent),
+          const SizedBox(width: 3),
+          Text(
+            'RFI REOPENED',
+            style: TextStyle(
+              color: accent,
+              fontWeight: FontWeight.w700,
+              fontSize: 9.5,
+              height: 1.1,
+              letterSpacing: 0.35,
+            ),
+          ),
+        ],
       ),
     );
   }

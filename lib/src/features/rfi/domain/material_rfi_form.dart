@@ -78,11 +78,81 @@ class MaterialRfiQuantityRow {
     required this.materialId,
     required this.materialName,
     this.quantity = '',
+    this.unit = '',
   });
 
   final int materialId;
   final String materialName;
   final String quantity;
+  final String unit;
+}
+
+/// Builds the JSON body for `POST /rfi/api/materialRfi/create` matching the
+/// web client's `RFI_DTO` / `MaterialRowDTO` schema.
+Map<String, dynamic> buildMaterialRfiCreatePayload({
+  required String projectId,
+  required String contractId,
+  required String itemId,
+  required String batchNo,
+  required String location,
+  required String typeOfRfi,
+  required String contractorRepresentative,
+  required String description,
+  required DateTime submissionDate,
+  required DateTime inspectionDate,
+  required String inspectionTime,
+  required List<MaterialRfiQuantityRow> materials,
+  required List<String> rfiDescriptions,
+  required List<String> enclosures,
+  String action = 'Create',
+}) {
+  final String submissionDateStr = _formatIsoDate(submissionDate);
+  final String inspectionDateStr = _formatIsoDate(inspectionDate);
+  final String trimmedTime = inspectionTime.trim();
+  return <String, dynamic>{
+    'project': projectId.trim(),
+    'contract': contractId.trim(),
+    'item': itemId.trim(),
+    'batchNo': batchNo.trim(),
+    'location': location.trim(),
+    'action': action,
+    'typeOfRfi': typeOfRfi.trim(),
+    'inspectionDate': inspectionDateStr,
+    'inspectionTime': trimmedTime,
+    'contractorRepresentative': contractorRepresentative.trim(),
+    'description': description.trim(),
+    'dateOfSubmission': submissionDateStr,
+    'dateOfInspection': inspectionDateStr,
+    'timeOfInspection': trimmedTime,
+    'materials': materials
+        .map(
+          (MaterialRfiQuantityRow row) => <String, dynamic>{
+            'id': row.materialId.toString(),
+            'materialName': row.materialName,
+            'quantity': row.quantity.trim(),
+            'unit': row.unit.trim(),
+          },
+        )
+        .toList(growable: false),
+    'materialIds': materials
+        .map((MaterialRfiQuantityRow row) => row.materialId.toString())
+        .toList(growable: false),
+    'rfiDescriptions': rfiDescriptions
+        .map((String id) => id.trim())
+        .where((String id) => id.isNotEmpty)
+        .toList(growable: false),
+    'enclosures': enclosures
+        .map((String id) => id.trim())
+        .where((String id) => id.isNotEmpty)
+        .toList(growable: false),
+  };
+}
+
+String _formatIsoDate(DateTime date) {
+  final String y = date.year.toString().padLeft(4, '0');
+  final String m = date.month.toString().padLeft(2, '0');
+  final String d = date.day.toString().padLeft(2, '0');
+  return '$y-$m-$d';
 }
 
 List<MaterialRfiOption> parseMaterialRfiProjects(dynamic data) {
