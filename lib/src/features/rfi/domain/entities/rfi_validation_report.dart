@@ -100,6 +100,8 @@ class RfiValidationReportDetails {
     required this.conSupportFilePaths,
     required this.enggSupportFilePaths,
     required this.attachments,
+    this.clearActualsRejectedUserName = '',
+    this.clearActualsRejectedReason = '',
     this.isRfiReOpened = false,
   });
 
@@ -145,6 +147,8 @@ class RfiValidationReportDetails {
   final String conSupportFilePaths;
   final String enggSupportFilePaths;
   final List<RfiValidationAttachment> attachments;
+  final String clearActualsRejectedUserName;
+  final String clearActualsRejectedReason;
   final bool isRfiReOpened;
 
   List<String> get contractorSelfiePaths =>
@@ -158,7 +162,7 @@ class RfiValidationReportDetails {
   List<String> get clientSiteImagePaths =>
       splitRfiValidationPaths(imagesUploadedByClient);
 
-  /// Web preview/PDF status chip (Active / Closed / Rejected / Deleted / REOPENED).
+  /// Web preview/PDF status chip (Active / Closed / Rejected / Rejected (Actuals Cleared) / Deleted / REOPENED).
   String get displayStatus {
     if (isRfiReOpened) {
       return 'REOPENED';
@@ -168,6 +172,9 @@ class RfiValidationReportDetails {
     final String validation = validationStatus.trim().toUpperCase();
     if (status == 'DELETED') {
       return 'Deleted';
+    }
+    if (status == 'REJECTED') {
+      return 'Rejected (Actuals Cleared)';
     }
     if (test.toLowerCase() == 'rejected' || validation == 'REJECTED') {
       return 'Rejected';
@@ -232,6 +239,8 @@ class RfiValidationReportDetails {
         json['attachments'],
         fallbackData: json['attachmentData'],
       ),
+      clearActualsRejectedUserName: _text(json['clearActualsRejectedUserName']),
+      clearActualsRejectedReason: _text(json['clearActualsRejectedReason']),
       isRfiReOpened: _bool(json['isRfiReOpened'] ?? json['isRfiReopened']),
     );
   }
@@ -409,10 +418,24 @@ class RfiValidationMaterialDetail {
   }
 }
 
+const List<String> rfiValidationHistoryHeaders = <String>[
+  'No.',
+  'Validation Type',
+  'Sent By',
+  'Validated By',
+  'Sent On',
+  'Validated On',
+  'Remarks',
+  'Comment',
+  'Status',
+];
+
 class RfiValidationHistoryRow {
   const RfiValidationHistoryRow({
     required this.validationType,
+    this.senderName = '',
     required this.validatorName,
+    this.sentOn = '',
     required this.status,
     required this.validatedOn,
     required this.remarks,
@@ -420,16 +443,37 @@ class RfiValidationHistoryRow {
   });
 
   final String validationType;
+  final String senderName;
   final String validatorName;
+  final String sentOn;
   final String status;
   final String validatedOn;
   final String remarks;
   final String comment;
 
+  List<String> toTableCells(
+    int index, {
+    String Function(String value) format = rfiValidationBlank,
+  }) {
+    return <String>[
+      '${index + 1}',
+      format(validationType),
+      format(senderName),
+      format(validatorName),
+      format(sentOn),
+      format(validatedOn),
+      format(remarks),
+      format(comment),
+      format(status).replaceAll('_', ' '),
+    ];
+  }
+
   factory RfiValidationHistoryRow.fromJson(Map<String, dynamic> json) {
     return RfiValidationHistoryRow(
       validationType: _text(json['validationType']),
+      senderName: _text(json['senderName']),
       validatorName: _text(json['validatorName']),
+      sentOn: _text(json['sentOn']),
       status: _text(json['status']),
       validatedOn: _text(json['validatedOn']),
       remarks: _text(json['remarks']),

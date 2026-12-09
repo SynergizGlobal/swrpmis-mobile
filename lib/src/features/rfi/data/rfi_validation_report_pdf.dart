@@ -69,7 +69,9 @@ Future<Uint8List> _buildCoverPages({
 
   final String status = d.displayStatus;
   final PdfColor statusColor = switch (status) {
-    'Rejected' || 'Deleted' => const PdfColor.fromInt(0xFFFF0000),
+    'Rejected (Actuals Cleared)' ||
+    'Rejected' ||
+    'Deleted' => const PdfColor.fromInt(0xFFFF0000),
     'REOPENED' => const PdfColor.fromInt(0xFFEA580C),
     'Closed' => const PdfColor.fromInt(0xFF0066CC),
     _ => const PdfColor.fromInt(0xFF008000),
@@ -202,6 +204,16 @@ Future<Uint8List> _buildCoverPages({
               'Description by Contractor',
               rfiValidationBlank(d.descriptionByContractor),
             ],
+            if (d.clearActualsRejectedReason.isNotEmpty)
+              <String>[
+                'Reason for Clearing RFI from Activity',
+                d.clearActualsRejectedReason,
+              ],
+            if (d.clearActualsRejectedUserName.isNotEmpty)
+              <String>[
+                'Cleared from Activity By',
+                d.clearActualsRejectedUserName,
+              ],
           ]),
           pw.SizedBox(height: 12),
           pw.Text(
@@ -216,28 +228,10 @@ Future<Uint8List> _buildCoverPages({
             )
           else
             _dataTable(
-              headers: const <String>[
-                'No.',
-                'Validation Type',
-                'Validated By',
-                'Status',
-                'Validated On',
-                'Remarks',
-                'Comment',
-              ],
+              headers: rfiValidationHistoryHeaders,
               rows: <List<String>>[
                 for (int i = 0; i < report.validationList.length; i++)
-                  <String>[
-                    '${i + 1}',
-                    rfiValidationBlank(report.validationList[i].validationType),
-                    rfiValidationBlank(report.validationList[i].validatorName),
-                    rfiValidationBlank(
-                      report.validationList[i].status,
-                    ).replaceAll('_', ' '),
-                    rfiValidationBlank(report.validationList[i].validatedOn),
-                    rfiValidationBlank(report.validationList[i].remarks),
-                    rfiValidationBlank(report.validationList[i].comment),
-                  ],
+                  report.validationList[i].toTableCells(i),
               ],
             ),
         ];

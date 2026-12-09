@@ -1,14 +1,29 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:swr_pmis_mobile/src/core/constants/api_hosts.dart';
+import 'package:swr_pmis_mobile/src/features/rfi/data/datasources/rfi_log_remote_data_source.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/data/rfi_log_pdf.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_inspection_filter.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_log_report.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_log_row.dart';
+import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_validation_report.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/rfi_log_links.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/rfi_stored_file.dart';
+import 'package:swr_pmis_mobile/src/features/rfi/presentation/widgets/rfi_log_preview_dialog.dart';
+
+class _FakeRfiLogRemoteDataSource extends RfiLogRemoteDataSource {
+  _FakeRfiLogRemoteDataSource(this._report) : super(Dio());
+
+  final RfiLogReport _report;
+
+  @override
+  Future<RfiLogReport> fetchReport(int id) async => _report;
+}
 
 void main() {
   const String selfie =
@@ -347,6 +362,229 @@ void main() {
       );
 
       expect(String.fromCharCodes(bytes.take(4)), '%PDF');
+    },
+  );
+
+  test(
+    'log report parses validation history, cleared actuals fields, and REJECTED status',
+    () async {
+      final RfiLogReport report = RfiLogReport.fromJson(<String, dynamic>{
+        'reportDetails': <String, dynamic>{
+          ...(reportJson['reportDetails'] as Map<String, dynamic>),
+          'rfiStatus': 'REJECTED',
+          'clearActualsRejectedUserName': 'Nihal',
+          'clearActualsRejectedReason': 'testing partial rfi radio button',
+        },
+        'validationList': <Map<String, dynamic>>[
+          <String, dynamic>{
+            'validationType': 'SSE',
+            'senderName': 'DHARMENDRA KUMAR',
+            'validatorName': 'Abhay Singh',
+            'sentOn': '02-12-2026 09:36:04',
+            'validatedOn': '02-12-2026 09:38:08',
+            'remarks': 'NOR',
+            'comment': 'Upload some sup docs..',
+            'status': 'Returned_For_Clarification',
+          },
+          <String, dynamic>{
+            'validationType': 'DY_CE',
+            'senderName': null,
+            'validatorName': 'Nihal',
+            'sentOn': '',
+            'validatedOn': '03-12-2026 17:17:59',
+            'remarks': 'NONO',
+            'comment': 'Approved',
+            'status': 'APPROVED',
+          },
+        ],
+      });
+
+      expect(report.details.statusText, 'Rejected (Actuals Cleared)');
+      expect(report.details.clearActualsRejectedUserName, 'Nihal');
+      expect(
+        report.details.clearActualsRejectedReason,
+        'testing partial rfi radio button',
+      );
+      expect(report.validationList, hasLength(2));
+      expect(report.validationList.first.senderName, 'DHARMENDRA KUMAR');
+      expect(report.validationList.first.sentOn, '02-12-2026 09:36:04');
+      expect(
+        report.validationList.first.toTableCells(0, format: rfiLogPdfText),
+        <String>[
+          '1',
+          'SSE',
+          'DHARMENDRA KUMAR',
+          'Abhay Singh',
+          '02-12-2026 09:36:04',
+          '02-12-2026 09:38:08',
+          'NOR',
+          'Upload some sup docs..',
+          'Returned For Clarification',
+        ],
+      );
+      expect(
+        report.validationList.last.toTableCells(1, format: rfiLogPdfText),
+        <String>[
+          '2',
+          'DY_CE',
+          '---',
+          'Nihal',
+          '---',
+          '03-12-2026 17:17:59',
+          'NONO',
+          'Approved',
+          'APPROVED',
+        ],
+      );
+
+      // Reopened still takes precedence over REJECTED.
+      final RfiLogReport reopened = RfiLogReport.fromJson(<String, dynamic>{
+        'reportDetails': <String, dynamic>{
+          'rfiStatus': 'REJECTED',
+          'isRfiReOpened': true,
+        },
+      });
+      expect(reopened.details.statusText, 'REOPENED');
+
+      // PDF builds cleanly even when only one cleared-actuals field is present.
+      final RfiLogReport singleClearedField = RfiLogReport.fromJson(
+        <String, dynamic>{
+          'reportDetails': <String, dynamic>{
+            ...(reportJson['reportDetails'] as Map<String, dynamic>),
+            'rfiStatus': 'REJECTED',
+            'clearActualsRejectedUserName': 'Nihal',
+          },
+          'validationList': <Map<String, dynamic>>[
+            <String, dynamic>{
+              'validationType': 'SSE',
+              'senderName': 'DHARMENDRA KUMAR',
+              'validatorName': 'Abhay Singh',
+              'sentOn': '02-12-2026 09:36:04',
+              'validatedOn': '02-12-2026 09:38:08',
+              'remarks': 'NOR',
+              'comment': 'okay',
+              'status': 'APPROVED',
+            },
+          ],
+        },
+      );
+      final Uint8List pdfBytes = await RfiLogPdf.build(
+        report: singleClearedField,
+        fonts: RfiLogPdfFonts.helvetica(),
+      );
+      expect(String.fromCharCodes(pdfBytes.take(4)), '%PDF');
+    },
+  );
+
+  testWidgets(
+    'RfiLogPreviewDialog renders updated status, cleared fields, and 9-column validation table',
+    (WidgetTester tester) async {
+      final RfiLogReport report = RfiLogReport.fromJson(<String, dynamic>{
+        'reportDetails': <String, dynamic>{
+          'rfiStatus': 'REJECTED',
+          'rfiId': 'RFI_W_MJB_26659_ABTP_A1_RNFSHT_0002',
+          'clearActualsRejectedUserName': 'Nihal',
+          'clearActualsRejectedReason': 'testing partial rfi radio button',
+        },
+        'validationList': <Map<String, dynamic>>[
+          <String, dynamic>{
+            'validationType': 'SSE',
+            'senderName': 'DHARMENDRA KUMAR',
+            'validatorName': 'Abhay Singh',
+            'sentOn': '02-12-2026 09:36:04',
+            'validatedOn': '02-12-2026 09:38:08',
+            'remarks': 'NOR',
+            'comment': 'Upload some sup docs..',
+            'status': 'Returned_For_Clarification',
+          },
+        ],
+      });
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: <Override>[
+            rfiLogRemoteDataSourceProvider.overrideWithValue(
+              _FakeRfiLogRemoteDataSource(report),
+            ),
+          ],
+          child: const MaterialApp(home: RfiLogPreviewDialog(id: 57)),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final Text statusWidget = tester.widget<Text>(
+        find.text('Rejected (Actuals Cleared)'),
+      );
+      expect(statusWidget.style?.color, const Color(0xFFDC2626));
+
+      final Finder listScrollable = find
+          .descendant(
+            of: find.byType(ListView),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+
+      await tester.scrollUntilVisible(
+        find.text('Cleared from Activity By'),
+        300,
+        scrollable: listScrollable,
+      );
+      expect(
+        find.text('Reason for Clearing RFI from Activity'),
+        findsOneWidget,
+      );
+      expect(find.text('testing partial rfi radio button'), findsOneWidget);
+      expect(find.text('Cleared from Activity By'), findsOneWidget);
+      expect(find.text('Nihal'), findsOneWidget);
+
+      await tester.scrollUntilVisible(
+        find.byType(DataTable),
+        300,
+        scrollable: listScrollable,
+      );
+      final DataTable table = tester.widget<DataTable>(find.byType(DataTable));
+      final List<String> headers = table.columns
+          .map((DataColumn c) => (c.label as Text).data!)
+          .toList();
+      expect(headers, rfiValidationHistoryHeaders);
+      expect(find.text('DHARMENDRA KUMAR'), findsOneWidget);
+      expect(find.text('02-12-2026 09:36:04'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'RfiLogPreviewDialog hides cleared-actuals fields when null or blank',
+    (WidgetTester tester) async {
+      final RfiLogReport report = RfiLogReport.fromJson(<String, dynamic>{
+        'reportDetails': <String, dynamic>{
+          'rfiStatus': 'Active',
+          'rfiId': 'RFI_1',
+          'clearActualsRejectedUserName': null,
+          'clearActualsRejectedReason': '   ',
+        },
+        'validationList': const <dynamic>[],
+      });
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: <Override>[
+            rfiLogRemoteDataSourceProvider.overrideWithValue(
+              _FakeRfiLogRemoteDataSource(report),
+            ),
+          ],
+          child: const MaterialApp(home: RfiLogPreviewDialog(id: 1)),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(
+        find.text('RFI Validation Details'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Reason for Clearing RFI from Activity'), findsNothing);
+      expect(find.text('Cleared from Activity By'), findsNothing);
+      expect(find.text('No validation history found.'), findsOneWidget);
     },
   );
 }

@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_log_report.dart';
+import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_validation_report.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/rfi_log_links.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/rfi_stored_file.dart';
 
@@ -50,6 +51,8 @@ class RfiLogPdf {
 
   static const PdfColor _navy = PdfColor.fromInt(0xFF0B2F63);
   static const PdfColor _green = PdfColor.fromInt(0xFF198754);
+  static const PdfColor _red = PdfColor.fromInt(0xFFDC2626);
+  static const PdfColor _orange = PdfColor.fromInt(0xFFEA580C);
 
   static Future<Uint8List> build({
     required RfiLogReport report,
@@ -211,10 +214,30 @@ class RfiLogPdf {
       ('Test Report Approval By Inspector:', rfiLogPdfText(details.testStatus)),
       ('DyHod:', rfiLogPdfText(details.dyHodUserName)),
       ('Description:', rfiLogPdfText(details.descriptionByContractor)),
+      if (details.clearActualsRejectedReason.isNotEmpty)
+        (
+          'Reason for Clearing RFI from Activity:',
+          rfiLogPdfText(details.clearActualsRejectedReason),
+        ),
+      if (details.clearActualsRejectedUserName.isNotEmpty)
+        (
+          'Cleared from Activity By:',
+          rfiLogPdfText(details.clearActualsRejectedUserName),
+        ),
     ];
     final String status = details.statusText.trim().isEmpty
         ? RfiLogLinks.pdfBlank
         : details.statusText;
+    final String upperStatus = status.trim().toUpperCase();
+    final PdfColor statusColor = status == RfiLogLinks.pdfBlank
+        ? PdfColors.black
+        : (upperStatus == 'REJECTED (ACTUALS CLEARED)' ||
+              upperStatus == 'REJECTED' ||
+              upperStatus == 'DELETED')
+        ? _red
+        : upperStatus == 'REOPENED'
+        ? _orange
+        : _green;
     return <pw.Widget>[
       pw.Row(
         crossAxisAlignment: pw.CrossAxisAlignment.start,
@@ -246,9 +269,7 @@ class RfiLogPdf {
                 style: pw.TextStyle(
                   font: scope.fonts.bold,
                   fontSize: 9,
-                  color: status == RfiLogLinks.pdfBlank
-                      ? PdfColors.black
-                      : _green,
+                  color: statusColor,
                 ),
               ),
             ],
@@ -270,8 +291,10 @@ class RfiLogPdf {
               children: <pw.Widget>[
                 _label(scope, pairs[index].$1),
                 _value(scope, pairs[index].$2),
-                _label(scope, pairs[index + 1].$1),
-                _value(scope, pairs[index + 1].$2),
+                if (index + 1 < pairs.length) ...<pw.Widget>[
+                  _label(scope, pairs[index + 1].$1),
+                  _value(scope, pairs[index + 1].$2),
+                ] else ...<pw.Widget>[_label(scope, ''), _value(scope, '')],
               ],
             ),
         ],
@@ -408,16 +431,43 @@ class RfiLogPdf {
 
   static List<pw.Widget> validationSection(RfiLogPdfScope scope) {
     final RfiLogReportDetails details = scope.report.details;
+    final List<RfiValidationHistoryRow> rows = scope.report.validationList;
     return <pw.Widget>[
       pw.SizedBox(height: 18),
       pw.Text(
-        scope.text('Validation Status & Remarks:'),
+        scope.text('RFI Validation Details:'),
         style: pw.TextStyle(font: scope.fonts.bold, fontSize: 11),
       ),
       pw.SizedBox(height: 6),
-      _remarkLine(scope, 'Status:', details.validationStatus),
-      _remarkLine(scope, 'Remarks:', details.remarks),
-      _remarkLine(scope, 'Comment:', details.validationComments),
+      if (rows.isEmpty)
+        pw.Text(
+          scope.text('No validation history found.'),
+          style: pw.TextStyle(font: scope.fonts.regular, fontSize: 9),
+        )
+      else
+        _dataTable(
+          scope,
+          rfiValidationHistoryHeaders,
+          <List<String>>[
+            for (int index = 0; index < rows.length; index++)
+              rows[index].toTableCells(index, format: rfiLogPdfText),
+          ],
+          flex: const <int>[1, 2, 2, 2, 2, 2, 2, 3, 2],
+        ),
+      if (rows.isEmpty &&
+          (details.validationStatus.isNotEmpty ||
+              details.remarks.isNotEmpty ||
+              details.validationComments.isNotEmpty)) ...<pw.Widget>[
+        pw.SizedBox(height: 10),
+        pw.Text(
+          scope.text('Validation Status & Remarks:'),
+          style: pw.TextStyle(font: scope.fonts.bold, fontSize: 10),
+        ),
+        pw.SizedBox(height: 4),
+        _remarkLine(scope, 'Status:', details.validationStatus),
+        _remarkLine(scope, 'Remarks:', details.remarks),
+        _remarkLine(scope, 'Comment:', details.validationComments),
+      ],
     ];
   }
 

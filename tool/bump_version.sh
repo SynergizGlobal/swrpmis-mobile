@@ -25,3 +25,14 @@ perl -i -pe "s/^const String kAppVersion = '.*?';/const String kAppVersion = '$V
 echo "Synced version to $VERSION"
 echo "  - pubspec.yaml"
 echo "  - lib/src/core/constants/app_version.dart"
+echo
+echo "Next: regenerate native metadata on BOTH platforms before release uploads."
+echo "  # Android — refresh local.properties, then ship AAB"
+echo "  flutter build apk --config-only"
+echo "  flutter build appbundle"
+echo
+echo "  # iOS — refresh Generated.xcconfig, then ship IPA"
+echo "  flutter build ipa --config-only   # or: flutter build ipa"
+echo
+echo "Do NOT ship from Android Studio / Xcode alone after a bump — they may keep"
+echo "stale flutter.versionCode / FLUTTER_BUILD_NAME while the other platform is correct."

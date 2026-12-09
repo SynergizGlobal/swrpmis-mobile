@@ -1,3 +1,6 @@
+import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:swr_pmis_mobile/src/core/constants/api_constants.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/data/datasources/rfi_validation_remote_data_source.dart';
@@ -6,6 +9,17 @@ import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_validation_
 import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_validation_report.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_validation_row.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/rfi_validation_actions.dart';
+import 'package:swr_pmis_mobile/src/features/rfi/presentation/widgets/rfi_validation_preview_page.dart';
+
+class _FakeRfiValidationRemoteDataSource extends RfiValidationRemoteDataSource {
+  _FakeRfiValidationRemoteDataSource(this._report) : super(Dio());
+
+  final RfiValidationReport _report;
+
+  @override
+  Future<RfiValidationReport> fetchReportDetail(String longRfiId) async =>
+      _report;
+}
 
 void main() {
   const Map<String, dynamic> sample = <String, dynamic>{
@@ -484,4 +498,194 @@ void main() {
       'RFI_W_MNB_56319_FOUN_OPNF_RNFSHT_0001_RfiReport.pdf',
     );
   });
+
+  test(
+    'validation report parses senderName, sentOn, cleared actuals fields, and REJECTED status',
+    () {
+      final RfiValidationReport report = RfiValidationReport.fromJson(
+        <String, dynamic>{
+          'reportDetails': <String, dynamic>{
+            'rfiId': 'RFI_W_MJB_26659_ABTP_A1_RNFSHT_0002',
+            'rfiStatus': 'REJECTED',
+            'clearActualsRejectedUserName': 'Nihal',
+            'clearActualsRejectedReason': 'testing partial rfi radio button',
+          },
+          'validationList': <Map<String, dynamic>>[
+            <String, dynamic>{
+              'validationType': 'SSE',
+              'senderName': 'DHARMENDRA KUMAR',
+              'validatorName': 'Abhay Singh',
+              'sentOn': '02-12-2026 09:36:04',
+              'validatedOn': '02-12-2026 09:38:08',
+              'remarks': 'NOR',
+              'comment': 'Upload some sup docs..',
+              'status': 'Returned_For_Clarification',
+            },
+          ],
+        },
+      );
+
+      expect(report.details.displayStatus, 'Rejected (Actuals Cleared)');
+      expect(report.details.clearActualsRejectedUserName, 'Nihal');
+      expect(
+        report.details.clearActualsRejectedReason,
+        'testing partial rfi radio button',
+      );
+      expect(report.validationList, hasLength(1));
+      expect(report.validationList.single.senderName, 'DHARMENDRA KUMAR');
+      expect(report.validationList.single.sentOn, '02-12-2026 09:36:04');
+      expect(rfiValidationHistoryHeaders, <String>[
+        'No.',
+        'Validation Type',
+        'Sent By',
+        'Validated By',
+        'Sent On',
+        'Validated On',
+        'Remarks',
+        'Comment',
+        'Status',
+      ]);
+      expect(report.validationList.single.toTableCells(0), <String>[
+        '1',
+        'SSE',
+        'DHARMENDRA KUMAR',
+        'Abhay Singh',
+        '02-12-2026 09:36:04',
+        '02-12-2026 09:38:08',
+        'NOR',
+        'Upload some sup docs..',
+        'Returned For Clarification',
+      ]);
+
+      final RfiValidationReport reopened = RfiValidationReport.fromJson(
+        <String, dynamic>{
+          'reportDetails': <String, dynamic>{
+            'rfiStatus': 'REJECTED',
+            'isRfiReOpened': true,
+          },
+        },
+      );
+      expect(reopened.details.displayStatus, 'REOPENED');
+    },
+  );
+
+  testWidgets(
+    'RfiValidationPreviewPage renders Rejected (Actuals Cleared), cleared fields, and 9-column table',
+    (WidgetTester tester) async {
+      final RfiValidationReport report = RfiValidationReport.fromJson(
+        <String, dynamic>{
+          'reportDetails': <String, dynamic>{
+            'rfiId': 'RFI_W_MJB_26659_ABTP_A1_RNFSHT_0002',
+            'rfiStatus': 'REJECTED',
+            'clearActualsRejectedUserName': 'Nihal',
+            'clearActualsRejectedReason': 'testing partial rfi radio button',
+          },
+          'validationList': <Map<String, dynamic>>[
+            <String, dynamic>{
+              'validationType': 'SSE',
+              'senderName': 'DHARMENDRA KUMAR',
+              'validatorName': 'Abhay Singh',
+              'sentOn': '02-12-2026 09:36:04',
+              'validatedOn': '02-12-2026 09:38:08',
+              'remarks': 'NOR',
+              'comment': 'Upload some sup docs..',
+              'status': 'Returned_For_Clarification',
+            },
+          ],
+        },
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: <Override>[
+            rfiValidationRemoteDataSourceProvider.overrideWithValue(
+              _FakeRfiValidationRemoteDataSource(report),
+            ),
+          ],
+          child: const MaterialApp(
+            home: RfiValidationPreviewPage(longRfiId: '105'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final Text statusWidget = tester.widget<Text>(
+        find.text('Rejected (Actuals Cleared)'),
+      );
+      expect(statusWidget.style?.color, const Color(0xFFDC2626));
+
+      final Finder listScrollable = find
+          .descendant(
+            of: find.byType(ListView),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+
+      await tester.scrollUntilVisible(
+        find.text('Cleared from Activity By'),
+        300,
+        scrollable: listScrollable,
+      );
+      expect(
+        find.text('Reason for Clearing RFI from Activity'),
+        findsOneWidget,
+      );
+      expect(find.text('testing partial rfi radio button'), findsOneWidget);
+      expect(find.text('Cleared from Activity By'), findsOneWidget);
+      expect(find.text('Nihal'), findsOneWidget);
+
+      await tester.scrollUntilVisible(
+        find.byType(DataTable),
+        300,
+        scrollable: listScrollable,
+      );
+      final DataTable table = tester.widget<DataTable>(find.byType(DataTable));
+      final List<String> headers = table.columns
+          .map((DataColumn c) => (c.label as Text).data!)
+          .toList();
+      expect(headers, rfiValidationHistoryHeaders);
+      expect(find.text('DHARMENDRA KUMAR'), findsOneWidget);
+      expect(find.text('02-12-2026 09:36:04'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'RfiValidationPreviewPage hides cleared-actuals fields when null or blank',
+    (WidgetTester tester) async {
+      final RfiValidationReport report = RfiValidationReport.fromJson(
+        <String, dynamic>{
+          'reportDetails': <String, dynamic>{
+            'rfiId': 'RFI_1',
+            'rfiStatus': 'ACTIVE',
+            'clearActualsRejectedUserName': '',
+            'clearActualsRejectedReason': null,
+          },
+          'validationList': const <dynamic>[],
+        },
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: <Override>[
+            rfiValidationRemoteDataSourceProvider.overrideWithValue(
+              _FakeRfiValidationRemoteDataSource(report),
+            ),
+          ],
+          child: const MaterialApp(
+            home: RfiValidationPreviewPage(longRfiId: '105'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(
+        find.text('RFI Validation Details'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Reason for Clearing RFI from Activity'), findsNothing);
+      expect(find.text('Cleared from Activity By'), findsNothing);
+      expect(find.text('No validation history found.'), findsOneWidget);
+    },
+  );
 }

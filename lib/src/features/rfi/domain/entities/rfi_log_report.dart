@@ -1,3 +1,4 @@
+import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_validation_report.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/rfi_log_links.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/rfi_stored_file.dart';
 
@@ -9,6 +10,7 @@ class RfiLogReport {
     required this.checklistItems,
     required this.enclosurePaths,
     required this.attachmentPaths,
+    this.validationList = const <RfiValidationHistoryRow>[],
   });
 
   final RfiLogReportDetails details;
@@ -17,6 +19,7 @@ class RfiLogReport {
   final List<RfiLogChecklistItem> checklistItems;
   final List<String> enclosurePaths;
   final List<String> attachmentPaths;
+  final List<RfiValidationHistoryRow> validationList;
 
   bool get hasEnclosures =>
       enclosurePaths.isNotEmpty || attachmentPaths.isNotEmpty;
@@ -68,6 +71,15 @@ class RfiLogReport {
               .toList(growable: false),
       enclosurePaths: _paths(root['enclosures'] ?? details['enclosures']),
       attachmentPaths: _paths(details['attachments'] ?? root['attachments']),
+      validationList:
+          _asList(root['validationList'] ?? details['validationList'])
+              .whereType<Map>()
+              .map(
+                (Map item) => RfiValidationHistoryRow.fromJson(
+                  Map<String, dynamic>.from(item),
+                ),
+              )
+              .toList(growable: false),
     );
   }
 }
@@ -140,6 +152,8 @@ class RfiLogReportDetails {
     this.fieldCompactionPercentage = '',
     this.manpowerDeployment = '',
     this.mpDeploymentDetails = '',
+    this.clearActualsRejectedUserName = '',
+    this.clearActualsRejectedReason = '',
     this.isRfiReOpened = false,
   });
 
@@ -191,6 +205,8 @@ class RfiLogReportDetails {
   final String fieldCompactionPercentage;
   final String manpowerDeployment;
   final String mpDeploymentDetails;
+  final String clearActualsRejectedUserName;
+  final String clearActualsRejectedReason;
   final bool isRfiReOpened;
 
   /// Non-empty earthwork/blanketing inspection detail pairs for preview/PDF.
@@ -220,6 +236,9 @@ class RfiLogReportDetails {
     final String upper = rfiStatus.trim().toUpperCase();
     if (upper == 'REOPENED') {
       return 'REOPENED';
+    }
+    if (upper == 'REJECTED') {
+      return 'Rejected (Actuals Cleared)';
     }
     return rfiStatus.replaceAll('_', ' ');
   }
@@ -369,6 +388,8 @@ class RfiLogReportDetails {
       fieldCompactionPercentage: _text(json['fieldCompactionPercentage']),
       manpowerDeployment: _text(json['manpowerDeployment']),
       mpDeploymentDetails: _text(json['mpDeploymentDetails']),
+      clearActualsRejectedUserName: _text(json['clearActualsRejectedUserName']),
+      clearActualsRejectedReason: _text(json['clearActualsRejectedReason']),
       isRfiReOpened: _bool(json['isRfiReOpened'] ?? json['isRfiReopened']),
     );
   }

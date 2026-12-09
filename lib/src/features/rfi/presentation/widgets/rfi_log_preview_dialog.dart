@@ -10,6 +10,7 @@ import 'package:swr_pmis_mobile/src/core/widgets/app_dialog.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/data/datasources/rfi_log_remote_data_source.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/data/rfi_log_print.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_log_report.dart';
+import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_validation_report.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/rfi_log_links.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/rfi_stored_file.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/presentation/widgets/rfi_content_loader.dart';
@@ -298,6 +299,7 @@ class _RfiLogPreviewDialogState extends ConsumerState<RfiLogPreviewDialog> {
         'RFI Status',
         rfiLogDialogText(details.statusText),
         emphasize: details.statusText.isNotEmpty,
+        valueColor: _statusColor(details.statusText),
       ),
       _field(
         'Authority Engineer',
@@ -384,6 +386,16 @@ class _RfiLogPreviewDialogState extends ConsumerState<RfiLogPreviewDialog> {
         rfiLogDialogText(details.testStatus),
       ),
       _field('DyHod', rfiLogDialogText(details.dyHodUserName)),
+      if (details.clearActualsRejectedReason.isNotEmpty)
+        _field(
+          'Reason for Clearing RFI from Activity',
+          details.clearActualsRejectedReason,
+        ),
+      if (details.clearActualsRejectedUserName.isNotEmpty)
+        _field(
+          'Cleared from Activity By',
+          details.clearActualsRejectedUserName,
+        ),
       if (report.workDetails.isNotEmpty) ...<Widget>[
         const SizedBox(height: 8),
         _banner('Work Details'),
@@ -472,10 +484,30 @@ class _RfiLogPreviewDialogState extends ConsumerState<RfiLogPreviewDialog> {
         ),
       ],
       const SizedBox(height: 12),
-      _banner('Validation Status & Remarks'),
-      _field('Status', rfiLogDialogText(details.validationStatus)),
-      _field('Remarks', rfiLogDialogText(details.remarks)),
-      _field('Comment', rfiLogDialogText(details.validationComments)),
+      _banner('RFI Validation Details'),
+      if (report.validationList.isEmpty)
+        const Padding(
+          padding: EdgeInsets.only(bottom: 8),
+          child: Text('No validation history found.'),
+        )
+      else
+        _hTable(rfiValidationHistoryHeaders, <List<String>>[
+          for (int index = 0; index < report.validationList.length; index++)
+            report.validationList[index].toTableCells(
+              index,
+              format: (String value) => rfiLogDialogText(value),
+            ),
+        ]),
+      if (report.validationList.isEmpty &&
+          (details.validationStatus.isNotEmpty ||
+              details.remarks.isNotEmpty ||
+              details.validationComments.isNotEmpty)) ...<Widget>[
+        const SizedBox(height: 12),
+        _banner('Validation Status & Remarks'),
+        _field('Status', rfiLogDialogText(details.validationStatus)),
+        _field('Remarks', rfiLogDialogText(details.remarks)),
+        _field('Comment', rfiLogDialogText(details.validationComments)),
+      ],
       const SizedBox(height: 8),
       _banner('Contractor Inspection'),
       _storedLine(label: 'Contractor Selfie', path: details.selfieContractor),
@@ -515,7 +547,28 @@ class _RfiLogPreviewDialogState extends ConsumerState<RfiLogPreviewDialog> {
     ];
   }
 
-  Widget _field(String label, String value, {bool emphasize = false}) {
+  Color? _statusColor(String statusText) {
+    final String upper = statusText.trim().toUpperCase();
+    if (upper.isEmpty) {
+      return null;
+    }
+    if (upper == 'REJECTED (ACTUALS CLEARED)' ||
+        upper == 'REJECTED' ||
+        upper == 'DELETED') {
+      return const Color(0xFFDC2626);
+    }
+    if (upper == 'REOPENED') {
+      return const Color(0xFFEA580C);
+    }
+    return const Color(0xFF198754);
+  }
+
+  Widget _field(
+    String label,
+    String value, {
+    bool emphasize = false,
+    Color? valueColor,
+  }) {
     final AppPalette palette = AppPalette.of(context);
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
@@ -534,7 +587,7 @@ class _RfiLogPreviewDialogState extends ConsumerState<RfiLogPreviewDialog> {
             value,
             style: TextStyle(
               fontWeight: emphasize ? FontWeight.w800 : FontWeight.w600,
-              color: emphasize ? const Color(0xFF198754) : null,
+              color: valueColor ?? (emphasize ? const Color(0xFF198754) : null),
             ),
           ),
         ],
