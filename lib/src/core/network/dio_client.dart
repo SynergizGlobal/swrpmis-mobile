@@ -9,6 +9,7 @@ import 'package:swr_pmis_mobile/src/core/network/activity_register_api_path.dart
 import 'package:swr_pmis_mobile/src/core/network/auth_interceptor.dart';
 import 'package:swr_pmis_mobile/src/core/network/session_cookie_manager.dart';
 import 'package:swr_pmis_mobile/src/core/network/session_cookie_protection_interceptor.dart';
+import 'package:swr_pmis_mobile/src/core/network/tolerant_api_transformer.dart';
 import 'package:swr_pmis_mobile/src/core/network/user_friendly_error_message.dart';
 import 'package:swr_pmis_mobile/src/features/auth/presentation/providers/auth_token_provider.dart';
 
@@ -39,6 +40,7 @@ final dioProvider = Provider<Dio>((ref) {
       headers: const <String, String>{'Accept': 'application/json'},
     ),
   );
+  dio.transformer = TolerantApiTransformer();
 
   if (kDebugMode) {
     dio.interceptors.add(
