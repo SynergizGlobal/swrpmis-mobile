@@ -93,6 +93,15 @@ class ModuleCatalog {
       routePath: '/module/p6',
       group: ModuleGroup.updateForms,
     ),
+    AppModule(
+      id: 'activityregister',
+      title: 'Activity Register',
+      subtitle: 'P6 activities, revisions and actuals',
+      icon: Icons.playlist_add_check_rounded,
+      routeName: 'forms-activity-register',
+      routePath: '/module/activity-register',
+      group: ModuleGroup.updateForms,
+    ),
 
     AppModule(
       id: 'design',

@@ -510,6 +510,34 @@ class ApiConstants {
   static const String activitiesUpdateStructuresPath =
       '/ajax/getNewActivitiesUpdateStructures';
 
+  /// Update Forms → Execution & Monitoring → Activity Register.
+  static const String activityRegisterPermissionsPath =
+      '/api/activity-register/permissions';
+  static const String activityRegisterContractsPath =
+      '/api/activity-register/contracts';
+  static const String activityRegisterActivitiesPath =
+      '/api/activity-register/activities';
+  static const String activityRegisterUnitsPath =
+      '/api/activity-register/units';
+
+  static String activityRegisterActivityPath(int id) =>
+      '/api/activity-register/activities/$id';
+
+  static String activityRegisterActivityRfisPath(int id) =>
+      '/api/activity-register/activities/$id/rfis';
+
+  static String activityRegisterActivityRevisionsPath(int id) =>
+      '/api/activity-register/activities/$id/revisions';
+
+  static String activityRegisterDeletePath(int id) =>
+      '/api/activity-register/activities/$id/delete';
+
+  static String activityRegisterClearableRfisPath(int id) =>
+      '/api/activity-register/activities/$id/clearable-rfis';
+
+  static String activityRegisterClearActualsPath(int id) =>
+      '/api/activity-register/activities/$id/clear-actuals';
+
   /// Legacy ajax POST used by older Work RFI / Quality lookups.
   static const String activitiesUpdateComponentsPath =
       '/ajax/getNewActivitiesUpdateComponentsList';
