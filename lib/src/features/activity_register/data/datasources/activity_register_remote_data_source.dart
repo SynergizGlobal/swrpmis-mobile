@@ -4,7 +4,6 @@ import 'package:swr_pmis_mobile/src/core/constants/api_constants.dart';
 import 'package:swr_pmis_mobile/src/core/network/dio_client.dart';
 import 'package:swr_pmis_mobile/src/features/activity_register/domain/activity_register_models.dart';
 import 'package:swr_pmis_mobile/src/features/activity_register/domain/activity_register_parse.dart';
-import 'package:swr_pmis_mobile/src/features/rfi/domain/work_rfi_form.dart';
 
 final activityRegisterRemoteDataSourceProvider =
     Provider<ActivityRegisterRemoteDataSource>((ref) {
@@ -37,12 +36,7 @@ class ActivityRegisterRemoteDataSource {
       ApiConstants.structureTypesInActivitiesPath,
       data: <String, dynamic>{'contract_id_fk': contractId},
     );
-    return <ActivityRegisterOption>[
-      for (final WorkRfiOption option in parseWorkRfiStructureTypes(
-        response.data,
-      ))
-        ActivityRegisterOption(id: option.id, label: option.label),
-    ];
+    return parseActivityRegisterStructureTypes(response.data);
   }
 
   Future<List<ActivityRegisterOption>> fetchStructures({
@@ -56,15 +50,7 @@ class ActivityRegisterRemoteDataSource {
         'structure_type_fk': structureType,
       },
     );
-    // Activity Register `/activities` expects the structure display name
-    // (strip_chart_structure_id_fk), not an internal structure id.
-    return <ActivityRegisterOption>[
-      for (final WorkRfiOption option in parseWorkRfiStructures(response.data))
-        ActivityRegisterOption(
-          id: option.label.isNotEmpty ? option.label : option.id,
-          label: option.label.isNotEmpty ? option.label : option.id,
-        ),
-    ];
+    return parseActivityRegisterStructures(response.data);
   }
 
   Future<List<ActivityRow>> fetchActivities({
@@ -72,20 +58,13 @@ class ActivityRegisterRemoteDataSource {
     String structureType = '',
     String structure = '',
   }) async {
-    final Map<String, dynamic> query = <String, dynamic>{
-      'contractId': contractId.trim(),
-    };
-    final String type = structureType.trim();
-    final String structureName = structure.trim();
-    if (type.isNotEmpty) {
-      query['structureType'] = type;
-    }
-    if (structureName.isNotEmpty) {
-      query['structure'] = structureName;
-    }
     final Response<dynamic> response = await _dio.get<dynamic>(
       ApiConstants.activityRegisterActivitiesPath,
-      queryParameters: query,
+      queryParameters: buildActivityRegisterActivitiesQuery(
+        contractId: contractId,
+        structureType: structureType,
+        structure: structure,
+      ),
     );
     return parseActivityRegisterActivities(response.data);
   }

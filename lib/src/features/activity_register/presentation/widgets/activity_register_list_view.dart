@@ -291,20 +291,20 @@ class _ActivityRegisterListViewState
                           .read(activityRegisterControllerProvider.notifier)
                           .selectStructureType(id ?? '');
                     },
-                    onStructure: (String? id) {
+                    onStructure: (String? value) {
                       setState(() => _page = 1);
                       ref
                           .read(activityRegisterControllerProvider.notifier)
-                          .selectStructure(id ?? '');
+                          .selectStructure(value ?? '');
                     },
-                    onClear: () {
+                    onReset: () {
                       _search.clear();
                       setState(() => _page = 1);
                       ref
                           .read(activityRegisterControllerProvider.notifier)
                           .clearFilters();
                     },
-                    onLoad: state.query.canLoad && !state.loading
+                    onSearch: state.query.canLoad && !state.loading
                         ? _load
                         : null,
                   ),
@@ -317,8 +317,7 @@ class _ActivityRegisterListViewState
                     onChanged: _onSearchChanged,
                     decoration: InputDecoration(
                       isDense: true,
-                      hintText:
-                          'Search task code, component, component id, name, unit',
+                      hintText: 'Search..',
                       prefixIcon: const Icon(Icons.search_rounded, size: 20),
                       suffixIcon: _search.text.isEmpty
                           ? null
@@ -340,13 +339,14 @@ class _ActivityRegisterListViewState
         ],
       ),
       body: !state.snapshot.loaded && !state.loading
-          ? _CenteredMessage(
-              title: 'Load activities',
+          ? const _CenteredMessage(
+              title: 'Search activities',
               message:
-                  'Select Project and Contract, then tap Load. Structure Type and Structure are optional.',
+                  'Select Project and Contract, then tap Search. Structure Type and Structure are optional.',
             )
           : ActivityRegisterTable(
               rows: page.items,
+              startSerial: (page.page - 1) * page.pageSize,
               columns: activityRegisterTableColumns(
                 permissions: permissions,
                 onAction: _onAction,
@@ -385,8 +385,8 @@ class _FilterBar extends StatelessWidget {
     required this.onContract,
     required this.onStructureType,
     required this.onStructure,
-    required this.onClear,
-    required this.onLoad,
+    required this.onReset,
+    required this.onSearch,
   });
 
   final ActivityRegisterState state;
@@ -397,8 +397,8 @@ class _FilterBar extends StatelessWidget {
   final ValueChanged<String?> onContract;
   final ValueChanged<String?> onStructureType;
   final ValueChanged<String?> onStructure;
-  final VoidCallback onClear;
-  final VoidCallback? onLoad;
+  final VoidCallback onReset;
+  final VoidCallback? onSearch;
 
   @override
   Widget build(BuildContext context) {
@@ -414,10 +414,21 @@ class _FilterBar extends StatelessWidget {
       for (final ActivityRegisterOption row in state.snapshot.structureTypes)
         RfiFilterOption(id: row.id, label: row.label),
     ];
+    // Activities query uses structure display name; expose label as option id.
     final List<RfiFilterOption> structureOptions = <RfiFilterOption>[
       for (final ActivityRegisterOption row in state.snapshot.structures)
-        RfiFilterOption(id: row.id, label: row.label),
+        RfiFilterOption(
+          id: row.label.isNotEmpty ? row.label : row.id,
+          label: row.label.isNotEmpty ? row.label : row.id,
+        ),
     ];
+
+    final bool projectSelected = state.query.projectId.isNotEmpty;
+    final bool contractSelected = state.query.contractId.isNotEmpty;
+    final bool structureTypeSelected = state.query.structureType.isNotEmpty;
+    final bool contractEnabled = enabled && projectSelected;
+    final bool structureTypeEnabled = enabled && contractSelected;
+    final bool structureEnabled = enabled && structureTypeSelected;
 
     String? labelFor(List<RfiFilterOption> options, String id) {
       for (final RfiFilterOption option in options) {
@@ -428,6 +439,13 @@ class _FilterBar extends StatelessWidget {
       return id.isEmpty ? null : id;
     }
 
+    Widget maybeDisabled({required bool active, required Widget child}) {
+      if (active) {
+        return child;
+      }
+      return IgnorePointer(child: Opacity(opacity: 0.55, child: child));
+    }
+
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -436,7 +454,7 @@ class _FilterBar extends StatelessWidget {
           children: <Widget>[
             Expanded(
               child: RfiFilterField(
-                label: 'Project',
+                label: 'Project *',
                 value: labelFor(projectOptions, state.query.projectId),
                 options: projectOptions,
                 selectedId: state.query.projectId.isEmpty
@@ -452,19 +470,22 @@ class _FilterBar extends StatelessWidget {
             ),
             const SizedBox(width: 8),
             Expanded(
-              child: RfiFilterField(
-                label: 'Contract',
-                value: labelFor(contractOptions, state.query.contractId),
-                options: contractOptions,
-                selectedId: state.query.contractId.isEmpty
-                    ? null
-                    : state.query.contractId,
-                onClear: state.query.contractId.isEmpty || !enabled
-                    ? null
-                    : () => onContract(null),
-                onPick: enabled && state.query.projectId.isNotEmpty
-                    ? (RfiFilterOption option) => onContract(option.id)
-                    : (_) {},
+              child: maybeDisabled(
+                active: contractEnabled,
+                child: RfiFilterField(
+                  label: 'Contract *',
+                  value: labelFor(contractOptions, state.query.contractId),
+                  options: contractOptions,
+                  selectedId: state.query.contractId.isEmpty
+                      ? null
+                      : state.query.contractId,
+                  onClear: state.query.contractId.isEmpty || !contractEnabled
+                      ? null
+                      : () => onContract(null),
+                  onPick: contractEnabled
+                      ? (RfiFilterOption option) => onContract(option.id)
+                      : (_) {},
+                ),
               ),
             ),
           ],
@@ -473,67 +494,77 @@ class _FilterBar extends StatelessWidget {
         Row(
           children: <Widget>[
             Expanded(
-              child: RfiFilterField(
-                label: 'Structure Type',
-                value: labelFor(
-                  structureTypeOptions,
-                  state.query.structureType,
+              child: maybeDisabled(
+                active: structureTypeEnabled,
+                child: RfiFilterField(
+                  label: 'Structure Type',
+                  emptyLabel: 'All',
+                  value: labelFor(
+                    structureTypeOptions,
+                    state.query.structureType,
+                  ),
+                  options: structureTypeOptions,
+                  selectedId: state.query.structureType.isEmpty
+                      ? null
+                      : state.query.structureType,
+                  onClear:
+                      state.query.structureType.isEmpty || !structureTypeEnabled
+                      ? null
+                      : () => onStructureType(null),
+                  onPick: structureTypeEnabled
+                      ? (RfiFilterOption option) => onStructureType(option.id)
+                      : (_) {},
                 ),
-                options: structureTypeOptions,
-                selectedId: state.query.structureType.isEmpty
-                    ? null
-                    : state.query.structureType,
-                onClear: state.query.structureType.isEmpty || !enabled
-                    ? null
-                    : () => onStructureType(null),
-                onPick: enabled && state.query.contractId.isNotEmpty
-                    ? (RfiFilterOption option) => onStructureType(option.id)
-                    : (_) {},
               ),
             ),
             const SizedBox(width: 8),
             Expanded(
-              child: RfiFilterField(
-                label: 'Structure',
-                value: labelFor(structureOptions, state.query.structure),
-                options: structureOptions,
-                selectedId: state.query.structure.isEmpty
-                    ? null
-                    : state.query.structure,
-                onClear: state.query.structure.isEmpty || !enabled
-                    ? null
-                    : () => onStructure(null),
-                onPick: enabled && state.query.structureType.isNotEmpty
-                    ? (RfiFilterOption option) => onStructure(option.id)
-                    : (_) {},
+              child: maybeDisabled(
+                active: structureEnabled,
+                child: RfiFilterField(
+                  label: 'Structure',
+                  emptyLabel: 'All',
+                  value: labelFor(structureOptions, state.query.structure),
+                  options: structureOptions,
+                  selectedId: state.query.structure.isEmpty
+                      ? null
+                      : state.query.structure,
+                  onClear: state.query.structure.isEmpty || !structureEnabled
+                      ? null
+                      : () => onStructure(null),
+                  onPick: structureEnabled
+                      ? (RfiFilterOption option) => onStructure(option.id)
+                      : (_) {},
+                ),
               ),
             ),
           ],
         ),
         const SizedBox(height: 8),
-        // RfiFilterClearButton uses SizedBox.expand — needs tight bounds
-        // (same pattern as codes_manuals / RfiFilterGrid cell).
         SizedBox(
           height: AppTheme.fieldHeight,
           child: Row(
             children: <Widget>[
-              SizedBox(
-                width: 88,
-                child: RfiFilterClearButton(
-                  onPressed: enabled ? onClear : null,
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: onSearch,
+                  style: FilledButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    minimumSize: const Size(0, AppTheme.fieldHeight),
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                  ),
+                  icon: const Icon(Icons.search_rounded, size: 18),
+                  label: const Text('Search'),
                 ),
               ),
-              const Spacer(),
-              FilledButton.icon(
-                onPressed: onLoad,
-                style: FilledButton.styleFrom(
-                  visualDensity: VisualDensity.compact,
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  minimumSize: const Size(0, AppTheme.fieldHeight),
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
+              const SizedBox(width: 8),
+              SizedBox(
+                width: 96,
+                child: RfiFilterClearButton(
+                  label: 'Reset',
+                  onPressed: enabled ? onReset : null,
                 ),
-                icon: const Icon(Icons.download_rounded, size: 18),
-                label: const Text('Load'),
               ),
             ],
           ),

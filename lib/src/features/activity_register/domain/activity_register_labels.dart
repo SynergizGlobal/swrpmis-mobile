@@ -1,3 +1,8 @@
+import 'package:intl/intl.dart';
+
+final DateFormat _activityRegisterDate = DateFormat('dd-MMM-yyyy');
+final DateFormat _activityRegisterDateTime = DateFormat('dd-MMM-yyyy HH:mm');
+
 /// Display labels for linked / clearable RFI statuses (web Activity Register).
 String activityRegisterRfiStatusLabel(String status) {
   final String key = status.trim().toUpperCase();
@@ -39,6 +44,7 @@ String activityRegisterClearFateLabel({
   return 'Reject (Clear)';
 }
 
+/// Web list dates look like `28-Mar-2027`.
 String activityRegisterDisplayDate(String raw) {
   final String text = raw.trim();
   if (text.isEmpty) {
@@ -48,11 +54,10 @@ String activityRegisterDisplayDate(String raw) {
   if (parsed == null) {
     return text;
   }
-  final String day = parsed.day.toString().padLeft(2, '0');
-  final String month = parsed.month.toString().padLeft(2, '0');
-  return '$day/$month/${parsed.year}';
+  return _activityRegisterDate.format(parsed);
 }
 
+/// Web list timestamps look like `13-Aug-2026 12:53`.
 String activityRegisterDisplayDateTime(String raw) {
   final String text = raw.trim();
   if (text.isEmpty) {
@@ -62,11 +67,7 @@ String activityRegisterDisplayDateTime(String raw) {
   if (parsed == null) {
     return text;
   }
-  final String day = parsed.day.toString().padLeft(2, '0');
-  final String month = parsed.month.toString().padLeft(2, '0');
-  final String hour = parsed.hour.toString().padLeft(2, '0');
-  final String minute = parsed.minute.toString().padLeft(2, '0');
-  return '$day/$month/${parsed.year} $hour:$minute';
+  return _activityRegisterDateTime.format(parsed);
 }
 
 String activityRegisterDisplayValue(String? raw) {

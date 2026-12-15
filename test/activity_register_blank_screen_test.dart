@@ -36,13 +36,16 @@ void main() {
     await tester.pump();
   }
 
-  testWidgets('initial loading shows filters shell', (WidgetTester tester) async {
+  testWidgets('initial loading shows filters shell', (
+    WidgetTester tester,
+  ) async {
     await pumpState(tester, ActivityRegisterState.initial());
     expect(find.text('Activity Register'), findsOneWidget);
     expect(find.text('Filters'), findsOneWidget);
-    expect(find.text('Project'), findsOneWidget);
-    expect(find.text('Contract'), findsOneWidget);
-    expect(find.text('Load'), findsOneWidget);
+    expect(find.text('Project *'), findsOneWidget);
+    expect(find.text('Contract *'), findsOneWidget);
+    expect(find.text('Search'), findsOneWidget);
+    expect(find.text('Reset'), findsOneWidget);
   });
 
   testWidgets('canView false shows no access', (WidgetTester tester) async {
@@ -92,8 +95,9 @@ void main() {
       ),
     );
     expect(find.text('Filters'), findsOneWidget);
-    expect(find.text('Load activities'), findsOneWidget);
-    expect(find.text('Project'), findsOneWidget);
-    expect(find.text('Load'), findsOneWidget);
+    expect(find.text('Search activities'), findsOneWidget);
+    expect(find.text('Project *'), findsOneWidget);
+    expect(find.text('Search'), findsOneWidget);
+    expect(find.text('Reset'), findsOneWidget);
   });
 }

@@ -34,6 +34,7 @@ class ActivityRegisterContract {
   final String projectId;
   final String projectName;
 
+  /// Web label: `{contractId} - {contractShortName}`.
   String get contractLabel {
     if (contractShortName.isEmpty) {
       return contractId;
@@ -41,17 +42,15 @@ class ActivityRegisterContract {
     if (contractId.isEmpty) {
       return contractShortName;
     }
-    return '$contractId — $contractShortName';
+    return '$contractId - $contractShortName';
   }
 
+  /// Web Project dropdown shows [projectName] only.
   String get projectLabel {
-    if (projectName.isEmpty) {
-      return projectId;
-    }
-    if (projectId.isEmpty) {
+    if (projectName.isNotEmpty) {
       return projectName;
     }
-    return '$projectId — $projectName';
+    return projectId;
   }
 }
 

@@ -6,7 +6,7 @@ import 'package:swr_pmis_mobile/src/core/widgets/paged_table_column.dart';
 import 'package:swr_pmis_mobile/src/features/activity_register/domain/activity_register_labels.dart';
 import 'package:swr_pmis_mobile/src/features/activity_register/domain/activity_register_models.dart';
 
-enum ActivityRegisterAction { view, revisions, edit, delete, clearActuals }
+enum ActivityRegisterAction { view, edit, revisions, delete, clearActuals }
 
 class ActivityRegisterTableColumn {
   const ActivityRegisterTableColumn({
@@ -28,6 +28,11 @@ List<ActivityRegisterTableColumn> activityRegisterTableColumns({
   onAction,
 }) {
   return <ActivityRegisterTableColumn>[
+    const ActivityRegisterTableColumn(
+      label: 'S. No.',
+      minWidth: 56,
+      read: _serialPlaceholder,
+    ),
     ActivityRegisterTableColumn(
       label: 'Task Code',
       minWidth: 180,
@@ -56,40 +61,35 @@ List<ActivityRegisterTableColumn> activityRegisterTableColumns({
     ),
     const ActivityRegisterTableColumn(label: 'Unit', minWidth: 64, read: _unit),
     ActivityRegisterTableColumn(
-      label: 'Scope',
-      minWidth: 80,
+      label: 'Current Scope',
+      minWidth: 96,
       read: (ActivityRow row) => activityRegisterQuantityLabel(row.scope),
     ),
     ActivityRegisterTableColumn(
-      label: 'Completed',
-      minWidth: 90,
-      read: (ActivityRow row) => activityRegisterQuantityLabel(row.completed),
-    ),
-    ActivityRegisterTableColumn(
       label: 'BL Start',
-      minWidth: 96,
+      minWidth: 100,
       read: (ActivityRow row) => activityRegisterDisplayDate(row.baselineStart),
     ),
     ActivityRegisterTableColumn(
       label: 'BL Finish',
-      minWidth: 96,
+      minWidth: 100,
       read: (ActivityRow row) =>
           activityRegisterDisplayDate(row.baselineFinish),
     ),
     ActivityRegisterTableColumn(
       label: 'Exp. Start',
-      minWidth: 96,
+      minWidth: 100,
       read: (ActivityRow row) => activityRegisterDisplayDate(row.expectedStart),
     ),
     ActivityRegisterTableColumn(
       label: 'Exp. Finish',
-      minWidth: 96,
+      minWidth: 100,
       read: (ActivityRow row) =>
           activityRegisterDisplayDate(row.expectedFinish),
     ),
     ActivityRegisterTableColumn(
-      label: 'Last Updated',
-      minWidth: 120,
+      label: 'Last Updated On',
+      minWidth: 132,
       read: (ActivityRow row) =>
           activityRegisterDisplayDateTime(row.lastUpdatedOn),
     ),
@@ -116,6 +116,8 @@ List<ActivityRegisterTableColumn> activityRegisterTableColumns({
   ];
 }
 
+String _serialPlaceholder(ActivityRow row) => '';
+
 String _component(ActivityRow row) =>
     row.component.isEmpty ? '—' : row.component;
 
@@ -132,11 +134,13 @@ class ActivityRegisterTable extends StatelessWidget {
     super.key,
     required this.rows,
     required this.columns,
+    this.startSerial = 0,
     this.emptyMessage = 'No activities found.',
   });
 
   final List<ActivityRow> rows;
   final List<ActivityRegisterTableColumn> columns;
+  final int startSerial;
   final String emptyMessage;
 
   @override
@@ -165,30 +169,40 @@ class ActivityRegisterTable extends StatelessWidget {
         }
         final ActivityRow row = rows[index];
         final bool striped = index.isOdd;
+        final int serial = startSerial + index + 1;
         return ColoredBox(
           color: striped
               ? palette.borderSubtle.withValues(alpha: 0.35)
               : Colors.transparent,
           child: SizedBox(
-            height: 48,
+            height: 44,
             child: Row(
               children: <Widget>[
                 for (final ActivityRegisterTableColumn column in columns)
                   SizedBox(
                     width: column.minWidth,
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                      child:
-                          column.buildCell?.call(context, row) ??
-                          Text(
-                            column.read(row),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              height: 1.25,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      child: column.label == 'S. No.'
+                          ? Text(
+                              '$serial',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                height: 1.25,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            )
+                          : column.buildCell?.call(context, row) ??
+                                Text(
+                                  column.read(row),
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    height: 1.25,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
                     ),
                   ),
               ],
@@ -212,14 +226,14 @@ class _HeaderRow extends StatelessWidget {
     return ColoredBox(
       color: palette.kpiFill,
       child: SizedBox(
-        height: 42,
+        height: 40,
         child: Row(
           children: <Widget>[
             for (final ActivityRegisterTableColumn column in columns)
               SizedBox(
                 width: column.minWidth,
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
                   child: Text(
                     column.label,
                     maxLines: 2,
@@ -285,7 +299,7 @@ class _StatusChip extends StatelessWidget {
           borderRadius: BorderRadius.circular(6),
         ),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
           child: Text(
             label,
             style: TextStyle(
@@ -322,39 +336,66 @@ class _RowActions extends StatelessWidget {
         icon: const Icon(Icons.more_vert_rounded, size: 20),
         onSelected: (ActivityRegisterAction action) => onAction(row, action),
         itemBuilder: (BuildContext context) {
+          // Web order: View, Edit, See Revisions, Delete, Clear Actuals.
           return <PopupMenuEntry<ActivityRegisterAction>>[
             const PopupMenuItem<ActivityRegisterAction>(
               value: ActivityRegisterAction.view,
-              child: Text('View'),
-            ),
-            const PopupMenuItem<ActivityRegisterAction>(
-              value: ActivityRegisterAction.revisions,
-              child: Text('See Revisions'),
+              child: _ActionTile(
+                icon: Icons.visibility_outlined,
+                label: 'View',
+              ),
             ),
             if (permissions.canEdit)
               const PopupMenuItem<ActivityRegisterAction>(
                 value: ActivityRegisterAction.edit,
-                child: Text('Edit'),
+                child: _ActionTile(icon: Icons.edit_outlined, label: 'Edit'),
               ),
+            const PopupMenuItem<ActivityRegisterAction>(
+              value: ActivityRegisterAction.revisions,
+              child: _ActionTile(
+                icon: Icons.history_rounded,
+                label: 'See Revisions',
+              ),
+            ),
             if (permissions.canDelete)
               PopupMenuItem<ActivityRegisterAction>(
                 value: ActivityRegisterAction.delete,
                 enabled: row.canDelete,
-                child: Text(row.canDelete ? 'Delete' : 'Delete (has actuals)'),
+                child: const _ActionTile(
+                  icon: Icons.delete_outline_rounded,
+                  label: 'Delete',
+                ),
               ),
             if (permissions.canClearActuals)
               PopupMenuItem<ActivityRegisterAction>(
                 value: ActivityRegisterAction.clearActuals,
                 enabled: row.canClearActuals,
-                child: Text(
-                  row.canClearActuals
-                      ? 'Clear Actuals'
-                      : 'Clear Actuals (none)',
+                child: const _ActionTile(
+                  icon: Icons.sync_rounded,
+                  label: 'Clear Actuals',
                 ),
               ),
           ];
         },
       ),
+    );
+  }
+}
+
+class _ActionTile extends StatelessWidget {
+  const _ActionTile({required this.icon, required this.label});
+
+  final IconData icon;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: <Widget>[
+        Icon(icon, size: 18),
+        const SizedBox(width: 10),
+        Text(label),
+      ],
     );
   }
 }

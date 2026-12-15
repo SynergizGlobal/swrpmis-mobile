@@ -21,6 +21,134 @@ void main() {
     });
   });
 
+  group('contracts → projects grouping', () {
+    test('derives unique projects and contract labels like the web', () {
+      final List<ActivityRegisterContract>
+      contracts = parseActivityRegisterContracts(<Map<String, dynamic>>[
+        <String, dynamic>{
+          'contractId': 'P01EN01',
+          'contractShortName': 'New Broad gauge line Between KM 25.4 & KM 66.4',
+          'projectId': 'P01',
+          'projectName': 'Tumkuru - Chitradurga - Davangere New Line Project',
+        },
+        <String, dynamic>{
+          'contractId': 'P01EN02',
+          'contractShortName': 'Other package',
+          'projectId': 'P01',
+          'projectName': 'Tumkuru - Chitradurga - Davangere New Line Project',
+        },
+        <String, dynamic>{
+          'contractId': 'P02EN01',
+          'contractShortName': 'Bagalkot package',
+          'projectId': 'P02',
+          'projectName': 'Bagalkot–Kudachi New Railway Line',
+        },
+      ]);
+      expect(contracts, hasLength(3));
+      expect(
+        contracts.first.contractLabel,
+        'P01EN01 - New Broad gauge line Between KM 25.4 & KM 66.4',
+      );
+      expect(
+        contracts.first.projectLabel,
+        'Tumkuru - Chitradurga - Davangere New Line Project',
+      );
+
+      final ActivityRegisterSnapshot snapshot = ActivityRegisterSnapshot(
+        contracts: contracts,
+      );
+      final List<ActivityRegisterOption> projects = snapshot
+          .projectsFromContracts();
+      expect(projects, hasLength(2));
+      expect(projects.map((ActivityRegisterOption o) => o.id).toSet(), <String>{
+        'P01',
+        'P02',
+      });
+      expect(
+        projects.map((ActivityRegisterOption o) => o.label).toSet(),
+        <String>{
+          'Tumkuru - Chitradurga - Davangere New Line Project',
+          'Bagalkot–Kudachi New Railway Line',
+        },
+      );
+
+      final List<ActivityRegisterOption> forP01 = snapshot.contractsForProject(
+        'P01',
+      );
+      expect(forP01, hasLength(2));
+      expect(forP01.first.id, anyOf('P01EN01', 'P01EN02'));
+    });
+  });
+
+  group('structure parsers', () {
+    test('skips mostly-null structure_type rows', () {
+      final List<ActivityRegisterOption> types =
+          parseActivityRegisterStructureTypes(<Map<String, dynamic>>[
+            <String, dynamic>{'structure_type': null, 'other': 'noise'},
+            <String, dynamic>{'structure_type': 'Minor Bridge'},
+            <String, dynamic>{'structure_type': 'Minor Bridge'},
+            <String, dynamic>{'structure_type': 'ROB'},
+            <String, dynamic>{'structure_type': ''},
+          ]);
+      expect(
+        types.map((ActivityRegisterOption o) => o.label).toList(),
+        <String>['Minor Bridge', 'ROB'],
+      );
+    });
+
+    test('uses structure_id and strip_chart display name', () {
+      final List<ActivityRegisterOption> structures =
+          parseActivityRegisterStructures(<Map<String, dynamic>>[
+            <String, dynamic>{
+              'structure_id': null,
+              'strip_chart_structure_id_fk': null,
+            },
+            <String, dynamic>{
+              'structure_id': '112',
+              'strip_chart_structure_id_fk': 'MNB 112 CH 61154 (PSC Slab)',
+            },
+            <String, dynamic>{
+              'structure_id': '78',
+              'strip_chart_structure_id_fk': 'MNB 78 CH 49381 (PSC Slab)',
+            },
+          ]);
+      expect(structures, hasLength(2));
+      expect(structures.first.id, '112');
+      expect(structures.first.label, 'MNB 112 CH 61154 (PSC Slab)');
+      expect(structures[1].id, '78');
+      expect(structures[1].label, 'MNB 78 CH 49381 (PSC Slab)');
+    });
+  });
+
+  group('buildActivityRegisterActivitiesQuery', () {
+    test('sends contractId and optional structure display name', () {
+      expect(
+        buildActivityRegisterActivitiesQuery(contractId: 'P01EN01'),
+        <String, dynamic>{'contractId': 'P01EN01'},
+      );
+      expect(
+        buildActivityRegisterActivitiesQuery(
+          contractId: 'P01EN01',
+          structureType: 'Minor Bridge',
+          structure: 'MNB 112 CH 61154 (PSC Slab)',
+        ),
+        <String, dynamic>{
+          'contractId': 'P01EN01',
+          'structureType': 'Minor Bridge',
+          'structure': 'MNB 112 CH 61154 (PSC Slab)',
+        },
+      );
+      expect(
+        buildActivityRegisterActivitiesQuery(
+          contractId: ' P01EN01 ',
+          structureType: '  ',
+          structure: '',
+        ),
+        <String, dynamic>{'contractId': 'P01EN01'},
+      );
+    });
+  });
+
   group('parseActivityRegisterActivities', () {
     test('parses list row and derived progress fields', () {
       final List<ActivityRow> rows = parseActivityRegisterActivities(
@@ -118,6 +246,14 @@ void main() {
       expect(activityRegisterMatchesSearch(fields, 'rnf'), isFalse);
       expect(activityRegisterMatchesSearch(fields, '%'), isTrue);
       expect(activityRegisterMatchesSearch(fields, ''), isTrue);
+    });
+
+    test('formats list dates like the web', () {
+      expect(activityRegisterDisplayDate('2026-03-28'), '28-Mar-2026');
+      expect(
+        activityRegisterDisplayDateTime('2026-08-13T12:53:00'),
+        '13-Aug-2026 12:53',
+      );
     });
   });
 

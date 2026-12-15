@@ -32,6 +32,67 @@ List<ActivityRegisterContract> parseActivityRegisterContracts(dynamic data) {
   return out;
 }
 
+/// `POST /ajax/getStructureTypesInActivitiesUpdate` — read `structure_type`,
+/// skipping mostly-null rows.
+List<ActivityRegisterOption> parseActivityRegisterStructureTypes(dynamic data) {
+  final List<ActivityRegisterOption> out = <ActivityRegisterOption>[];
+  final Set<String> seen = <String>{};
+  for (final Map<String, dynamic> row in _listOfMaps(data)) {
+    final String type = _text(row['structure_type']);
+    if (type.isEmpty || !seen.add(type)) {
+      continue;
+    }
+    out.add(ActivityRegisterOption(id: type, label: type));
+  }
+  return out;
+}
+
+/// `POST /ajax/getNewActivitiesUpdateStructures` — id from `structure_id`,
+/// display from `strip_chart_structure_id_fk` (activities query uses display).
+List<ActivityRegisterOption> parseActivityRegisterStructures(dynamic data) {
+  final List<ActivityRegisterOption> out = <ActivityRegisterOption>[];
+  final Set<String> seen = <String>{};
+  for (final Map<String, dynamic> row in _listOfMaps(data)) {
+    final String id = _text(row['structure_id']);
+    final String label = _text(row['strip_chart_structure_id_fk']);
+    if (id.isEmpty && label.isEmpty) {
+      continue;
+    }
+    final String key = id.isNotEmpty ? id : label;
+    if (!seen.add(key)) {
+      continue;
+    }
+    out.add(
+      ActivityRegisterOption(
+        id: id.isNotEmpty ? id : label,
+        label: label.isNotEmpty ? label : id,
+      ),
+    );
+  }
+  return out;
+}
+
+/// Query params for `GET /api/activity-register/activities`.
+/// [structure] must be the structure **display name** when set (web behaviour).
+Map<String, dynamic> buildActivityRegisterActivitiesQuery({
+  required String contractId,
+  String structureType = '',
+  String structure = '',
+}) {
+  final Map<String, dynamic> query = <String, dynamic>{
+    'contractId': contractId.trim(),
+  };
+  final String type = structureType.trim();
+  final String structureName = structure.trim();
+  if (type.isNotEmpty) {
+    query['structureType'] = type;
+  }
+  if (structureName.isNotEmpty) {
+    query['structure'] = structureName;
+  }
+  return query;
+}
+
 List<ActivityRow> parseActivityRegisterActivities(dynamic data) {
   final List<ActivityRow> out = <ActivityRow>[];
   for (final Map<String, dynamic> row in _listOfMaps(data)) {
