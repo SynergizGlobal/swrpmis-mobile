@@ -9,8 +9,11 @@ import 'package:swr_pmis_mobile/src/core/network/user_friendly_error_message.dar
 import 'package:swr_pmis_mobile/src/core/widgets/app_dialog.dart';
 import 'package:swr_pmis_mobile/src/features/reports/data/activities_export_file.dart';
 import 'package:swr_pmis_mobile/src/features/reports/domain/entities/contract_detail_report.dart';
+import 'package:swr_pmis_mobile/src/features/reports/domain/entities/rfi_summary_report.dart';
 import 'package:swr_pmis_mobile/src/features/reports/presentation/providers/rfi_summary_report_provider.dart';
 import 'package:swr_pmis_mobile/src/features/reports/presentation/widgets/report_generating_dialog.dart';
+
+enum _RfiSummaryDownloadFormat { excel, pdf }
 
 class RfiSummaryReportPage extends ConsumerWidget {
   const RfiSummaryReportPage({super.key, this.title = 'RFI Summary Report'});
@@ -98,7 +101,14 @@ class RfiSummaryReportPage extends ConsumerWidget {
         state.loadingCategories ||
         state.loadingDateRange ||
         state.downloading;
-    final bool showDates = state.categoryId.isNotEmpty;
+    final bool showDates = state.showDateFilters;
+    const ButtonStyle compactButtonStyle = ButtonStyle(
+      minimumSize: WidgetStatePropertyAll<Size>(Size(0, 40)),
+      padding: WidgetStatePropertyAll<EdgeInsets>(
+        EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      ),
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    );
 
     return Scaffold(
       appBar: AppBar(
@@ -215,59 +225,62 @@ class RfiSummaryReportPage extends ConsumerWidget {
                     onTap: () => _pick(
                       context,
                       title: 'Select RFI category',
-                      options: state.categories,
-                      selectedId: state.categoryId,
+                      options: state.categoriesForPicker,
+                      selectedId: isRfiSummaryAllCategories(state.categoryId)
+                          ? rfiSummaryAllCategoriesId
+                          : state.categoryId,
                       onPicked: (String? id) => controller.setCategory(id),
                     ),
-                    onClear: state.categoryId.isEmpty
+                    onClear: isRfiSummaryAllCategories(state.categoryId)
                         ? null
-                        : () => controller.setCategory(null),
+                        : () =>
+                              controller.setCategory(rfiSummaryAllCategoriesId),
                   ),
-                  if (state.showSingleCategoryNote) ...<Widget>[
-                    const SizedBox(height: 6),
-                    Text(
-                      'Only one category is available, so All Categories is not needed.',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: palette.mutedText,
-                      ),
-                    ),
-                  ],
                   if (showDates) ...<Widget>[
-                    const SizedBox(height: 16),
-                    _PickerField(
-                      label: 'Date Of Submission From',
-                      hint: 'dd/mm/yyyy',
-                      value: state.fromDateLabel,
-                      enabled: !busy,
-                      trailingIcon: Icons.calendar_today_outlined,
-                      onTap: () => _pickDate(
-                        context,
-                        current: state.fromDate,
-                        min: state.dateRange?.minDate,
-                        max: state.dateRange?.maxDate,
-                        onPicked: controller.setFromDate,
-                      ),
-                      onClear: state.fromDate == null
-                          ? null
-                          : () => controller.setFromDate(null),
-                    ),
                     const SizedBox(height: 12),
-                    _PickerField(
-                      label: 'Date Of Submission To',
-                      hint: 'dd/mm/yyyy',
-                      value: state.toDateLabel,
-                      enabled: !busy,
-                      trailingIcon: Icons.calendar_today_outlined,
-                      onTap: () => _pickDate(
-                        context,
-                        current: state.toDate,
-                        min: state.dateRange?.minDate,
-                        max: state.dateRange?.maxDate,
-                        onPicked: controller.setToDate,
-                      ),
-                      onClear: state.toDate == null
-                          ? null
-                          : () => controller.setToDate(null),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Expanded(
+                          child: _PickerField(
+                            label: 'Date Of Submission From',
+                            hint: 'dd/mm/yyyy',
+                            value: state.fromDateLabel,
+                            enabled: !busy,
+                            trailingIcon: Icons.calendar_today_outlined,
+                            onTap: () => _pickDate(
+                              context,
+                              current: state.fromDate,
+                              min: state.dateRange?.minDate,
+                              max: state.dateRange?.maxDate,
+                              onPicked: controller.setFromDate,
+                            ),
+                            onClear: state.fromDate == null
+                                ? null
+                                : () => controller.setFromDate(null),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: _PickerField(
+                            label: 'Date Of Submission To',
+                            hint: 'dd/mm/yyyy',
+                            value: state.toDateLabel,
+                            enabled: !busy,
+                            trailingIcon: Icons.calendar_today_outlined,
+                            onTap: () => _pickDate(
+                              context,
+                              current: state.toDate,
+                              min: state.dateRange?.minDate,
+                              max: state.dateRange?.maxDate,
+                              onPicked: controller.setToDate,
+                            ),
+                            onClear: state.toDate == null
+                                ? null
+                                : () => controller.setToDate(null),
+                          ),
+                        ),
+                      ],
                     ),
                     if (state.dateRangeHint.isNotEmpty) ...<Widget>[
                       const SizedBox(height: 8),
@@ -280,22 +293,46 @@ class RfiSummaryReportPage extends ConsumerWidget {
                       ),
                     ],
                   ],
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 20),
                   Center(
                     child: Wrap(
-                      spacing: 10,
-                      runSpacing: 10,
+                      spacing: 8,
+                      runSpacing: 8,
                       alignment: WrapAlignment.center,
                       children: <Widget>[
                         OutlinedButton(
+                          style: compactButtonStyle,
                           onPressed: busy ? null : () => controller.reset(),
                           child: const Text('Reset'),
                         ),
                         FilledButton(
+                          style: compactButtonStyle,
                           onPressed: busy || !state.canDownload
                               ? null
-                              : () => _download(context, ref),
+                              : () => _download(
+                                  context,
+                                  ref,
+                                  format: _RfiSummaryDownloadFormat.excel,
+                                ),
                           child: const Text('Download Excel'),
+                        ),
+                        FilledButton(
+                          style: compactButtonStyle,
+                          onPressed: busy || !state.canDownload
+                              ? null
+                              : () => _download(
+                                  context,
+                                  ref,
+                                  format: _RfiSummaryDownloadFormat.pdf,
+                                ),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: <Widget>[
+                              Icon(Icons.picture_as_pdf_outlined, size: 18),
+                              SizedBox(width: 6),
+                              Text('Download PDF'),
+                            ],
+                          ),
                         ),
                       ],
                     ),
@@ -398,7 +435,11 @@ class RfiSummaryReportPage extends ConsumerWidget {
     }
   }
 
-  Future<void> _download(BuildContext context, WidgetRef ref) async {
+  Future<void> _download(
+    BuildContext context,
+    WidgetRef ref, {
+    required _RfiSummaryDownloadFormat format,
+  }) async {
     final RfiSummaryReportState state = ref.read(
       rfiSummaryReportControllerProvider,
     );
@@ -407,8 +448,7 @@ class RfiSummaryReportPage extends ConsumerWidget {
         context,
         variant: AppDialogVariant.warning,
         title: 'Required fields',
-        message:
-            'Please select Project, Contract, and RFI Category before downloading.',
+        message: 'Please select Project and Contract before downloading.',
       );
       return;
     }
@@ -426,12 +466,19 @@ class RfiSummaryReportPage extends ConsumerWidget {
       rfiSummaryReportControllerProvider.notifier,
     );
     try {
+      final Future<({Uint8List bytes, String fileName})> Function() action =
+          format == _RfiSummaryDownloadFormat.pdf
+          ? controller.downloadPdf
+          : controller.downloadExcel;
+      final bool isPdf = format == _RfiSummaryDownloadFormat.pdf;
       final ({Uint8List bytes, String fileName}) file =
           await runWithReportGeneratingDialog(
             context: context,
             title: 'Generating report',
-            message: 'Please wait while the Excel file is being prepared.',
-            action: controller.downloadExcel,
+            message: isPdf
+                ? 'Please wait while the PDF file is being prepared.'
+                : 'Please wait while the Excel file is being prepared.',
+            action: action,
           );
       if (!context.mounted) {
         return;
@@ -452,7 +499,9 @@ class RfiSummaryReportPage extends ConsumerWidget {
         context,
         variant: AppDialogVariant.success,
         title: 'Report ready',
-        message: 'RFI Summary Excel report generated and shared successfully.',
+        message: isPdf
+            ? 'RFI Summary PDF report generated and shared successfully.'
+            : 'RFI Summary Excel report generated and shared successfully.',
       );
     } on Object catch (error) {
       if (!context.mounted) {

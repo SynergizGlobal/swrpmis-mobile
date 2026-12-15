@@ -65,40 +65,75 @@ class RfiSummaryReportRemoteDataSource {
   Future<RfiSummaryDateRange> fetchDateRange({
     required String projectId,
     required String contractId,
-    required String rfiCategory,
   }) async {
     final Response<dynamic> response = await _dio.get<dynamic>(
       ApiConstants.rfiSummaryDateRangePath,
       queryParameters: <String, dynamic>{
         'projectId': projectId.trim(),
         'contractId': contractId.trim(),
-        'rfiCategory': rfiCategory.trim(),
         '_t': DateTime.now().millisecondsSinceEpoch,
       },
     );
     return RfiSummaryDateRange.fromJson(response.data);
   }
 
-  /// GET Excel bytes. Optional dates use `from` / `to` as `yyyy-MM-dd`.
+  /// GET Excel bytes. Optional dates use `dateFrom` / `dateTo` as `yyyy-MM-dd`.
   Future<({Uint8List bytes, String fileName})> downloadExcel({
     required String projectId,
     required String contractId,
-    required String rfiCategory,
-    String? from,
-    String? to,
+    required String categoryId,
+    String? dateFrom,
+    String? dateTo,
   }) async {
-    final String? fromYmd = _optionalYmd(from);
-    final String? toYmd = _optionalYmd(to);
+    return _downloadReport(
+      path: ApiConstants.rfiSummaryReportExcelPath,
+      projectId: projectId,
+      contractId: contractId,
+      categoryId: categoryId,
+      dateFrom: dateFrom,
+      dateTo: dateTo,
+      fallbackFileName: 'rfi_summary_report.xlsx',
+    );
+  }
+
+  /// GET PDF bytes. Same query parameters as [downloadExcel].
+  Future<({Uint8List bytes, String fileName})> downloadPdf({
+    required String projectId,
+    required String contractId,
+    required String categoryId,
+    String? dateFrom,
+    String? dateTo,
+  }) async {
+    return _downloadReport(
+      path: ApiConstants.rfiSummaryReportPdfPath,
+      projectId: projectId,
+      contractId: contractId,
+      categoryId: categoryId,
+      dateFrom: dateFrom,
+      dateTo: dateTo,
+      fallbackFileName: 'rfi_summary_report.pdf',
+    );
+  }
+
+  Future<({Uint8List bytes, String fileName})> _downloadReport({
+    required String path,
+    required String projectId,
+    required String contractId,
+    required String categoryId,
+    String? dateFrom,
+    String? dateTo,
+    required String fallbackFileName,
+  }) async {
     final Response<List<int>> response = await _dio.get<List<int>>(
-      ApiConstants.rfiSummaryReportExcelPath,
-      queryParameters: <String, dynamic>{
-        'projectId': projectId.trim(),
-        'contractId': contractId.trim(),
-        'rfiCategory': rfiCategory.trim(),
-        'from': ?fromYmd,
-        'to': ?toYmd,
-        '_t': DateTime.now().millisecondsSinceEpoch,
-      },
+      path,
+      queryParameters: buildRfiSummaryReportQueryParameters(
+        projectId: projectId,
+        contractId: contractId,
+        categoryId: categoryId,
+        dateFrom: dateFrom,
+        dateTo: dateTo,
+        cacheBusterMs: DateTime.now().millisecondsSinceEpoch,
+      ),
       options: Options(
         responseType: ResponseType.bytes,
         receiveTimeout: const Duration(minutes: 3),
@@ -112,17 +147,9 @@ class RfiSummaryReportRemoteDataSource {
       bytes: Uint8List.fromList(data),
       fileName: _fileNameFromResponse(
         response,
-        fallback: 'rfi_summary_report.xlsx',
+        fallback: fallbackFileName,
       ),
     );
-  }
-
-  String? _optionalYmd(String? raw) {
-    final String text = raw?.trim() ?? '';
-    if (text.isEmpty) {
-      return null;
-    }
-    return text;
   }
 
   String _fileNameFromResponse(

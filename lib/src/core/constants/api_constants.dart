@@ -395,6 +395,8 @@ class ApiConstants {
   static const String rfiSummaryDateRangePath = '/api/rfi-summary/date-range';
   static const String rfiSummaryReportExcelPath =
       '/api/rfi-summary/report/excel';
+  static const String rfiSummaryReportPdfPath =
+      '/api/rfi-summary/report/pdf';
 
   /// Reports → Issues → Pending Issues Report (formId 296 / issues-report).
   static const String pendingIssuesHodListPath =
