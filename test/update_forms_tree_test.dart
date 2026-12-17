@@ -73,6 +73,37 @@ void main() {
     expect(projects.children.single.webFormUrl, 'project');
   });
 
+  test(
+    'Activity Register nests under Execution & Monitoring when API lists it as orphan',
+    () {
+      final UpdateFormsTree tree = UpdateFormsTree.fromApi(
+        _executionWithActivityRegisterOrphan(),
+      );
+      expect(
+        tree.forms.map((FormMenuNode node) => node.formName),
+        isNot(contains('Activity Register')),
+      );
+
+      final FormMenuNode execution = tree.forms.single;
+      expect(execution.formName, 'Execution & Monitoring');
+      expect(execution.isExpandable, isTrue);
+      expect(
+        execution.children.map((FormMenuNode node) => node.formName),
+        contains('Activity Register'),
+      );
+
+      final FormMenuNode activity = execution.children.firstWhere(
+        (FormMenuNode node) => node.formName == 'Activity Register',
+      );
+      expect(activity.webFormUrl, 'activity-register');
+      expect(updateFormRouteName(activity), 'forms-activity-register');
+      expect(
+        ModuleCatalog.byRouteName('forms-activity-register')?.routePath,
+        '/module/activity-register',
+      );
+    },
+  );
+
   test('leaf route matches an existing module or stays unset', () {
     final UpdateFormsTree tree = UpdateFormsTree.fromApi(_sampleForms());
     final FormMenuNode projects = tree.forms.firstWhere(
@@ -361,6 +392,41 @@ void main() {
       isTrue,
     );
   });
+}
+
+List<Map<String, dynamic>> _executionWithActivityRegisterOrphan() {
+  return <Map<String, dynamic>>[
+    _form(
+      formId: 18,
+      formName: 'Execution & Monitoring',
+      webFormUrl: null,
+      mobileFormUrl: null,
+      priority: 4,
+      displayInMobile: 'No',
+      parentId: 18,
+      formsSubMenu: <Map<String, dynamic>>[
+        _form(
+          formId: 42,
+          formName: 'Structure P6 Updates',
+          webFormUrl: 'structure-p6-updates',
+          priority: 2,
+          parentId: 18,
+          parentName: 'Execution & Monitoring',
+        ),
+      ],
+    ),
+    _form(
+      formId: 1406,
+      formName: 'Activity Register',
+      webFormUrl: 'activity-register',
+      mobileFormUrl: null,
+      priority: 6,
+      displayInMobile: 'Yes',
+      parentId: 18,
+      formsSubMenu: null,
+      formsSubMenuLevel2: <Map<String, dynamic>>[],
+    ),
+  ];
 }
 
 List<Map<String, dynamic>> _qualityInspectionForms() {

@@ -12,6 +12,7 @@ class TablePaginationFooter extends StatelessWidget {
     required this.pageSize,
     required this.onPageChanged,
     required this.onPageSizeChanged,
+    this.showPageSize = true,
   });
 
   final String label;
@@ -21,6 +22,9 @@ class TablePaginationFooter extends StatelessWidget {
   final int pageSize;
   final ValueChanged<int> onPageChanged;
   final ValueChanged<int> onPageSizeChanged;
+
+  /// Page size also lives above some tables. Those screens hide this copy.
+  final bool showPageSize;
 
   @override
   Widget build(BuildContext context) {
@@ -63,13 +67,11 @@ class TablePaginationFooter extends StatelessWidget {
                 control: control,
                 status: status,
                 label: label,
+                showPageSize: showPageSize,
                 onPageSizeChanged: onPageSizeChanged,
               ),
               const SizedBox(height: 12),
-              SizedBox(
-                height: 1,
-                child: ColoredBox(color: colors.outline),
-              ),
+              SizedBox(height: 1, child: ColoredBox(color: colors.outline)),
               const SizedBox(height: 12),
               _PageNav(
                 page: page,
@@ -92,6 +94,7 @@ class _MetaBand extends StatelessWidget {
     required this.control,
     required this.status,
     required this.label,
+    required this.showPageSize,
     required this.onPageSizeChanged,
   });
 
@@ -100,20 +103,24 @@ class _MetaBand extends StatelessWidget {
   final TextStyle control;
   final TextStyle status;
   final String label;
+  final bool showPageSize;
   final ValueChanged<int> onPageSizeChanged;
 
   @override
   Widget build(BuildContext context) {
-    final Widget show = _ShowEntries(
-      pageSize: pageSize,
-      style: control,
-      onChanged: onPageSizeChanged,
-    );
     final Widget summary = Text(
       label,
       maxLines: 2,
       overflow: TextOverflow.ellipsis,
       style: status,
+    );
+    if (!showPageSize) {
+      return summary;
+    }
+    final Widget show = _ShowEntries(
+      pageSize: pageSize,
+      style: control,
+      onChanged: onPageSizeChanged,
     );
     final double maxWidth = width ?? double.infinity;
     // Dropdown chrome (border, padding, icon) is wider than plain text; keep
@@ -140,10 +147,7 @@ class _MetaBand extends StatelessWidget {
         show,
         const SizedBox(width: minGap),
         Flexible(
-          child: Align(
-            alignment: Alignment.centerRight,
-            child: summary,
-          ),
+          child: Align(alignment: Alignment.centerRight, child: summary),
         ),
       ],
     );

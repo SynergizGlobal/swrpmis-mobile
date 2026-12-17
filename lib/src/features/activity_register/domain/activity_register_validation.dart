@@ -2,6 +2,68 @@ import 'package:swr_pmis_mobile/src/features/activity_register/domain/activity_r
 
 const int activityRegisterReasonMaxLength = 500;
 
+const String activityRegisterNoChangesMessage = 'No changes made';
+
+/// `yyyy-MM-dd` from an activity-register date, keeping the API calendar day.
+String activityRegisterApiDay(String raw) {
+  final String text = raw.trim();
+  final Match? match = RegExp(r'^(\d{4}-\d{2}-\d{2})').firstMatch(text);
+  if (match == null) {
+    return text;
+  }
+  return match.group(1)!;
+}
+
+/// True when unit, scope, and expected dates match [original].
+///
+/// Reason is ignored. An unparseable scope counts as a change so validation
+/// can report it.
+bool activityRegisterEditFieldsUnchanged({
+  required ActivityRow original,
+  required String unit,
+  required String scopeText,
+  required String expectedStart,
+  required String expectedFinish,
+}) {
+  if (unit.trim().toLowerCase() != original.unit.trim().toLowerCase()) {
+    return false;
+  }
+  final double? scope = double.tryParse(scopeText.trim());
+  if (scope == null || !_sameNumber(original.scope, scope)) {
+    return false;
+  }
+  return activityRegisterApiDay(expectedStart) ==
+          activityRegisterApiDay(original.expectedStart) &&
+      activityRegisterApiDay(expectedFinish) ==
+          activityRegisterApiDay(original.expectedFinish);
+}
+
+/// PUT `/api/activity-register/activities/{id}` body.
+///
+/// [confirmUnitChange] is sent true only when completed quantity is already
+/// above zero, the unit changed, and the user confirmed.
+ActivityEditDraft buildActivityRegisterUpdateDraft({
+  required ActivityRow original,
+  required String unit,
+  required String scopeText,
+  required String expectedStart,
+  required String expectedFinish,
+  required String reason,
+  required bool confirmUnitChange,
+}) {
+  final bool unitChanged =
+      unit.trim().toLowerCase() != original.unit.trim().toLowerCase();
+  return ActivityEditDraft(
+    unit: unit.trim(),
+    scope: double.parse(scopeText.trim()),
+    expectedStart: activityRegisterApiDay(expectedStart),
+    expectedFinish: activityRegisterApiDay(expectedFinish),
+    reason: reason.trim(),
+    confirmUnitChange:
+        confirmUnitChange && unitChanged && original.completed > 0,
+  );
+}
+
 class ActivityRegisterValidationResult {
   const ActivityRegisterValidationResult.ok() : message = null;
 
@@ -82,11 +144,16 @@ ActivityRegisterValidationResult validateActivityEdit({
     );
   }
 
-  final bool datesChanged =
-      start != original.expectedStart.trim() ||
-      finish != original.expectedFinish.trim();
-  if (!scopeChanged && !unitChanged && !datesChanged) {
-    return const ActivityRegisterValidationResult.error('No changes made');
+  if (activityRegisterEditFieldsUnchanged(
+    original: original,
+    unit: trimmedUnit,
+    scopeText: scopeRaw,
+    expectedStart: start,
+    expectedFinish: finish,
+  )) {
+    return const ActivityRegisterValidationResult.error(
+      activityRegisterNoChangesMessage,
+    );
   }
 
   return const ActivityRegisterValidationResult.ok();

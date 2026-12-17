@@ -9,17 +9,18 @@ import 'package:swr_pmis_mobile/src/core/network/user_friendly_error_message.dar
 import 'package:swr_pmis_mobile/src/core/paging/table_page.dart';
 import 'package:swr_pmis_mobile/src/core/widgets/app_dialog.dart';
 import 'package:swr_pmis_mobile/src/core/widgets/app_filter_section.dart';
+import 'package:swr_pmis_mobile/src/core/widgets/app_fullscreen_loader.dart';
 import 'package:swr_pmis_mobile/src/core/widgets/paged_table_column.dart';
 import 'package:swr_pmis_mobile/src/core/widgets/table_pagination_footer.dart';
 import 'package:swr_pmis_mobile/src/features/activity_register/data/datasources/activity_register_remote_data_source.dart';
 import 'package:swr_pmis_mobile/src/features/activity_register/domain/activity_register_labels.dart';
 import 'package:swr_pmis_mobile/src/features/activity_register/domain/activity_register_models.dart';
 import 'package:swr_pmis_mobile/src/features/activity_register/presentation/pages/activity_register_clear_actuals_page.dart';
-import 'package:swr_pmis_mobile/src/features/activity_register/presentation/pages/activity_register_edit_page.dart';
-import 'package:swr_pmis_mobile/src/features/activity_register/presentation/pages/activity_register_revisions_page.dart';
-import 'package:swr_pmis_mobile/src/features/activity_register/presentation/pages/activity_register_view_page.dart';
 import 'package:swr_pmis_mobile/src/features/activity_register/presentation/providers/activity_register_provider.dart';
+import 'package:swr_pmis_mobile/src/features/activity_register/presentation/widgets/activity_register_cell_edit_sheet.dart';
 import 'package:swr_pmis_mobile/src/features/activity_register/presentation/widgets/activity_register_delete_dialog.dart';
+import 'package:swr_pmis_mobile/src/features/activity_register/presentation/widgets/activity_register_revisions_dialog.dart';
+import 'package:swr_pmis_mobile/src/features/activity_register/presentation/widgets/activity_register_view_dialog.dart';
 import 'package:swr_pmis_mobile/src/features/activity_register/presentation/widgets/activity_register_table.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_filter_option.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/presentation/widgets/rfi_content_loader.dart';
@@ -42,6 +43,7 @@ class _ActivityRegisterListViewState
   Timer? _searchDebounce;
   int _page = 1;
   int _pageSize = TablePage.defaultPageSize;
+  bool _blocking = false;
 
   @override
   void dispose() {
@@ -52,6 +54,7 @@ class _ActivityRegisterListViewState
 
   void _onSearchChanged(String value) {
     _searchDebounce?.cancel();
+    setState(() {});
     _searchDebounce = Timer(const Duration(milliseconds: 300), () {
       if (!mounted) {
         return;
@@ -66,24 +69,18 @@ class _ActivityRegisterListViewState
       context,
       variant: AppDialogVariant.error,
       title: title,
-      message: error is DioException
-          ? userFriendlyErrorMessage(error)
-          : error.toString(),
+      message: activityRegisterDialogMessage(error),
     );
   }
 
   Future<void> _onAction(ActivityRow row, ActivityRegisterAction action) async {
     switch (action) {
       case ActivityRegisterAction.view:
-        await context.push(
-          ActivityRegisterViewPage.locationFor(row.activityId),
-        );
+        await _openView(row);
       case ActivityRegisterAction.revisions:
-        await context.push(
-          ActivityRegisterRevisionsPage.locationFor(row.activityId),
-        );
+        await _openRevisions(row);
       case ActivityRegisterAction.edit:
-        await _openEdit(row);
+        await _editCell(row, ActivityRegisterCellField.unit);
       case ActivityRegisterAction.delete:
         await _delete(row);
       case ActivityRegisterAction.clearActuals:
@@ -98,35 +95,130 @@ class _ActivityRegisterListViewState
     }
   }
 
-  Future<void> _openEdit(ActivityRow row) async {
-    // Concurrent edit: reload before opening Edit (last-write-wins).
+  Future<T?> _loadBlocking<T>(Future<T> Function() load) async {
+    setState(() => _blocking = true);
     try {
-      final ActivityRow fresh = await ref
-          .read(activityRegisterRemoteDataSourceProvider)
-          .fetchActivity(row.activityId);
-      if (!mounted) {
-        return;
+      return await load();
+    } finally {
+      if (mounted) {
+        setState(() => _blocking = false);
       }
-      final Object? saved = await context.push<Object?>(
-        ActivityRegisterEditPage.locationFor(fresh.activityId),
-        extra: fresh,
+    }
+  }
+
+  Future<void> _openView(ActivityRow row) async {
+    final ActivityRegisterRemoteDataSource source = ref.read(
+      activityRegisterRemoteDataSourceProvider,
+    );
+    final List<Object>? results;
+    try {
+      results = await _loadBlocking(
+        () => Future.wait<Object>(<Future<Object>>[
+          source.fetchActivity(row.activityId),
+          source.fetchLinkedRfis(row.activityId),
+        ]),
       );
-      if (saved == true && mounted) {
-        await ref
-            .read(activityRegisterControllerProvider.notifier)
-            .reloadAfterMutation();
-      }
     } on Object catch (error) {
       if (!mounted) {
         return;
       }
-      await _showError('Unable to open Edit', error);
-      if (error is DioException && error.response?.statusCode == 404) {
-        await ref
-            .read(activityRegisterControllerProvider.notifier)
-            .reloadAfterMutation();
-      }
+      await _showError('Unable to view activity', error);
+      await _reloadIfMissing(error);
+      return;
     }
+    if (!mounted || results == null) {
+      return;
+    }
+    await showActivityRegisterViewDialog(
+      context,
+      activity: results[0] as ActivityRow,
+      rfis: results[1] as List<ActivityLinkedRfi>,
+    );
+  }
+
+  Future<void> _openRevisions(ActivityRow row) async {
+    final List<ActivityRevision>? revisions;
+    try {
+      revisions = await _loadBlocking(
+        () => ref
+            .read(activityRegisterRemoteDataSourceProvider)
+            .fetchRevisions(row.activityId),
+      );
+    } on Object catch (error) {
+      if (!mounted) {
+        return;
+      }
+      await _showError('Unable to load revisions', error);
+      await _reloadIfMissing(error);
+      return;
+    }
+    if (!mounted || revisions == null) {
+      return;
+    }
+    await showActivityRegisterRevisionsDialog(
+      context,
+      activity: row,
+      revisions: revisions,
+    );
+  }
+
+  Future<void> _reloadIfMissing(Object error) async {
+    if (!mounted) {
+      return;
+    }
+    if (error is DioException && error.response?.statusCode == 404) {
+      await ref
+          .read(activityRegisterControllerProvider.notifier)
+          .reloadAfterMutation();
+    }
+  }
+
+  /// Unit, scope, and expected-date icons open the same form.
+  Future<void> _editCell(ActivityRow row, ActivityRegisterCellField _) async {
+    if (!ref
+        .read(activityRegisterControllerProvider)
+        .snapshot
+        .permissions
+        .canEdit) {
+      return;
+    }
+    setState(() => _blocking = true);
+    final ActivityRegisterRemoteDataSource source = ref.read(
+      activityRegisterRemoteDataSourceProvider,
+    );
+    final List<String> units;
+    try {
+      units = await source.fetchUnits();
+    } on Object catch (error) {
+      if (!mounted) {
+        return;
+      }
+      setState(() => _blocking = false);
+      await _showError('Unable to edit', error);
+      return;
+    }
+    if (!mounted) {
+      return;
+    }
+    setState(() => _blocking = false);
+    final ActivityRegisterCellEditResult? result =
+        await showActivityRegisterCellEditSheet(
+          context,
+          row: row,
+          units: units,
+          onSave: (ActivityEditDraft draft) {
+            return source.updateActivity(
+              activityId: row.activityId,
+              draft: draft,
+            );
+          },
+        );
+    if (!mounted || result == null) {
+      return;
+    }
+    await ref
+        .read(activityRegisterControllerProvider.notifier)
+        .reloadAfterMutation();
   }
 
   Future<void> _delete(ActivityRow row) async {
@@ -142,7 +234,7 @@ class _ActivityRegisterListViewState
     }
     final String? message = await showActivityRegisterDeleteDialog(
       context,
-      taskCode: row.taskCode,
+      activity: row,
       onDelete: (String reason) {
         return ref
             .read(activityRegisterRemoteDataSourceProvider)
@@ -186,6 +278,17 @@ class _ActivityRegisterListViewState
     final ActivityRegisterState state = ref.watch(
       activityRegisterControllerProvider,
     );
+    // Initial state is loading before contracts exist, which used to build an
+    // empty table and then swap it for the search prompt when bootstrap ended.
+    final bool bootstrapping =
+        !state.bootstrapped ||
+        (state.loading &&
+            !state.snapshot.loaded &&
+            state.snapshot.contracts.isEmpty);
+    if (bootstrapping) {
+      return const AppFullscreenLoader();
+    }
+
     final ActivityRegisterPermissions permissions = state.snapshot.permissions;
 
     if (state.bootstrapped && state.error != null && !state.snapshot.loaded) {
@@ -193,9 +296,7 @@ class _ActivityRegisterListViewState
       if (!hasContracts) {
         return _CenteredMessage(
           title: 'Unable to open Activity Register',
-          message: state.error is DioException
-              ? userFriendlyErrorMessage(state.error! as DioException)
-              : state.error.toString(),
+          message: activityRegisterDialogMessage(state.error!),
           onRetry: () =>
               ref.read(activityRegisterControllerProvider.notifier).bootstrap(),
         );
@@ -240,19 +341,18 @@ class _ActivityRegisterListViewState
 
     final bool failedBootstrap =
         state.error != null && state.snapshot.contracts.isEmpty;
-    final bool showFooter =
-        state.snapshot.loaded && !state.loading && !failedBootstrap;
+    final bool showFooter = state.snapshot.loaded && !failedBootstrap;
     final List<ActivityRegisterOption> projects = state.snapshot
         .projectsFromContracts();
     final List<ActivityRegisterOption> contracts = state.snapshot
         .contractsForProject(state.query.projectId);
 
-    return PagedTableColumn(
+    final Widget shell = PagedTableColumn(
       header: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          RfiContentLoader(loading: state.loading || state.loadingFilters),
+          RfiContentLoader(loading: state.loadingFilters && !state.loading),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
             child: Column(
@@ -261,7 +361,6 @@ class _ActivityRegisterListViewState
               children: <Widget>[
                 AppFilterSection(
                   key: _filtersKey,
-                  initiallyExpanded: true,
                   activeCount: AppFilterSection.countActive(<String?>[
                     state.query.projectId,
                     state.query.contractId,
@@ -297,12 +396,15 @@ class _ActivityRegisterListViewState
                           .read(activityRegisterControllerProvider.notifier)
                           .selectStructure(value ?? '');
                     },
-                    onReset: () {
+                    onReset: () async {
                       _search.clear();
                       setState(() => _page = 1);
                       ref
                           .read(activityRegisterControllerProvider.notifier)
                           .clearFilters();
+                      await ref
+                          .read(activityRegisterControllerProvider.notifier)
+                          .bootstrap();
                     },
                     onSearch: state.query.canLoad && !state.loading
                         ? _load
@@ -311,26 +413,22 @@ class _ActivityRegisterListViewState
                 ),
                 if (state.snapshot.loaded) ...<Widget>[
                   const SizedBox(height: 8),
-                  TextField(
-                    controller: _search,
-                    textInputAction: TextInputAction.search,
-                    onChanged: _onSearchChanged,
-                    decoration: InputDecoration(
-                      isDense: true,
-                      hintText: 'Search..',
-                      prefixIcon: const Icon(Icons.search_rounded, size: 20),
-                      suffixIcon: _search.text.isEmpty
-                          ? null
-                          : IconButton(
-                              tooltip: 'Clear search',
-                              onPressed: () {
-                                _search.clear();
-                                _onSearchChanged('');
-                                setState(() {});
-                              },
-                              icon: const Icon(Icons.clear_rounded, size: 18),
-                            ),
-                    ),
+                  _ListToolbar(
+                    pageSize: _pageSize,
+                    searchController: _search,
+                    enabled: !state.loading,
+                    onPageSizeChanged: (int size) {
+                      setState(() {
+                        _pageSize = size;
+                        _page = 1;
+                      });
+                    },
+                    onSearchChanged: _onSearchChanged,
+                    onSearchClear: () {
+                      _search.clear();
+                      _onSearchChanged('');
+                      setState(() {});
+                    },
                   ),
                 ],
               ],
@@ -338,26 +436,32 @@ class _ActivityRegisterListViewState
           ),
         ],
       ),
-      body: !state.snapshot.loaded && !state.loading
-          ? const _CenteredMessage(
-              title: 'Search activities',
-              message:
-                  'Select Project and Contract, then tap Search. Structure Type and Structure are optional.',
-            )
-          : ActivityRegisterTable(
+      body: state.snapshot.loaded
+          ? ActivityRegisterTable(
               rows: page.items,
               startSerial: (page.page - 1) * page.pageSize,
               columns: activityRegisterTableColumns(
                 permissions: permissions,
                 onAction: _onAction,
+                onCellEdit: permissions.canEdit ? _editCell : null,
               ),
-              emptyMessage: state.loading
-                  ? 'Loading…'
-                  : 'No activities match the current filters.',
+              emptyMessage: 'No activities match the current filters.',
+            )
+          : state.loading
+          ? const AppFullscreenLoader()
+          : const _CenteredMessage(
+              title: 'Search activities',
+              message:
+                  'Select Project and Contract, then tap Search. Structure Type and Structure are optional.',
             ),
       footer: showFooter
           ? TablePaginationFooter(
-              label: page.label,
+              showPageSize: false,
+              label: activityRegisterEntriesLabel(
+                from: page.total == 0 ? 0 : page.start + 1,
+                to: page.end,
+                total: page.total,
+              ),
               total: page.total,
               page: page.page,
               pageCount: page.pageCount,
@@ -371,6 +475,147 @@ class _ActivityRegisterListViewState
               },
             )
           : null,
+    );
+    if (_blocking || (state.loading && state.snapshot.loaded)) {
+      return Stack(
+        fit: StackFit.expand,
+        children: <Widget>[shell, const AppFullscreenLoader.blocking()],
+      );
+    }
+    return shell;
+  }
+}
+
+class _ListToolbar extends StatelessWidget {
+  const _ListToolbar({
+    required this.pageSize,
+    required this.searchController,
+    required this.enabled,
+    required this.onPageSizeChanged,
+    required this.onSearchChanged,
+    required this.onSearchClear,
+  });
+
+  final int pageSize;
+  final TextEditingController searchController;
+  final bool enabled;
+  final ValueChanged<int> onPageSizeChanged;
+  final ValueChanged<String> onSearchChanged;
+  final VoidCallback onSearchClear;
+
+  @override
+  Widget build(BuildContext context) {
+    final int size = TablePage.pageSizes.contains(pageSize)
+        ? pageSize
+        : TablePage.defaultPageSize;
+    final TextStyle control =
+        Theme.of(
+          context,
+        ).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w700) ??
+        const TextStyle(fontWeight: FontWeight.w700, fontSize: 12);
+    final ColorScheme colors = Theme.of(context).colorScheme;
+
+    return IgnorePointer(
+      ignoring: !enabled,
+      child: Opacity(
+        opacity: enabled ? 1 : 0.6,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: <Widget>[
+            _ShowEntries(
+              pageSize: size,
+              style: control,
+              onChanged: onPageSizeChanged,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: TextField(
+                controller: searchController,
+                textInputAction: TextInputAction.search,
+                onChanged: onSearchChanged,
+                decoration: InputDecoration(
+                  isDense: true,
+                  hintText: 'Search..',
+                  prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                  suffixIcon: searchController.text.isEmpty
+                      ? null
+                      : IconButton(
+                          tooltip: 'Clear search',
+                          onPressed: onSearchClear,
+                          icon: const Icon(Icons.clear_rounded, size: 18),
+                        ),
+                  filled: true,
+                  fillColor: AppPalette.of(context).fieldFill,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: BorderSide(color: colors.outline),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: BorderSide(color: colors.outline),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ShowEntries extends StatelessWidget {
+  const _ShowEntries({
+    required this.pageSize,
+    required this.style,
+    required this.onChanged,
+  });
+
+  final int pageSize;
+  final TextStyle style;
+  final ValueChanged<int> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        Text('Show', style: style),
+        const SizedBox(width: 4),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            border: Border.all(color: colors.outline),
+            borderRadius: BorderRadius.circular(8),
+            color: AppPalette.of(context).fieldFill,
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            child: DropdownButtonHideUnderline(
+              child: DropdownButton<int>(
+                value: pageSize,
+                isDense: true,
+                iconSize: 18,
+                style: style,
+                items: <DropdownMenuItem<int>>[
+                  for (final int entrySize in TablePage.pageSizes)
+                    DropdownMenuItem<int>(
+                      value: entrySize,
+                      child: Text('$entrySize'),
+                    ),
+                ],
+                onChanged: (int? next) {
+                  if (next != null && next != pageSize) {
+                    onChanged(next);
+                  }
+                },
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 4),
+        Text('entries', style: style),
+      ],
     );
   }
 }
@@ -397,7 +642,7 @@ class _FilterBar extends StatelessWidget {
   final ValueChanged<String?> onContract;
   final ValueChanged<String?> onStructureType;
   final ValueChanged<String?> onStructure;
-  final VoidCallback onReset;
+  final Future<void> Function() onReset;
   final VoidCallback? onSearch;
 
   @override
@@ -563,7 +808,7 @@ class _FilterBar extends StatelessWidget {
                 width: 96,
                 child: RfiFilterClearButton(
                   label: 'Reset',
-                  onPressed: enabled ? onReset : null,
+                  onPressed: enabled ? () => onReset() : null,
                 ),
               ),
             ],

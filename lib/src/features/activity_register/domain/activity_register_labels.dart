@@ -1,4 +1,5 @@
 import 'package:intl/intl.dart';
+import 'package:swr_pmis_mobile/src/features/activity_register/domain/activity_register_models.dart';
 
 final DateFormat _activityRegisterDate = DateFormat('dd-MMM-yyyy');
 final DateFormat _activityRegisterDateTime = DateFormat('dd-MMM-yyyy HH:mm');
@@ -90,6 +91,127 @@ String activityRegisterQuantityLabel(num? value, {int decimals = 2}) {
     return '—';
   }
   return value.toStringAsFixed(decimals);
+}
+
+/// Web list scope, for example 2362.5 → `2,362.5`.
+String activityRegisterScopeLabel(num? value) {
+  if (value == null) {
+    return '—';
+  }
+  final bool negative = value < 0;
+  final String fixed = (negative ? -value : value).toStringAsFixed(3);
+  final int dot = fixed.indexOf('.');
+  final String whole = dot < 0 ? fixed : fixed.substring(0, dot);
+  final String fraction = dot < 0
+      ? ''
+      : fixed.substring(dot + 1).replaceFirst(RegExp(r'0+$'), '');
+  final StringBuffer grouped = StringBuffer();
+  for (int index = 0; index < whole.length; index++) {
+    final int remaining = whole.length - index;
+    if (index > 0 && remaining % 3 == 0) {
+      grouped.write(',');
+    }
+    grouped.write(whole[index]);
+  }
+  if (fraction.isNotEmpty) {
+    grouped
+      ..write('.')
+      ..write(fraction);
+  }
+  final String text = grouped.toString();
+  return negative ? '-$text' : text;
+}
+
+/// Web dialogs show a hyphen when a value is missing.
+String activityRegisterShownText(String? raw) {
+  final String text = (raw ?? '').trim();
+  if (text.isEmpty || text == '—' || text.toLowerCase() == 'null') {
+    return '-';
+  }
+  return text;
+}
+
+String activityRegisterShownDate(String raw) {
+  return activityRegisterShownText(activityRegisterDisplayDate(raw));
+}
+
+String activityRegisterShownDateTime(String raw) {
+  return activityRegisterShownText(activityRegisterDisplayDateTime(raw));
+}
+
+/// Audit values stay as returned text. Strings that are ISO dates are formatted.
+String activityRegisterShownValue(String? raw) {
+  return activityRegisterShownText(activityRegisterDisplayValue(raw));
+}
+
+/// Grouped scope, or `-` when the API sent null.
+String activityRegisterShownScope(num? value) {
+  if (value == null) {
+    return '-';
+  }
+  return activityRegisterScopeLabel(value);
+}
+
+/// `0.00 %`. Uses [ActivityRow.completionPercent] (0 when scope is empty).
+String activityRegisterCompletionLabel(ActivityRow activity) {
+  return '${activity.completionPercent.toStringAsFixed(2)} %';
+}
+
+/// `2,362.7 Cum`. A missing unit is omitted.
+String activityRegisterQuantityWithUnit(num value, String unit) {
+  final String amount = activityRegisterScopeLabel(value);
+  final String trimmed = unit.trim();
+  if (trimmed.isEmpty) {
+    return amount;
+  }
+  return '$amount $trimmed';
+}
+
+/// `Blanketing (CH 25400 to CH 26000)`.
+String activityRegisterComponentSummary({
+  required String component,
+  required String componentId,
+}) {
+  final String name = component.trim();
+  final String id = componentId.trim();
+  if (name.isEmpty && id.isEmpty) {
+    return '-';
+  }
+  if (id.isEmpty) {
+    return name;
+  }
+  if (name.isEmpty) {
+    return id;
+  }
+  return '$name ($id)';
+}
+
+/// Scope text for the edit field: no thousands separators or trailing zeros.
+String activityRegisterScopeInput(num? value) {
+  if (value == null) {
+    return '';
+  }
+  final String raw = value.toString();
+  if (raw.contains('e') || raw.contains('E') || !raw.contains('.')) {
+    return raw;
+  }
+  String text = raw.replaceFirst(RegExp(r'0+$'), '');
+  if (text.endsWith('.')) {
+    text = text.substring(0, text.length - 1);
+  }
+  return text;
+}
+
+/// Web footer, for example `Showing 1 – 10 of 4915 entries`.
+String activityRegisterEntriesLabel({
+  required int from,
+  required int to,
+  required int total,
+}) {
+  if (total <= 0) {
+    return 'Showing 0 – 0 of 0 entries';
+  }
+  return 'Showing $from – $to of $total entries';
 }
 
 bool activityRegisterMatchesSearch(ActivitySearchFields fields, String query) {

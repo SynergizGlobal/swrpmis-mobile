@@ -8,6 +8,7 @@ import 'package:swr_pmis_mobile/src/core/network/user_friendly_error_message.dar
 import 'package:swr_pmis_mobile/src/core/widgets/app_button_lottie.dart';
 import 'package:swr_pmis_mobile/src/core/widgets/app_dialog.dart';
 import 'package:swr_pmis_mobile/src/features/activity_register/data/datasources/activity_register_remote_data_source.dart';
+import 'package:swr_pmis_mobile/src/features/activity_register/domain/activity_register_labels.dart';
 import 'package:swr_pmis_mobile/src/features/activity_register/domain/activity_register_models.dart';
 import 'package:swr_pmis_mobile/src/features/activity_register/domain/activity_register_validation.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/presentation/widgets/rfi_content_loader.dart';
@@ -86,7 +87,7 @@ class _ActivityRegisterEditPageState
         _original = activity;
         _units = unitOptions;
         _unit = activity.unit.isEmpty ? null : activity.unit;
-        _scope.text = activity.scope?.toString() ?? '';
+        _scope.text = activityRegisterScopeInput(activity.scope);
         _expectedStart = DateTime.tryParse(activity.expectedStart);
         _expectedFinish = DateTime.tryParse(activity.expectedFinish);
         _confirmUnitChange = false;
@@ -167,12 +168,13 @@ class _ActivityRegisterEditPageState
           .read(activityRegisterRemoteDataSourceProvider)
           .updateActivity(
             activityId: original.activityId,
-            draft: ActivityEditDraft(
-              unit: (_unit ?? '').trim(),
-              scope: double.parse(_scope.text.trim()),
+            draft: buildActivityRegisterUpdateDraft(
+              original: original,
+              unit: _unit ?? '',
+              scopeText: _scope.text,
               expectedStart: _apiDate.format(_expectedStart!),
               expectedFinish: _apiDate.format(_expectedFinish!),
-              reason: _reason.text.trim(),
+              reason: _reason.text,
               confirmUnitChange: _confirmUnitChange,
             ),
           );
@@ -197,9 +199,7 @@ class _ActivityRegisterEditPageState
         context,
         variant: AppDialogVariant.error,
         title: 'Unable to save',
-        message: error is DioException
-            ? userFriendlyErrorMessage(error)
-            : error.toString(),
+        message: activityRegisterDialogMessage(error),
       );
     }
   }

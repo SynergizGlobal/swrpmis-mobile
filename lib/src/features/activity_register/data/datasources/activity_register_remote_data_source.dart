@@ -114,7 +114,7 @@ class ActivityRegisterRemoteDataSource {
   }) async {
     final Response<dynamic> response = await _dio.post<dynamic>(
       ApiConstants.activityRegisterDeletePath(activityId),
-      data: <String, dynamic>{'reason': reason.trim()},
+      data: buildActivityRegisterDeleteBody(reason),
     );
     return parseActivityRegisterMessage(
       response.data,

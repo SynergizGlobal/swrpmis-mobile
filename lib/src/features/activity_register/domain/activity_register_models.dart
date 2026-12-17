@@ -106,6 +106,7 @@ class ActivityRow {
   final String structureType;
   final String structure;
 
+  /// Guide: completed / scope × 100. Zero when scope is missing or not positive.
   double get completionPercent {
     final double? total = scope;
     if (total == null || total <= 0) {
@@ -114,6 +115,7 @@ class ActivityRow {
     return (completed / total) * 100;
   }
 
+  /// Guide: scope − completed, never below zero. Zero when scope is missing.
   double get balance {
     final double? total = scope;
     if (total == null) {
@@ -184,6 +186,37 @@ class ActivityRevision {
   final String action;
   final List<ActivityRevisionChange> changes;
   final String reason;
+}
+
+/// One audit-table row. A revision with several [ActivityRevision.changes]
+/// becomes several lines that repeat rev, date, user, and reason.
+class ActivityRevisionLine {
+  const ActivityRevisionLine({
+    required this.revisionNo,
+    required this.changedAt,
+    required this.changedBy,
+    required this.field,
+    required this.previousValue,
+    required this.revisedValue,
+    required this.reason,
+    required this.newest,
+  });
+
+  final int revisionNo;
+  final String changedAt;
+  final String changedBy;
+  final String field;
+  final String previousValue;
+  final String revisedValue;
+  final String reason;
+  final bool newest;
+
+  String get revLabel => 'R$revisionNo';
+}
+
+/// POST `/api/activity-register/activities/{id}/delete`.
+Map<String, dynamic> buildActivityRegisterDeleteBody(String reason) {
+  return <String, dynamic>{'reason': reason.trim()};
 }
 
 class ActivityClearableRfi {

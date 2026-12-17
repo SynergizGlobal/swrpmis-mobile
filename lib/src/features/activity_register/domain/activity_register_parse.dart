@@ -174,6 +174,51 @@ List<ActivityRevision> parseActivityRegisterRevisions(dynamic data) {
   return out;
 }
 
+/// Newest [ActivityRevision.revisionNo] first, one line per change.
+///
+/// An empty `changes` list still yields one line so the revision is visible.
+/// CREATE with no changes uses the field label "Initial Creation".
+List<ActivityRevisionLine> flattenActivityRegisterRevisions(
+  List<ActivityRevision> revisions,
+) {
+  final List<ActivityRevision> sorted = List<ActivityRevision>.of(revisions)
+    ..sort(
+      (ActivityRevision a, ActivityRevision b) =>
+          b.revisionNo.compareTo(a.revisionNo),
+    );
+  final int? newestNo = sorted.isEmpty ? null : sorted.first.revisionNo;
+  final List<ActivityRevisionLine> lines = <ActivityRevisionLine>[];
+  for (final ActivityRevision revision in sorted) {
+    final List<ActivityRevisionChange> changes = revision.changes.isEmpty
+        ? <ActivityRevisionChange>[
+            ActivityRevisionChange(
+              field: revision.action.trim().toUpperCase() == 'CREATE'
+                  ? 'Initial Creation'
+                  : '',
+              oldValue: '',
+              newValue: '',
+            ),
+          ]
+        : revision.changes;
+    final bool newest = revision.revisionNo == newestNo;
+    for (final ActivityRevisionChange change in changes) {
+      lines.add(
+        ActivityRevisionLine(
+          revisionNo: revision.revisionNo,
+          changedAt: revision.changedAt,
+          changedBy: revision.changedBy,
+          field: change.field,
+          previousValue: change.oldValue,
+          revisedValue: change.newValue,
+          reason: revision.reason,
+          newest: newest,
+        ),
+      );
+    }
+  }
+  return lines;
+}
+
 List<String> parseActivityRegisterUnits(dynamic data) {
   if (data is List) {
     final List<String> out = <String>[];

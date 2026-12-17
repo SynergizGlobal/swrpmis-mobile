@@ -8,6 +8,8 @@ import 'package:swr_pmis_mobile/src/features/activity_register/domain/activity_r
 
 enum ActivityRegisterAction { view, edit, revisions, delete, clearActuals }
 
+enum ActivityRegisterCellField { unit, scope, expectedStart, expectedFinish }
+
 class ActivityRegisterTableColumn {
   const ActivityRegisterTableColumn({
     required this.label,
@@ -26,7 +28,13 @@ List<ActivityRegisterTableColumn> activityRegisterTableColumns({
   required ActivityRegisterPermissions permissions,
   required void Function(ActivityRow row, ActivityRegisterAction action)
   onAction,
+  void Function(ActivityRow row, ActivityRegisterCellField field)? onCellEdit,
 }) {
+  final bool canEditCell = permissions.canEdit && onCellEdit != null;
+  void edit(ActivityRow row, ActivityRegisterCellField field) {
+    onCellEdit?.call(row, field);
+  }
+
   return <ActivityRegisterTableColumn>[
     const ActivityRegisterTableColumn(
       label: 'S. No.',
@@ -51,7 +59,7 @@ List<ActivityRegisterTableColumn> activityRegisterTableColumns({
     ),
     const ActivityRegisterTableColumn(
       label: 'Component Id',
-      minWidth: 120,
+      minWidth: 168,
       read: _componentId,
     ),
     const ActivityRegisterTableColumn(
@@ -59,37 +67,81 @@ List<ActivityRegisterTableColumn> activityRegisterTableColumns({
       minWidth: 160,
       read: _activityName,
     ),
-    const ActivityRegisterTableColumn(label: 'Unit', minWidth: 64, read: _unit),
+    ActivityRegisterTableColumn(
+      label: 'Unit',
+      minWidth: 88,
+      read: _unit,
+      buildCell: (BuildContext context, ActivityRow row) {
+        return _ValueIconCell(
+          label: _unit(row),
+          icon: canEditCell ? Icons.edit_outlined : null,
+          tooltip: 'Edit unit',
+          onPressed: canEditCell
+              ? () => edit(row, ActivityRegisterCellField.unit)
+              : null,
+        );
+      },
+    ),
     ActivityRegisterTableColumn(
       label: 'Current Scope',
-      minWidth: 96,
-      read: (ActivityRow row) => activityRegisterQuantityLabel(row.scope),
+      minWidth: 128,
+      read: (ActivityRow row) => activityRegisterScopeLabel(row.scope),
+      buildCell: (BuildContext context, ActivityRow row) {
+        return _ValueIconCell(
+          label: activityRegisterScopeLabel(row.scope),
+          icon: canEditCell ? Icons.edit_outlined : null,
+          tooltip: 'Edit current scope',
+          onPressed: canEditCell
+              ? () => edit(row, ActivityRegisterCellField.scope)
+              : null,
+        );
+      },
     ),
     ActivityRegisterTableColumn(
       label: 'BL Start',
-      minWidth: 100,
+      minWidth: 108,
       read: (ActivityRow row) => activityRegisterDisplayDate(row.baselineStart),
     ),
     ActivityRegisterTableColumn(
       label: 'BL Finish',
-      minWidth: 100,
+      minWidth: 108,
       read: (ActivityRow row) =>
           activityRegisterDisplayDate(row.baselineFinish),
     ),
     ActivityRegisterTableColumn(
       label: 'Exp. Start',
-      minWidth: 100,
+      minWidth: 140,
       read: (ActivityRow row) => activityRegisterDisplayDate(row.expectedStart),
+      buildCell: (BuildContext context, ActivityRow row) {
+        return _ValueIconCell(
+          label: activityRegisterDisplayDate(row.expectedStart),
+          icon: canEditCell ? Icons.calendar_today_outlined : null,
+          tooltip: 'Edit expected start',
+          onPressed: canEditCell
+              ? () => edit(row, ActivityRegisterCellField.expectedStart)
+              : null,
+        );
+      },
     ),
     ActivityRegisterTableColumn(
       label: 'Exp. Finish',
-      minWidth: 100,
+      minWidth: 140,
       read: (ActivityRow row) =>
           activityRegisterDisplayDate(row.expectedFinish),
+      buildCell: (BuildContext context, ActivityRow row) {
+        return _ValueIconCell(
+          label: activityRegisterDisplayDate(row.expectedFinish),
+          icon: canEditCell ? Icons.calendar_today_outlined : null,
+          tooltip: 'Edit expected finish',
+          onPressed: canEditCell
+              ? () => edit(row, ActivityRegisterCellField.expectedFinish)
+              : null,
+        );
+      },
     ),
     ActivityRegisterTableColumn(
       label: 'Last Updated On',
-      minWidth: 132,
+      minWidth: 156,
       read: (ActivityRow row) =>
           activityRegisterDisplayDateTime(row.lastUpdatedOn),
     ),
@@ -103,7 +155,7 @@ List<ActivityRegisterTableColumn> activityRegisterTableColumns({
     ),
     ActivityRegisterTableColumn(
       label: 'Actions',
-      minWidth: 72,
+      minWidth: 56,
       read: (_) => '',
       buildCell: (BuildContext context, ActivityRow row) {
         return _RowActions(
@@ -170,12 +222,17 @@ class ActivityRegisterTable extends StatelessWidget {
         final ActivityRow row = rows[index];
         final bool striped = index.isOdd;
         final int serial = startSerial + index + 1;
-        return ColoredBox(
-          color: striped
-              ? palette.borderSubtle.withValues(alpha: 0.35)
-              : Colors.transparent,
+        return DecoratedBox(
+          decoration: BoxDecoration(
+            color: striped
+                ? palette.borderSubtle.withValues(alpha: 0.35)
+                : Colors.transparent,
+            border: Border(
+              bottom: BorderSide(color: theme.colorScheme.outlineVariant),
+            ),
+          ),
           child: SizedBox(
-            height: 44,
+            height: 40,
             child: Row(
               children: <Widget>[
                 for (final ActivityRegisterTableColumn column in columns)
@@ -196,7 +253,7 @@ class ActivityRegisterTable extends StatelessWidget {
                           : column.buildCell?.call(context, row) ??
                                 Text(
                                   column.read(row),
-                                  maxLines: 2,
+                                  maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: theme.textTheme.bodySmall?.copyWith(
                                     height: 1.25,
@@ -222,11 +279,10 @@ class _HeaderRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
-    final AppPalette palette = AppPalette.of(context);
     return ColoredBox(
-      color: palette.kpiFill,
+      color: AppTheme.brandSecondary,
       child: SizedBox(
-        height: 40,
+        height: 36,
         child: Row(
           children: <Widget>[
             for (final ActivityRegisterTableColumn column in columns)
@@ -239,8 +295,9 @@ class _HeaderRow extends StatelessWidget {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.labelMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      color: palette.mutedText,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white,
+                      height: 1.15,
                     ),
                   ),
                 ),
@@ -273,11 +330,57 @@ class _LinkCell extends StatelessWidget {
         ),
         child: Text(
           label,
-          maxLines: 2,
+          maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontWeight: FontWeight.w700, height: 1.25),
+          style: const TextStyle(fontWeight: FontWeight.w700, height: 1.2),
         ),
       ),
+    );
+  }
+}
+
+class _ValueIconCell extends StatelessWidget {
+  const _ValueIconCell({
+    required this.label,
+    this.icon,
+    this.tooltip,
+    this.onPressed,
+  });
+
+  final String label;
+  final IconData? icon;
+  final String? tooltip;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final Text text = Text(
+      label,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: Theme.of(
+        context,
+      ).textTheme.bodySmall?.copyWith(height: 1.2, fontWeight: FontWeight.w600),
+    );
+    if (icon == null || onPressed == null) {
+      return Align(alignment: Alignment.centerLeft, child: text);
+    }
+    return Row(
+      children: <Widget>[
+        Flexible(child: text),
+        IconButton(
+          tooltip: tooltip,
+          visualDensity: VisualDensity.compact,
+          padding: EdgeInsets.zero,
+          constraints: const BoxConstraints.tightFor(width: 28, height: 28),
+          icon: Icon(
+            icon,
+            size: 15,
+            color: Theme.of(context).colorScheme.primary,
+          ),
+          onPressed: onPressed,
+        ),
+      ],
     );
   }
 }
@@ -291,19 +394,37 @@ class _StatusChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final bool dark = Theme.of(context).brightness == Brightness.dark;
     final AppPalette palette = AppPalette.of(context);
+    final bool active = label.trim().toLowerCase() == 'active';
+    final ({Color foreground, Color background}) colors = active
+        ? (
+            foreground: dark ? const Color(0xFF86EFAC) : palette.success,
+            background: dark
+                ? const Color(0x3322C55E)
+                : const Color(0xFFDCFCE7),
+          )
+        : (
+            foreground: dark
+                ? const Color(0xFFCBD5E1)
+                : const Color(0xFF334155),
+            background: dark
+                ? const Color(0x3394A3B8)
+                : const Color(0xFFF1F5F9),
+          );
     return Align(
       alignment: Alignment.centerLeft,
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: dark ? const Color(0x3322C55E) : const Color(0xFFDCFCE7),
-          borderRadius: BorderRadius.circular(6),
+          color: colors.background,
+          borderRadius: BorderRadius.circular(20),
         ),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
           child: Text(
             label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              color: dark ? const Color(0xFF86EFAC) : palette.success,
+              color: colors.foreground,
               fontSize: 11,
               fontWeight: FontWeight.w800,
               height: 1.2,
@@ -329,10 +450,17 @@ class _RowActions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Align(
-      alignment: Alignment.centerLeft,
+      alignment: Alignment.center,
       child: PopupMenuButton<ActivityRegisterAction>(
         tooltip: 'Actions',
         padding: EdgeInsets.zero,
+        style: IconButton.styleFrom(
+          padding: EdgeInsets.zero,
+          minimumSize: const Size(32, 32),
+          fixedSize: const Size(32, 32),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          visualDensity: VisualDensity.compact,
+        ),
         icon: const Icon(Icons.more_vert_rounded, size: 20),
         onSelected: (ActivityRegisterAction action) => onAction(row, action),
         itemBuilder: (BuildContext context) {

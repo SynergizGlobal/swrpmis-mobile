@@ -149,6 +149,15 @@ void main() {
     });
   });
 
+  group('parseActivityRegisterUnits', () {
+    test('parses the JSON array from GET /api/activity-register/units', () {
+      expect(
+        parseActivityRegisterUnits(<dynamic>['%', 'Cum', 'Rmt', 'Tkm']),
+        <String>['%', 'Cum', 'Rmt', 'Tkm'],
+      );
+    });
+  });
+
   group('parseActivityRegisterActivities', () {
     test('parses list row and derived progress fields', () {
       final List<ActivityRow> rows = parseActivityRegisterActivities(
@@ -255,6 +264,30 @@ void main() {
         '13-Aug-2026 12:53',
       );
     });
+
+    test('formats current scope with thousands separators', () {
+      expect(activityRegisterScopeInput(2362.5), '2362.5');
+      expect(activityRegisterScopeInput(150.0), '150');
+      expect(activityRegisterScopeLabel(2362.5), '2,362.5');
+      expect(activityRegisterScopeLabel(3937.4), '3,937.4');
+      expect(activityRegisterScopeLabel(91753.4), '91,753.4');
+      expect(activityRegisterScopeLabel(150), '150');
+      expect(activityRegisterScopeLabel(0.5), '0.5');
+      expect(activityRegisterScopeLabel(1000000), '1,000,000');
+      expect(activityRegisterScopeLabel(-12.5), '-12.5');
+      expect(activityRegisterScopeLabel(null), '—');
+    });
+
+    test('entries label matches the web footer', () {
+      expect(
+        activityRegisterEntriesLabel(from: 1, to: 10, total: 4915),
+        'Showing 1 – 10 of 4915 entries',
+      );
+      expect(
+        activityRegisterEntriesLabel(from: 0, to: 0, total: 0),
+        'Showing 0 – 0 of 0 entries',
+      );
+    });
   });
 
   group('validateActivityEdit', () {
@@ -332,6 +365,154 @@ void main() {
           confirmUnitChange: true,
         ).isValid,
         isTrue,
+      );
+    });
+
+    test('reports no changes when unit, scope, and dates are the same', () {
+      const ActivityRow row = ActivityRow(
+        activityId: 7,
+        taskCode: 'BLKT_S1_BLKT_SS1',
+        component: 'Blanketing',
+        componentId: 'CH 25400 to CH 26000',
+        activityName: 'Blanketing',
+        unit: 'Cum',
+        scope: 2362.5,
+        completed: 0,
+        weightage: null,
+        baselineStart: '2026-07-26',
+        baselineFinish: '2026-11-22',
+        expectedStart: '2026-07-26',
+        expectedFinish: '2026-11-22',
+        actualStart: '',
+        actualFinish: '',
+        lastUpdatedOn: '',
+        status: 'Active',
+        progressCount: 0,
+        structureType: '',
+        structure: '',
+      );
+      expect(
+        activityRegisterEditFieldsUnchanged(
+          original: row,
+          unit: 'Cum',
+          scopeText: '2362.50',
+          expectedStart: '2026-07-26T00:00:00',
+          expectedFinish: '2026-11-22',
+        ),
+        isTrue,
+      );
+      expect(
+        validateActivityEdit(
+          original: row,
+          unit: 'Cum',
+          scopeText: '2362.5',
+          expectedStart: '2026-07-26',
+          expectedFinish: '2026-11-22',
+          reason: 'testing',
+          confirmUnitChange: false,
+        ).message,
+        activityRegisterNoChangesMessage,
+      );
+      expect(
+        activityRegisterEditFieldsUnchanged(
+          original: row,
+          unit: 'Cum',
+          scopeText: '2362.6',
+          expectedStart: '2026-07-26',
+          expectedFinish: '2026-11-22',
+        ),
+        isFalse,
+      );
+    });
+
+    test('builds the modify scope and schedule PUT body', () {
+      const ActivityRow row = ActivityRow(
+        activityId: 7,
+        taskCode: 'BLKT_S1_BLKT_SS1',
+        component: 'Blanketing',
+        componentId: 'CH 25400 to CH 26000',
+        activityName: 'Blanketing',
+        unit: 'Cum',
+        scope: 2362.5,
+        completed: 0,
+        weightage: null,
+        baselineStart: '2026-07-26',
+        baselineFinish: '2026-11-22',
+        expectedStart: '2026-07-26T00:00:00',
+        expectedFinish: '2026-11-22',
+        actualStart: '',
+        actualFinish: '',
+        lastUpdatedOn: '',
+        status: 'Active',
+        progressCount: 0,
+        structureType: '',
+        structure: '',
+      );
+      final Map<String, dynamic> body = buildActivityRegisterUpdateDraft(
+        original: row,
+        unit: 'Cum',
+        scopeText: '2362.6',
+        expectedStart: '2026-07-26',
+        expectedFinish: '2026-11-22T00:00:00',
+        reason: ' testing ',
+        confirmUnitChange: true,
+      ).toJson();
+      expect(body, <String, dynamic>{
+        'unit': 'Cum',
+        'scope': double.parse('2362.6'),
+        'expectedStart': '2026-07-26',
+        'expectedFinish': '2026-11-22',
+        'reason': 'testing',
+        'confirmUnitChange': false,
+      });
+      expect(body['scope'], isA<num>());
+      expect(body['scope'], isNot(isA<String>()));
+
+      const ActivityRow progressed = ActivityRow(
+        activityId: 8,
+        taskCode: 'T',
+        component: 'C',
+        componentId: 'C1',
+        activityName: 'A',
+        unit: '%',
+        scope: 100,
+        completed: 40,
+        weightage: null,
+        baselineStart: '2026-01-01',
+        baselineFinish: '2026-01-10',
+        expectedStart: '2026-01-01',
+        expectedFinish: '2026-01-10',
+        actualStart: '',
+        actualFinish: '',
+        lastUpdatedOn: '',
+        status: 'Active',
+        progressCount: 1,
+        structureType: '',
+        structure: '',
+      );
+      expect(
+        buildActivityRegisterUpdateDraft(
+          original: progressed,
+          unit: 'Cum',
+          scopeText: '100',
+          expectedStart: '2026-01-01',
+          expectedFinish: '2026-01-10',
+          reason: 'Unit change',
+          confirmUnitChange: true,
+        ).toJson()['confirmUnitChange'],
+        isTrue,
+      );
+      expect(
+        buildActivityRegisterUpdateDraft(
+          original: progressed,
+          unit: '%',
+          scopeText: '100',
+          expectedStart: '2026-01-01',
+          expectedFinish: '2026-01-10',
+          reason: 'Dates',
+          confirmUnitChange: true,
+        ).toJson()['confirmUnitChange'],
+        isFalse,
       );
     });
 
@@ -457,6 +638,233 @@ void main() {
       );
       expect(revisions.first.revisionNo, 3);
       expect(revisions.first.action, 'CLEAR_ACTUALS');
+    });
+  });
+
+  group('activity detail, RFIs, revisions, delete body', () {
+    test('parses the activity detail payload', () {
+      final ActivityRow activity =
+          parseActivityRegisterActivity(<String, dynamic>{
+            'activityId': 3718,
+            'taskCode': 'BLKT_S1_BLKT_SS1',
+            'component': 'Blanketing',
+            'componentId': 'CH 25400 to CH 26000',
+            'activityName': 'Blanketing',
+            'unit': 'Cum',
+            'scope': 2362.7,
+            'completed': 0,
+            'weightage': 995.3,
+            'baselineStart': '2026-07-26',
+            'baselineFinish': '2026-11-22',
+            'expectedStart': '2026-07-26',
+            'expectedFinish': '2026-11-22',
+            'actualStart': null,
+            'actualFinish': null,
+            'lastUpdatedOn': '2026-12-17T22:43:30',
+            'status': 'Active',
+            'progressCount': 0,
+            'structureType': 'Blanketing',
+            'structure': 'CH 25400 to CH 34000',
+          });
+      expect(activity.activityId, 3718);
+      expect(activity.structure, 'CH 25400 to CH 34000');
+      expect(activity.weightage, 995.3);
+      expect(activity.actualStart, isEmpty);
+      expect(activityRegisterCompletionLabel(activity), '0.00 %');
+      expect(
+        activityRegisterQuantityWithUnit(activity.completed, activity.unit),
+        '0 Cum',
+      );
+      expect(
+        activityRegisterQuantityWithUnit(activity.balance, activity.unit),
+        '2,362.7 Cum',
+      );
+      expect(activityRegisterShownScope(activity.scope), '2,362.7');
+      expect(activityRegisterShownScope(activity.weightage), '995.3');
+      expect(activityRegisterShownDate(activity.baselineStart), '26-Jul-2026');
+      expect(activityRegisterShownDate(activity.actualStart), '-');
+    });
+
+    test('completion is 0.00 % when scope is empty and balance stays at 0', () {
+      const ActivityRow activity = ActivityRow(
+        activityId: 1,
+        taskCode: 'T',
+        component: 'C',
+        componentId: 'C1',
+        activityName: 'A',
+        unit: 'Cum',
+        scope: null,
+        completed: 5,
+        weightage: null,
+        baselineStart: '',
+        baselineFinish: '',
+        expectedStart: '',
+        expectedFinish: '',
+        actualStart: '',
+        actualFinish: '',
+        lastUpdatedOn: '',
+        status: 'Active',
+        progressCount: 0,
+        structureType: '',
+        structure: '',
+      );
+      expect(activity.completionPercent, 0);
+      expect(activityRegisterCompletionLabel(activity), '0.00 %');
+      expect(activity.balance, 0);
+      expect(
+        activityRegisterQuantityWithUnit(activity.balance, activity.unit),
+        '0 Cum',
+      );
+      expect(activityRegisterShownScope(null), '-');
+    });
+
+    test('parses linked RFIs and keeps unmapped status text', () {
+      final List<ActivityLinkedRfi> rfis = parseActivityRegisterLinkedRfis(
+        <Map<String, dynamic>>[
+          <String, dynamic>{
+            'rfiId': 8158,
+            'rfiNumber': 'RFI_W_BLKT_S1_BLKT_SS1_0001',
+            'inspectionDate': '2026-12-17',
+            'closedDate': null,
+            'inspectedBy': null,
+            'closedBy': null,
+            'quantity': 140,
+            'remarks': 'Testing',
+            'status': 'CREATED',
+          },
+        ],
+      );
+      expect(rfis, hasLength(1));
+      expect(rfis.single.rfiNumber, 'RFI_W_BLKT_S1_BLKT_SS1_0001');
+      expect(rfis.single.closedDate, isEmpty);
+      expect(rfis.single.quantity, 140);
+      expect(activityRegisterRfiStatusLabel(rfis.single.status), 'CREATED');
+      expect(
+        activityRegisterShownDate(rfis.single.inspectionDate),
+        '17-Dec-2026',
+      );
+      expect(activityRegisterShownDate(rfis.single.closedDate), '-');
+    });
+
+    test('flattens multi-change revisions and CREATE, newest first', () {
+      final List<ActivityRevision> revisions = parseActivityRegisterRevisions(
+        <Map<String, dynamic>>[
+          <String, dynamic>{
+            'revisionNo': 1,
+            'changedAt': '2026-08-13T12:27:00',
+            'changedBy': 'Nihal',
+            'action': 'CREATE',
+            'changes': <Map<String, dynamic>>[
+              <String, dynamic>{
+                'field': 'Initial Creation',
+                'oldValue': null,
+                'newValue':
+                    'Unit: Cum, Scope: 2362.50, BL: 2026-07-26 to 2026-11-22',
+              },
+            ],
+            'reason': 'Activity added from approved baseline (P6 upload)',
+          },
+          <String, dynamic>{
+            'revisionNo': 3,
+            'changedAt': '2026-12-17T22:43:30',
+            'changedBy': 'Nihal',
+            'action': 'EDIT',
+            'changes': <Map<String, dynamic>>[
+              <String, dynamic>{
+                'field': 'Scope',
+                'oldValue': '2362.6',
+                'newValue': '2362.7',
+              },
+            ],
+            'reason': 'testing',
+          },
+          <String, dynamic>{
+            'revisionNo': 2,
+            'changedAt': '2026-12-17T22:28:00',
+            'changedBy': 'Nihal',
+            'action': 'EDIT',
+            'changes': <Map<String, dynamic>>[
+              <String, dynamic>{
+                'field': 'Scope',
+                'oldValue': '2362.5',
+                'newValue': '2362.6',
+              },
+              <String, dynamic>{
+                'field': 'Exp. Finish',
+                'oldValue': '2026-11-22',
+                'newValue': '2026-11-30',
+              },
+            ],
+            'reason': 'testing',
+          },
+        ],
+      );
+      final List<ActivityRevisionLine> lines = flattenActivityRegisterRevisions(
+        revisions,
+      );
+      expect(lines.map((ActivityRevisionLine line) => line.revisionNo), <int>[
+        3,
+        2,
+        2,
+        1,
+      ]);
+      expect(lines.first.newest, isTrue);
+      expect(lines[1].newest, isFalse);
+      expect(lines[1].field, 'Scope');
+      expect(lines[1].reason, 'testing');
+      expect(lines[1].changedBy, 'Nihal');
+      expect(lines[2].field, 'Exp. Finish');
+      expect(lines[2].previousValue, '2026-11-22');
+      expect(lines[2].revisedValue, '2026-11-30');
+      expect(lines[2].revisionNo, lines[1].revisionNo);
+      expect(lines[2].changedAt, lines[1].changedAt);
+      expect(lines.last.field, 'Initial Creation');
+      expect(lines.last.previousValue, isEmpty);
+      expect(activityRegisterShownValue(lines[2].previousValue), '22-Nov-2026');
+      expect(activityRegisterShownValue(lines.last.previousValue), '-');
+      expect(
+        activityRegisterShownDateTime(lines.first.changedAt),
+        '17-Dec-2026 22:43',
+      );
+
+      final List<ActivityRevisionLine> created =
+          flattenActivityRegisterRevisions(<ActivityRevision>[
+            const ActivityRevision(
+              revisionNo: 1,
+              changedAt: '2026-08-13T12:27:00',
+              changedBy: 'Nihal',
+              action: 'CREATE',
+              changes: <ActivityRevisionChange>[],
+              reason: 'Activity added from approved baseline (P6 upload)',
+            ),
+          ]);
+      expect(created.single.field, 'Initial Creation');
+      expect(created.single.newest, isTrue);
+      expect(
+        activityRegisterComponentSummary(
+          component: 'Blanketing',
+          componentId: 'CH 25400 to CH 26000',
+        ),
+        'Blanketing (CH 25400 to CH 26000)',
+      );
+    });
+
+    test('delete body is only the trimmed reason', () {
+      expect(buildActivityRegisterDeleteBody('testing ---'), <String, dynamic>{
+        'reason': 'testing ---',
+      });
+      expect(
+        buildActivityRegisterDeleteBody('  testing ---  '),
+        <String, dynamic>{'reason': 'testing ---'},
+      );
+      expect(
+        validateActivityDeleteReason('').message,
+        'Reason for deletion is required',
+      );
+      expect(
+        validateActivityDeleteReason('x' * 501).message,
+        'Reason must be 500 characters or fewer',
+      );
     });
   });
 }
