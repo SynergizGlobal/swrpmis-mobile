@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:swr_pmis_mobile/src/app/theme/app_theme.dart';
 import 'package:swr_pmis_mobile/src/core/network/user_friendly_error_message.dart';
 import 'package:swr_pmis_mobile/src/core/paging/table_page.dart';
@@ -15,9 +14,9 @@ import 'package:swr_pmis_mobile/src/core/widgets/table_pagination_footer.dart';
 import 'package:swr_pmis_mobile/src/features/activity_register/data/datasources/activity_register_remote_data_source.dart';
 import 'package:swr_pmis_mobile/src/features/activity_register/domain/activity_register_labels.dart';
 import 'package:swr_pmis_mobile/src/features/activity_register/domain/activity_register_models.dart';
-import 'package:swr_pmis_mobile/src/features/activity_register/presentation/pages/activity_register_clear_actuals_page.dart';
 import 'package:swr_pmis_mobile/src/features/activity_register/presentation/providers/activity_register_provider.dart';
 import 'package:swr_pmis_mobile/src/features/activity_register/presentation/widgets/activity_register_cell_edit_sheet.dart';
+import 'package:swr_pmis_mobile/src/features/activity_register/presentation/widgets/activity_register_clear_actuals_dialog.dart';
 import 'package:swr_pmis_mobile/src/features/activity_register/presentation/widgets/activity_register_delete_dialog.dart';
 import 'package:swr_pmis_mobile/src/features/activity_register/presentation/widgets/activity_register_revisions_dialog.dart';
 import 'package:swr_pmis_mobile/src/features/activity_register/presentation/widgets/activity_register_view_dialog.dart';
@@ -84,14 +83,7 @@ class _ActivityRegisterListViewState
       case ActivityRegisterAction.delete:
         await _delete(row);
       case ActivityRegisterAction.clearActuals:
-        final Object? cleared = await context.push<Object?>(
-          ActivityRegisterClearActualsPage.locationFor(row.activityId),
-        );
-        if (cleared == true && mounted) {
-          await ref
-              .read(activityRegisterControllerProvider.notifier)
-              .reloadAfterMutation();
-        }
+        await _clearActuals(row);
     }
   }
 
@@ -248,6 +240,78 @@ class _ActivityRegisterListViewState
       context,
       variant: AppDialogVariant.success,
       title: 'Deleted',
+      message: message,
+    );
+    if (!mounted) {
+      return;
+    }
+    await ref
+        .read(activityRegisterControllerProvider.notifier)
+        .reloadAfterMutation();
+  }
+
+  Future<void> _clearActuals(ActivityRow row) async {
+    if (!row.canClearActuals) {
+      await AppDialog.show(
+        context,
+        variant: AppDialogVariant.warning,
+        title: 'Cannot clear actuals',
+        message: 'This activity has no actuals to clear',
+      );
+      return;
+    }
+    final ActivityRegisterRemoteDataSource source = ref.read(
+      activityRegisterRemoteDataSourceProvider,
+    );
+    final List<ActivityClearableRfi>? rfis;
+    try {
+      rfis = await _loadBlocking(
+        () => source.fetchClearableRfis(row.activityId),
+      );
+    } on Object catch (error) {
+      if (!mounted) {
+        return;
+      }
+      await _showError('Unable to load clearable RFIs', error);
+      await _reloadIfMissing(error);
+      return;
+    }
+    if (!mounted || rfis == null) {
+      return;
+    }
+    final ActivityRegisterClearActualsRequest? request =
+        await showActivityRegisterClearActualsDialog(
+          context,
+          activity: row,
+          rfis: rfis,
+        );
+    if (!mounted || request == null) {
+      return;
+    }
+    final String? message;
+    try {
+      message = await _loadBlocking(
+        () => source.clearActuals(
+          activityId: row.activityId,
+          clearType: request.clearType,
+          keys: request.keys,
+          reason: request.reason,
+        ),
+      );
+    } on Object catch (error) {
+      if (!mounted) {
+        return;
+      }
+      await _showError('Unable to clear actuals', error);
+      return;
+    }
+    if (!mounted || message == null) {
+      return;
+    }
+    await AppDialog.show(
+      context,
+      variant: AppDialogVariant.success,
+      title: 'Actuals cleared',
       message: message,
     );
     if (!mounted) {

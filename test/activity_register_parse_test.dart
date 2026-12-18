@@ -208,7 +208,7 @@ void main() {
       expect(activityRegisterRfiStatusLabel('OPEN'), 'OPEN');
     });
 
-    test('clear fate labels', () {
+    test('clear fate labels are Clear / Keep Valid', () {
       expect(
         activityRegisterClearFateLabel(
           selected: false,
@@ -231,7 +231,7 @@ void main() {
           source: 'RFI',
           otherActivities: 2,
         ),
-        'Clear (RFI kept)',
+        'Clear',
       );
       expect(
         activityRegisterClearFateLabel(
@@ -239,8 +239,24 @@ void main() {
           source: 'RFI',
           otherActivities: 0,
         ),
-        'Reject (Clear)',
+        'Clear',
       );
+      expect(
+        activityRegisterClearActualsConfirmMessage(
+          clearType: ActivityClearType.partial,
+          selectedCount: 2,
+        ),
+        'Clear the actuals of 2 selected RFI record(s)?',
+      );
+      expect(
+        activityRegisterClearActualsConfirmMessage(
+          clearType: ActivityClearType.full,
+          selectedCount: 60,
+        ),
+        'Clear the actuals of all RFI record(s)?',
+      );
+      expect(activityRegisterGroupedQuantity(289.82), '289.82');
+      expect(activityRegisterGroupedQuantity(6857.29), '6,857.29');
     });
 
     test('client search matches documented fields', () {
@@ -599,13 +615,66 @@ void main() {
               'otherActivities': 0,
               'status': 'INSPECTION_DONE',
             },
+            <String, dynamic>{
+              'key': '3154',
+              'source': 'RFI_NOT_FOUND',
+              'rfiId': 3154,
+              'rfiNumber': null,
+              'inspectionDate': null,
+              'closedDate': null,
+              'inspectedBy': null,
+              'closedBy': null,
+              'quantity': 289.82,
+              'remarks': null,
+              'status': null,
+              'otherActivities': 0,
+            },
+            <String, dynamic>{
+              'key': '9001',
+              'source': 'MANUAL',
+              'rfiId': null,
+              'rfiNumber': null,
+              'quantity': 10,
+              'otherActivities': 0,
+            },
           ]);
-      expect(rows.single.displayName, 'RFI_W_001');
+      expect(rows, hasLength(3));
+      expect(rows[0].displayName, 'RFI_W_001');
+      expect(rows[1].displayName, 'RFI 3154 (not found)');
+      expect(rows[1].quantity, 289.82);
+      expect(rows[2].displayName, 'Manual entries');
       expect(
         parseActivityRegisterMessage(<String, dynamic>{
           'message': 'Actuals cleared successfully. 1 RFI(s) rejected',
         }),
         'Actuals cleared successfully. 1 RFI(s) rejected',
+      );
+    });
+
+    test('builds clear-actuals PARTIAL and FULL bodies', () {
+      expect(
+        buildActivityRegisterClearActualsBody(
+          clearType: ActivityClearType.partial,
+          keys: const <String>['3154', '3156'],
+          reason: 'dev testing',
+        ),
+        <String, dynamic>{
+          'clearType': 'PARTIAL',
+          'keys': <String>['3154', '3156'],
+          'reason': 'dev testing',
+        },
+      );
+      expect(
+        buildActivityRegisterClearActualsBody(
+          clearType: ActivityClearType.full,
+          keys: const <String>['3154', '3156'],
+          reason: 'dev testing',
+        ),
+        <String, dynamic>{
+          'clearType': 'FULL',
+          'keys': <String>[],
+          'reason': 'dev testing',
+        },
       );
     });
 

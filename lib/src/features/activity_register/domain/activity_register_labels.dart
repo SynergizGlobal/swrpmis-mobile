@@ -26,23 +26,48 @@ String activityRegisterRevisionActionLabel(String action) {
   };
 }
 
-/// Fate label shown on Clear Actuals rows (web copy).
+/// Fate label shown on Clear Actuals rows (web Action After Clearing).
+///
+/// Partial + selected / Full → Clear. Partial + not selected → Keep Valid.
 String activityRegisterClearFateLabel({
   required bool selected,
-  required String source,
-  required int otherActivities,
+  String source = '',
+  int otherActivities = 0,
 }) {
-  if (!selected) {
-    return 'Keep Valid';
+  // source / otherActivities kept for call-site compatibility; web UI shows
+  // only Clear vs Keep Valid on the Action After Clearing column.
+  return selected ? 'Clear' : 'Keep Valid';
+}
+
+/// Confirmation before POST clear-actuals.
+String activityRegisterClearActualsConfirmMessage({
+  required ActivityClearType clearType,
+  required int selectedCount,
+}) {
+  if (clearType == ActivityClearType.full) {
+    return 'Clear the actuals of all RFI record(s)?';
   }
-  final String sourceKey = source.trim().toUpperCase();
-  if (sourceKey != 'RFI') {
-    return 'Clear';
+  return 'Clear the actuals of $selectedCount selected RFI record(s)?';
+}
+
+/// Qty cells on Clear Actuals: grouped thousands, always two decimals.
+String activityRegisterGroupedQuantity(num value, {int decimals = 2}) {
+  final bool negative = value < 0;
+  final String fixed = (negative ? -value : value).toStringAsFixed(decimals);
+  final int dot = fixed.indexOf('.');
+  final String whole = dot < 0 ? fixed : fixed.substring(0, dot);
+  final String fraction = dot < 0 ? '' : fixed.substring(dot);
+  final StringBuffer grouped = StringBuffer();
+  for (int index = 0; index < whole.length; index++) {
+    final int remaining = whole.length - index;
+    if (index > 0 && remaining % 3 == 0) {
+      grouped.write(',');
+    }
+    grouped.write(whole[index]);
   }
-  if (otherActivities > 0) {
-    return 'Clear (RFI kept)';
-  }
-  return 'Reject (Clear)';
+  grouped.write(fraction);
+  final String text = grouped.toString();
+  return negative ? '-$text' : text;
 }
 
 /// Web list dates look like `28-Mar-2027`.

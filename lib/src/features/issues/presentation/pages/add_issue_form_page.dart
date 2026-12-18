@@ -100,6 +100,7 @@ class _AddIssueFormPageState extends ConsumerState<AddIssueFormPage> {
   DateTime? _deadline;
 
   String _otherOrgId = '';
+  String _railwayId = '';
   String _responsibleId = '';
   String _escalatedId = '';
   DateTime? _assignedDate;
@@ -179,6 +180,7 @@ class _AddIssueFormPageState extends ConsumerState<AddIssueFormPage> {
       _statusId = '';
       _deadline = null;
       _otherOrgId = '';
+      _railwayId = '';
       _responsibleId = '';
       _escalatedId = '';
       _assignedDate = null;
@@ -298,6 +300,7 @@ class _AddIssueFormPageState extends ConsumerState<AddIssueFormPage> {
       _otherOrgId = _editing
           ? _match(master.otherOrganizations, issue.otherOrganization)
           : '';
+      _railwayId = _resolveRailwayId(master.railways, issue.zonalRailwayFk);
       _responsibleId = _editing
           ? _match(master.responsiblePersons, rawResponsible)
           : '';
@@ -505,6 +508,25 @@ class _AddIssueFormPageState extends ConsumerState<AddIssueFormPage> {
       }
     }
     return value;
+  }
+
+  /// Live web posts `zonal_railway_fk` (e.g. `SWR`) on every update.
+  String _resolveRailwayId(List<IssueFormOption> railways, String raw) {
+    final String matched = _match(railways, raw);
+    if (matched.isNotEmpty) {
+      return matched;
+    }
+    if (railways.length == 1) {
+      return railways.first.id;
+    }
+    for (final IssueFormOption option in railways) {
+      final String id = option.id.trim().toUpperCase();
+      final String label = option.label.trim().toUpperCase();
+      if (id == 'SWR' || label == 'SWR') {
+        return option.id;
+      }
+    }
+    return raw.trim();
   }
 
   void _reportLoadError(Object error) {
@@ -1165,27 +1187,6 @@ class _AddIssueFormPageState extends ConsumerState<AddIssueFormPage> {
             ),
         ];
 
-    final Map<String, String> commonFields = <String, String>{
-      'contract_id_fk': _contractId,
-      'project_id_fk': _projectId,
-      'impacted_chainage_from': _chainageFrom.text.trim(),
-      'impacted_chainage_to': _chainageTo.text.trim(),
-      'category_fk': _categoryId,
-      'title': _titleId,
-      'priority_fk': _priorityId,
-      'description': _description.text.trim(),
-      'corrective_measure': _actionTaken.text.trim(),
-      'date': formatIssueApiDate(_deadline),
-      'location': _location.text.trim(),
-      'other_organization': _otherOrgId,
-      'other_org_resposible_person_name': _otherName.text.trim(),
-      'other_org_resposible_person_designation': _otherDesignation.text.trim(),
-      'reported_by': _reportedBy.text.trim(),
-      'assigned_date': formatIssueApiDate(_assignedDate),
-      'resolved_date': formatIssueApiDate(_resolvedDate),
-      'escalation_date': formatIssueApiDate(_escalatedDate),
-    };
-
     setState(() => _saving = true);
     String? serverMessage;
     String? errorMessage;
@@ -1195,13 +1196,31 @@ class _AddIssueFormPageState extends ConsumerState<AddIssueFormPage> {
           .toList(growable: false);
       if (_editing) {
         serverMessage = await ds.updateIssue(
-          fields: <String, String>{
-            'issue_id': _issueId,
-            'status_fk': _isToBeVerified ? 'To Be Verified' : _statusId,
-            'responsible_person': _responsibleId,
-            'escalated_to': _escalatedId,
-            ...commonFields,
-          },
+          fields: buildIssueMutationScalarFields(
+            issueId: _issueId,
+            statusFk: _isToBeVerified ? 'To Be Verified' : _statusId,
+            contractIdFk: _contractId,
+            projectIdFk: _projectId,
+            impactedChainageFrom: _chainageFrom.text.trim(),
+            impactedChainageTo: _chainageTo.text.trim(),
+            categoryFk: _categoryId,
+            title: _titleId,
+            priorityFk: _priorityId,
+            description: _description.text.trim(),
+            correctiveMeasure: _actionTaken.text.trim(),
+            date: formatIssueApiDate(_deadline),
+            location: _location.text.trim(),
+            otherOrganization: _otherOrgId,
+            zonalRailwayFk: _railwayId,
+            otherOrgResponsiblePersonName: _otherName.text.trim(),
+            otherOrgResponsiblePersonDesignation: _otherDesignation.text.trim(),
+            reportedBy: _reportedBy.text.trim(),
+            assignedDate: formatIssueApiDate(_assignedDate),
+            resolvedDate: formatIssueApiDate(_resolvedDate),
+            escalationDate: formatIssueApiDate(_escalatedDate),
+            responsiblePerson: _responsibleId,
+            escalatedTo: _escalatedId,
+          ),
           structureTypes: _selectedStructureTypes,
           structureIds: structureIds,
           components: _selectedComponents,
@@ -1211,12 +1230,27 @@ class _AddIssueFormPageState extends ConsumerState<AddIssueFormPage> {
         // Live add-issue omits status_fk / responsible_person / escalated_to
         // and posts empty lifecycle dates.
         serverMessage = await ds.addIssue(
-          fields: <String, String>{
-            ...commonFields,
-            'assigned_date': '',
-            'resolved_date': '',
-            'escalation_date': '',
-          },
+          fields: buildIssueMutationScalarFields(
+            contractIdFk: _contractId,
+            projectIdFk: _projectId,
+            impactedChainageFrom: _chainageFrom.text.trim(),
+            impactedChainageTo: _chainageTo.text.trim(),
+            categoryFk: _categoryId,
+            title: _titleId,
+            priorityFk: _priorityId,
+            description: _description.text.trim(),
+            correctiveMeasure: _actionTaken.text.trim(),
+            date: formatIssueApiDate(_deadline),
+            location: _location.text.trim(),
+            otherOrganization: _otherOrgId,
+            zonalRailwayFk: _railwayId,
+            otherOrgResponsiblePersonName: _otherName.text.trim(),
+            otherOrgResponsiblePersonDesignation: _otherDesignation.text.trim(),
+            reportedBy: _reportedBy.text.trim(),
+            assignedDate: '',
+            resolvedDate: '',
+            escalationDate: '',
+          ),
           structureTypes: _selectedStructureTypes,
           structureIds: structureIds,
           components: _selectedComponents,

@@ -253,21 +253,37 @@ class ActivityClearableRfi {
     if (sourceKey == 'MANUAL') {
       return 'Manual entries';
     }
-    if (sourceKey == 'RFI_NOT_FOUND') {
+    final String number = rfiNumber.trim();
+    if (sourceKey == 'RFI_NOT_FOUND' || number.isEmpty) {
       final String id = rfiId?.toString() ?? key;
       return 'RFI $id (not found)';
     }
-    if (rfiNumber.trim().isNotEmpty) {
-      return rfiNumber.trim();
-    }
-    if (rfiId != null) {
-      return 'RFI $rfiId';
-    }
-    return key;
+    return number;
   }
 }
 
 enum ActivityClearType { partial, full }
+
+/// POST `/api/activity-register/activities/{id}/clear-actuals`.
+///
+/// Full clears send an empty [keys] list. Partial sends the selected keys.
+Map<String, dynamic> buildActivityRegisterClearActualsBody({
+  required ActivityClearType clearType,
+  required List<String> keys,
+  required String reason,
+}) {
+  final bool full = clearType == ActivityClearType.full;
+  return <String, dynamic>{
+    'clearType': full ? 'FULL' : 'PARTIAL',
+    'keys': full
+        ? <String>[]
+        : keys
+              .map((String key) => key.trim())
+              .where((String key) => key.isNotEmpty)
+              .toList(growable: false),
+    'reason': reason.trim(),
+  };
+}
 
 class ActivityEditDraft {
   const ActivityEditDraft({

@@ -57,10 +57,14 @@ class ActivityRegisterGrid extends StatelessWidget {
     required this.columnWidths,
     required this.headers,
     required this.rows,
+    this.headerCells,
   });
 
   final List<double> columnWidths;
   final List<String> headers;
+
+  /// When set, used instead of plain [headers] text (e.g. select-all checkbox).
+  final List<Widget>? headerCells;
   final List<List<Widget>> rows;
 
   @override
@@ -120,19 +124,21 @@ class ActivityRegisterGrid extends StatelessWidget {
               color: AppTheme.dataTableHeaderFill,
               border: border,
               header: true,
-              cells: <Widget>[
-                for (final String header in headers)
-                  Text(
-                    header,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w800,
-                      height: 1.25,
-                    ),
-                  ),
-              ],
+              cells:
+                  headerCells ??
+                  <Widget>[
+                    for (final String header in headers)
+                      Text(
+                        header,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                          height: 1.25,
+                        ),
+                      ),
+                  ],
             ),
             for (int index = 0; index < rows.length; index++)
               _line(

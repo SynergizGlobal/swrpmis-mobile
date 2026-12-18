@@ -470,6 +470,13 @@ void main() {
     );
     expect(
       parseIssueMutationMessage(
+        '{"success":"Issue has been updated successfully"}',
+        fallback: 'Saved.',
+      ),
+      'Issue has been updated successfully',
+    );
+    expect(
+      parseIssueMutationMessage(
         '{"success":"Issue approved. It is now Raised."}',
         fallback: 'Issue approved. It is now Raised.',
       ),
@@ -511,6 +518,89 @@ void main() {
       throwsA(isA<StateError>()),
     );
   });
+
+  test(
+    'buildIssueMutationScalarFields matches live web update keys including empty strings',
+    () {
+      final Map<String, String> fields = buildIssueMutationScalarFields(
+        issueId: '3',
+        statusFk: 'Raised',
+        contractIdFk: 'P01EN01',
+        projectIdFk: 'P01',
+        impactedChainageFrom: '31000.00',
+        impactedChainageTo: '31150.00',
+        categoryFk: 'Land Acquisition',
+        title: 'Obstruction/Dispute from land owner post handover',
+        priorityFk: 'High',
+        description: 'Land owners stop the work.',
+        correctiveMeasure: '',
+        date: '',
+        location: '31000 - 31150',
+        otherOrganization: 'Construction Site Office',
+        zonalRailwayFk: 'SWR',
+        otherOrgResponsiblePersonName: '',
+        otherOrgResponsiblePersonDesignation: '',
+        reportedBy: 'koustav pal',
+        assignedDate: '',
+        resolvedDate: '',
+        escalationDate: '',
+      );
+
+      expect(fields, <String, String>{
+        'issue_id': '3',
+        'status_fk': 'Raised',
+        'contract_id_fk': 'P01EN01',
+        'project_id_fk': 'P01',
+        'impacted_chainage_from': '31000.00',
+        'impacted_chainage_to': '31150.00',
+        'category_fk': 'Land Acquisition',
+        'title': 'Obstruction/Dispute from land owner post handover',
+        'priority_fk': 'High',
+        'description': 'Land owners stop the work.',
+        'corrective_measure': '',
+        'date': '',
+        'location': '31000 - 31150',
+        'other_organization': 'Construction Site Office',
+        'zonal_railway_fk': 'SWR',
+        'other_org_resposible_person_name': '',
+        'other_org_resposible_person_designation': '',
+        'reported_by': 'koustav pal',
+        'assigned_date': '',
+        'resolved_date': '',
+        'escalation_date': '',
+      });
+      expect(fields.containsKey('responsible_person'), isFalse);
+      expect(fields.containsKey('escalated_to'), isFalse);
+
+      final Map<String, String> assigned = buildIssueMutationScalarFields(
+        issueId: '3',
+        statusFk: 'Assigned',
+        contractIdFk: 'P01EN01',
+        projectIdFk: 'P01',
+        impactedChainageFrom: '',
+        impactedChainageTo: '',
+        categoryFk: 'Civil',
+        title: 'Leak',
+        priorityFk: 'High',
+        description: '',
+        correctiveMeasure: '',
+        date: '',
+        location: '',
+        otherOrganization: 'Org',
+        zonalRailwayFk: 'SWR',
+        otherOrgResponsiblePersonName: '',
+        otherOrgResponsiblePersonDesignation: '',
+        reportedBy: 'Ada',
+        assignedDate: '2026-03-08',
+        resolvedDate: '',
+        escalationDate: '',
+        responsiblePerson: 'PMIS_SU_014',
+        escalatedTo: '',
+      );
+      expect(assigned['responsible_person'], 'PMIS_SU_014');
+      expect(assigned.containsKey('escalated_to'), isFalse);
+    },
+  );
 
   test(
     'issueFileUrl builds encoded attachment path with issueId and avoids double-encoding',
@@ -616,26 +706,27 @@ void main() {
       final IssueRemoteDataSource ds = IssueRemoteDataSource(dio);
 
       final String addMsg = await ds.addIssue(
-        fields: const <String, String>{
-          'contract_id_fk': 'P01EN01',
-          'project_id_fk': 'P01',
-          'impacted_chainage_from': '10.0',
-          'impacted_chainage_to': '11.0',
-          'category_fk': 'Civil',
-          'title': 'Leak',
-          'priority_fk': 'High',
-          'description': 'Water seepage',
-          'corrective_measure': 'Seal joint',
-          'date': '2026-03-08',
-          'location': 'Pier 2',
-          'other_organization': '',
-          'other_org_resposible_person_name': '',
-          'other_org_resposible_person_designation': '',
-          'reported_by': 'Ada Lovelace',
-          'assigned_date': '',
-          'resolved_date': '',
-          'escalation_date': '',
-        },
+        fields: buildIssueMutationScalarFields(
+          contractIdFk: 'P01EN01',
+          projectIdFk: 'P01',
+          impactedChainageFrom: '10.0',
+          impactedChainageTo: '11.0',
+          categoryFk: 'Civil',
+          title: 'Leak',
+          priorityFk: 'High',
+          description: 'Water seepage',
+          correctiveMeasure: 'Seal joint',
+          date: '2026-03-08',
+          location: 'Pier 2',
+          otherOrganization: '',
+          zonalRailwayFk: 'SWR',
+          otherOrgResponsiblePersonName: '',
+          otherOrgResponsiblePersonDesignation: '',
+          reportedBy: 'Ada Lovelace',
+          assignedDate: '',
+          resolvedDate: '',
+          escalationDate: '',
+        ),
         structureTypes: const <String>['ROB'],
         structureIds: const <String>['S1'],
         components: const <IssueComponentItem>[
@@ -659,6 +750,7 @@ void main() {
       );
       expect(fields['contract_id_fk'], 'P01EN01');
       expect(fields['project_id_fk'], 'P01');
+      expect(fields['zonal_railway_fk'], 'SWR');
       expect(fields['reported_by'], 'Ada Lovelace');
       expect(fields['assigned_date'], '');
       expect(fields['resolved_date'], '');
@@ -676,6 +768,110 @@ void main() {
       expect(fields['files_json'], contains('"issue_file_type":"Photo"'));
       expect(addForm.files.single.key, 'issueFiles');
       expect(addForm.files.single.value.filename, 'blob');
+    },
+  );
+
+  test(
+    'IssueRemoteDataSource updateIssue FormData matches live web fields and success JSON',
+    () async {
+      final List<RequestOptions> captured = <RequestOptions>[];
+      final Dio dio = Dio();
+      dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest:
+              (RequestOptions options, RequestInterceptorHandler handler) {
+                captured.add(options);
+                handler.resolve(
+                  Response<dynamic>(
+                    requestOptions: options,
+                    statusCode: 200,
+                    data: '{"success":"Issue has been updated successfully"}',
+                  ),
+                );
+              },
+        ),
+      );
+      final IssueRemoteDataSource ds = IssueRemoteDataSource(dio);
+
+      final String updateMsg = await ds.updateIssue(
+        fields: buildIssueMutationScalarFields(
+          issueId: '3',
+          statusFk: 'Raised',
+          contractIdFk: 'P01EN01',
+          projectIdFk: 'P01',
+          impactedChainageFrom: '31000.00',
+          impactedChainageTo: '31150.00',
+          categoryFk: 'Land Acquisition',
+          title: 'Obstruction/Dispute from land owner post handover',
+          priorityFk: 'High',
+          description: 'Land owners stop the work.',
+          correctiveMeasure: '',
+          date: '',
+          location: '31000 - 31150',
+          otherOrganization: 'Construction Site Office',
+          zonalRailwayFk: 'SWR',
+          otherOrgResponsiblePersonName: '',
+          otherOrgResponsiblePersonDesignation: '',
+          reportedBy: 'koustav pal',
+          assignedDate: '',
+          resolvedDate: '',
+          escalationDate: '',
+        ),
+        structureTypes: const <String>['Earthwork'],
+        structureIds: const <String>['167'],
+        components: const <IssueComponentItem>[
+          IssueComponentItem(
+            structureId: '167',
+            component: 'Earthwork Filling',
+          ),
+        ],
+        attachments: const <IssueAttachmentUploadItem>[],
+      );
+
+      expect(updateMsg, 'Issue has been updated successfully');
+      expect(captured, hasLength(1));
+      expect(captured.single.path, ApiConstants.issueUpdatePath);
+      expect(captured.single.contentType, 'multipart/form-data');
+      expect(captured.single.responseType, ResponseType.plain);
+
+      final FormData form = captured.single.data as FormData;
+      final Map<String, String> fields = Map<String, String>.fromEntries(
+        form.fields,
+      );
+      expect(fields['issue_id'], '3');
+      expect(fields['status_fk'], 'Raised');
+      expect(fields['contract_id_fk'], 'P01EN01');
+      expect(fields['project_id_fk'], 'P01');
+      expect(fields['zonal_railway_fk'], 'SWR');
+      expect(fields['category_fk'], 'Land Acquisition');
+      expect(
+        fields['title'],
+        'Obstruction/Dispute from land owner post handover',
+      );
+      expect(fields['priority_fk'], 'High');
+      expect(fields['description'], 'Land owners stop the work.');
+      expect(fields['corrective_measure'], '');
+      expect(fields['date'], '');
+      expect(fields['location'], '31000 - 31150');
+      expect(fields['other_organization'], 'Construction Site Office');
+      expect(fields['other_org_resposible_person_name'], '');
+      expect(fields['other_org_resposible_person_designation'], '');
+      expect(fields['reported_by'], 'koustav pal');
+      expect(fields['assigned_date'], '');
+      expect(fields['resolved_date'], '');
+      expect(fields['escalation_date'], '');
+      expect(fields['impacted_chainage_from'], '31000.00');
+      expect(fields['impacted_chainage_to'], '31150.00');
+      expect(fields.containsKey('responsible_person'), isFalse);
+      expect(fields.containsKey('escalated_to'), isFalse);
+      expect(fields['structure_types_json'], '["Earthwork"]');
+      expect(fields['structure_ids_json'], '["167"]');
+      expect(
+        fields['components_json'],
+        '[{"structure_id":"167","component":"Earthwork Filling"}]',
+      );
+      expect(fields['files_json'], '[]');
+      expect(form.files, isEmpty);
     },
   );
 

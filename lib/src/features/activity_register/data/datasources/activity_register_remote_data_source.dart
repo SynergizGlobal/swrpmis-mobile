@@ -137,13 +137,11 @@ class ActivityRegisterRemoteDataSource {
   }) async {
     final Response<dynamic> response = await _dio.post<dynamic>(
       ApiConstants.activityRegisterClearActualsPath(activityId),
-      data: <String, dynamic>{
-        'clearType': clearType == ActivityClearType.full ? 'FULL' : 'PARTIAL',
-        'keys': clearType == ActivityClearType.full
-            ? <String>[]
-            : keys.map((String key) => key.trim()).toList(growable: false),
-        'reason': reason.trim(),
-      },
+      data: buildActivityRegisterClearActualsBody(
+        clearType: clearType,
+        keys: keys,
+        reason: reason,
+      ),
     );
     return parseActivityRegisterMessage(
       response.data,
