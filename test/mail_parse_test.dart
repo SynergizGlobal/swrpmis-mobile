@@ -263,6 +263,199 @@ void main() {
     expect(thread.single.attachments.single.id, 421);
   });
 
+  test('parseMailDetail + draft compose prefill from GET /api/mail/449', () {
+    final Map<String, dynamic> payload = <String, dynamic>{
+      'id': 449,
+      'subject': 'dev test mail',
+      'body': 'test 123',
+      'status': 'DRAFT',
+      'draft': true,
+      'referenceId': 'P01EL02/CONHQ/CONSO/00001',
+      'category': 'Inspection',
+      'requiredResponse': false,
+      'targetResponseDate': null,
+      'priority': 'NORMAL',
+      'toUserIds': <String>['PMIS_DA_005'],
+      'toUserNames': <String>['Rajat Thenuia'],
+      'ccUserIds': <String>['PMIS_DA_003'],
+      'ccUserNames': <String>['CMK Gooten'],
+      'bccUserIds': <dynamic>[],
+      'bccUserNames': <dynamic>[],
+      'tags': <dynamic>[],
+      'attachments': <dynamic>[],
+      'repositoryDocuments': <dynamic>[],
+      'linkedDocuments': <dynamic>[],
+      'contractShortName': 'dummy',
+      'senderName': 'Nihal',
+      'correspondenceLetterNo': '',
+      'contractId': 'P01EL02',
+      'projectId': 'P01',
+    };
+
+    final MailThreadMessage? detail = parseMailDetail(payload);
+    expect(detail, isNotNull);
+    expect(detail!.mailId, 449);
+    expect(detail.subject, 'dev test mail');
+    expect(detail.body, 'test 123');
+    expect(detail.referenceId, 'P01EL02/CONHQ/CONSO/00001');
+    expect(detail.category, 'Inspection');
+    expect(detail.requiredResponse, isFalse);
+    expect(detail.targetResponseDate, isNull);
+    expect(detail.priority, 'NORMAL');
+    expect(detail.toUserIds, <String>['PMIS_DA_005']);
+    expect(detail.toUserNames, <String>['Rajat Thenuia']);
+    expect(detail.ccUserIds, <String>['PMIS_DA_003']);
+    expect(detail.ccUserNames, <String>['CMK Gooten']);
+    expect(detail.bccUserIds, isEmpty);
+    expect(detail.projectId, 'P01');
+    expect(detail.contractId, 'P01EL02');
+    expect(detail.contractShortName, 'dummy');
+    expect(detail.correspondenceLetterNo, isEmpty);
+    expect(detail.tags, isEmpty);
+    expect(detail.attachments, isEmpty);
+
+    final MailComposeInitialData initial = buildMailDraftComposeInitialData(
+      detail,
+    );
+    expect(initial.mode, MailComposeMode.compose);
+    expect(initial.projectId, 'P01');
+    expect(initial.contractId, 'P01EL02');
+    expect(initial.contractShortName, 'dummy');
+    expect(initial.toUserIds, <String>['PMIS_DA_005']);
+    expect(initial.ccUserIds, <String>['PMIS_DA_003']);
+    expect(initial.bccUserIds, isEmpty);
+    expect(initial.subject, 'dev test mail');
+    expect(initial.body, 'test 123');
+    expect(initial.referenceId, 'P01EL02/CONHQ/CONSO/00001');
+    expect(initial.category, 'Inspection');
+    expect(initial.requiredResponse, isFalse);
+    expect(initial.priority, 'NORMAL');
+    expect(initial.tags, isEmpty);
+
+    final Map<String, String> knownNames = <String, String>{
+      for (final MailRecipient r in initial.knownRecipients)
+        r.userId: r.username,
+    };
+    expect(knownNames['PMIS_DA_005'], 'Rajat Thenuia');
+    expect(knownNames['PMIS_DA_003'], 'CMK Gooten');
+  });
+
+  test(
+    'parseMailDetail keeps LOCAL attachments and recipient names from GET /api/mail/446',
+    () {
+      final Map<String, dynamic> payload = <String, dynamic>{
+        'success': true,
+        'data': <String, dynamic>{
+          'id': 446,
+          'mailId': 446,
+          'threadId': 446,
+          'senderId': 'PMIS_IT_001',
+          'senderName': 'Nihal',
+          'subject': 'Testing the mail in mobile',
+          'body': 'Testing the mail in mobile',
+          'action': 'ORIGINAL',
+          'status': 'SENT',
+          'category': 'Inspection',
+          'priority': 'HIGH',
+          'requiredResponse': true,
+          'targetResponseDate': <dynamic>[2026, 12, 7],
+          'referenceId': null,
+          'correspondenceLetterNo': null,
+          'toUserIds': <String>['PMIS_IU_002', 'PMIS_RU_001'],
+          'toUserNames': <String>['Inspection User', 'Review User'],
+          'ccUserIds': <String>['PMIS_SU_008'],
+          'ccUserNames': <String>['Site User'],
+          'repositoryDocuments': <dynamic>[],
+          'linkedDocuments': <dynamic>[],
+          'attachments': <dynamic>[
+            <String, dynamic>{
+              'id': 434,
+              'mailId': 446,
+              'attachmentType': 'LOCAL',
+              'fileName': 'signed_engineer_1.pdf',
+              'fileType': 'application/pdf',
+              'filePath': '/mail/attachments/signed_engineer_1.pdf',
+              'storageFileName': 'signed_engineer_1.pdf',
+              'repositoryDocuments': null,
+              'linkedDocuments': null,
+            },
+            <String, dynamic>{
+              'id': 435,
+              'attachmentType': 'LOCAL',
+              'fileName': 'signed_engineer_2.pdf',
+              'fileType': 'application/pdf',
+              'storageFileName': 'signed_engineer_2.pdf',
+            },
+            <String, dynamic>{
+              'id': 436,
+              'attachmentType': 'LOCAL',
+              'fileName': 'signed_engineer_3.pdf',
+              'fileType': 'application/pdf',
+              'filePath': '/mail/attachments/signed_engineer_3.pdf',
+            },
+          ],
+        },
+      };
+
+      final MailThreadMessage? detail = parseMailDetail(payload);
+      expect(detail, isNotNull);
+      expect(detail!.attachments, hasLength(3));
+      expect(
+        detail.attachments.map((MailThreadAttachment a) => a.id).toList(),
+        <int>[434, 435, 436],
+      );
+      expect(
+        detail.attachments.map((MailThreadAttachment a) => a.name).toList(),
+        <String>[
+          'signed_engineer_1.pdf',
+          'signed_engineer_2.pdf',
+          'signed_engineer_3.pdf',
+        ],
+      );
+      expect(
+        detail.attachments.every(
+          (MailThreadAttachment a) => a.canOpenFromServer,
+        ),
+        isTrue,
+      );
+      expect(detail.toUserNames, <String>['Inspection User', 'Review User']);
+      expect(detail.ccUserNames, <String>['Site User']);
+      expect(detail.toDisplayLabels, <String>[
+        'Inspection User (PMIS_IU_002)',
+        'Review User (PMIS_RU_001)',
+      ]);
+      expect(detail.ccDisplayLabels, <String>['Site User (PMIS_SU_008)']);
+      expect(detail.displaySender, 'Nihal (PMIS_IT_001)');
+
+      final List<MailThreadMessage> threadWithoutAttachments = parseMailThread(
+        <String, dynamic>{
+          'data': <dynamic>[
+            <String, dynamic>{
+              'id': 446,
+              'mailId': 446,
+              'threadId': 446,
+              'senderId': 'PMIS_IT_001',
+              'senderName': 'Nihal',
+              'subject': 'Testing the mail in mobile',
+              'body': 'Testing the mail in mobile',
+              'action': 'ORIGINAL',
+              'toUserIds': <String>['PMIS_IU_002', 'PMIS_RU_001'],
+              'ccUserIds': <String>['PMIS_SU_008'],
+              'attachments': <dynamic>[],
+            },
+          ],
+        },
+      );
+      final List<MailThreadMessage> merged = mergeMailDetailIntoThread(
+        threadWithoutAttachments,
+        detail,
+      );
+      expect(merged.single.attachments, hasLength(3));
+      expect(merged.single.attachments.first.name, 'signed_engineer_1.pdf');
+      expect(merged.single.toDisplayLabels.first, contains('Inspection User'));
+    },
+  );
+
   test('parseMailThread maps action badges and recipients', () {
     final List<MailThreadMessage> thread = parseMailThread(<String, dynamic>{
       'success': true,
@@ -556,6 +749,8 @@ void main() {
         'fileSize': 100,
         'fileType': 'application/pdf',
         'mailId': 9,
+        'referenceId': 'P01EL02/CONHQ/CONSO/00001',
+        'createdAt': '2026-12-18T10:00:00',
       },
     ], direction: 'incoming');
     expect(items, hasLength(1));
@@ -564,6 +759,83 @@ void main() {
     expect(items.single.isFolder, isFalse);
     expect(items.single.mailDirection, 'incoming');
     expect(items.single.mimeType, 'application/pdf');
+    expect(items.single.mailId, 9);
+    expect(items.single.referenceId, 'P01EL02/CONHQ/CONSO/00001');
+    expect(items.single.mailDate, '2026-12-18');
+  });
+
+  test('mailAttachmentDateLabel matches web fe() for array and string', () {
+    expect(mailAttachmentDateLabel(null), 'unknown-date');
+    expect(mailAttachmentDateLabel(<int>[2026, 12, 7]), '2026-12-07');
+    expect(mailAttachmentDateLabel('2026-12-02T08:15:00'), '2026-12-02');
+    expect(mailAttachmentDateLabel('not-a-date'), 'unknown-date');
+  });
+
+  test('groupRepositoryMailAttachments builds web-style nested folders', () {
+    final List<RepositoryItem> files = parseRepositoryMailAttachments(<dynamic>[
+      <String, dynamic>{
+        'id': 1,
+        'fileName': 'a.pdf',
+        'fileSize': 10,
+        'mailId': 446,
+        'createdAt': <int>[2026, 12, 7],
+      },
+      <String, dynamic>{
+        'id': 2,
+        'fileName': 'b.pdf',
+        'fileSize': 20,
+        'mailId': 446,
+        'createdAt': <int>[2026, 12, 7],
+      },
+      <String, dynamic>{
+        'id': 3,
+        'fileName': 'downloadfile.pdf',
+        'fileSize': 54980,
+        'mailId': 450,
+        'referenceId': 'P01EL02/CONHQ/CONSO/00001',
+        'createdAt': '2026-12-18T12:00:00',
+      },
+      <String, dynamic>{
+        'id': 4,
+        'fileName': 'orphan.pdf',
+        'fileSize': 1,
+        // no mailId → skipped from groups
+      },
+    ], direction: 'outgoing');
+    final List<RepositoryItem> folders = groupRepositoryMailAttachments(files);
+    expect(folders, hasLength(2));
+    expect(folders.every((RepositoryItem i) => i.isFolder), isTrue);
+    expect(
+      folders.every(
+        (RepositoryItem i) => i.virtualKey == RepositoryItem.mailGroupKey,
+      ),
+      isTrue,
+    );
+    expect(folders.map((RepositoryItem i) => i.documentName).toSet(), <String>{
+      'Mail-446_2026-12-07',
+      'P01EL02/CONHQ/CONSO/00001_2026-12-18',
+    });
+
+    final List<RepositoryItem> inside = filterRepositoryMailAttachments(
+      files,
+      mailId: 446,
+      mailDate: '2026-12-07',
+    );
+    expect(inside, hasLength(2));
+    expect(inside.every((RepositoryItem i) => i.isFolder), isFalse);
+    expect(inside.map((RepositoryItem i) => i.documentName).toList(), <String>[
+      'a.pdf',
+      'b.pdf',
+    ]);
+
+    final List<RepositoryItem> refFolder = filterRepositoryMailAttachments(
+      files,
+      mailId: 450,
+      mailDate: '2026-12-18',
+    );
+    expect(refFolder, hasLength(1));
+    expect(refFolder.single.documentName, 'downloadfile.pdf');
+    expect(refFolder.single.fileSize, 54980);
   });
 
   test('mailDirectionFromName matches Incoming/Outgoing titles', () {

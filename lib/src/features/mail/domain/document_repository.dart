@@ -15,6 +15,9 @@ class RepositoryItem {
     this.isMailAttachment = false,
     this.mailDirection,
     this.virtualKey,
+    this.mailId,
+    this.mailDate,
+    this.referenceId,
   });
 
   /// Synthetic root entries that mirror the web My Repository UI.
@@ -50,6 +53,9 @@ class RepositoryItem {
   static const String mailIncomingKey = 'mail-incoming';
   static const String mailOutgoingKey = 'mail-outgoing';
 
+  /// Client-side folder under Incoming/Outgoing (matches web `virtualType: mail-group`).
+  static const String mailGroupKey = 'mail-group';
+
   final int id;
   final String documentName;
   final String? fileName;
@@ -66,10 +72,22 @@ class RepositoryItem {
   /// `incoming` / `outgoing` for virtual mail folders and their files.
   final String? mailDirection;
 
-  /// Non-null for synthetic folders (`mail-incoming` / `mail-outgoing`).
+  /// Non-null for synthetic folders (`mail-incoming` / `mail-outgoing` / `mail-group`).
   final String? virtualKey;
 
+  /// Mail id used to group attachments under Incoming/Outgoing (web client grouping).
+  final int? mailId;
+
+  /// `yyyy-mm-dd` (or `unknown-date`) from attachment `createdAt`, part of group key.
+  final String? mailDate;
+
+  /// Mail reference / correspondence id; used in folder display name when present.
+  final String? referenceId;
+
   bool get isVirtualFolder => virtualKey != null && isFolder;
+
+  bool get isMailGroupFolder =>
+      virtualKey == mailGroupKey && isFolder && mailId != null;
 
   String get displayName {
     final String name = documentName.trim();

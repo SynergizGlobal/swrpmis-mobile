@@ -213,10 +213,11 @@ Future<MailDraftSaveResult> mailSaveDraft(
   WidgetRef ref, {
   required MailComposePayload payload,
   List<MailComposeAttachment> files = const <MailComposeAttachment>[],
+  int? draftId,
 }) async {
   final MailDraftSaveResult result = await ref
       .read(mailRemoteDataSourceProvider)
-      .saveDraft(payload: payload, files: files);
+      .saveDraft(payload: payload, files: files, draftId: draftId);
   ref.invalidate(mailDraftsProvider);
   ref.invalidate(mailBadgeCountsProvider);
   ref.invalidate(mailDashboardProvider);

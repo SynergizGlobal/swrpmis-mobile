@@ -395,8 +395,7 @@ class ApiConstants {
   static const String rfiSummaryDateRangePath = '/api/rfi-summary/date-range';
   static const String rfiSummaryReportExcelPath =
       '/api/rfi-summary/report/excel';
-  static const String rfiSummaryReportPdfPath =
-      '/api/rfi-summary/report/pdf';
+  static const String rfiSummaryReportPdfPath = '/api/rfi-summary/report/pdf';
 
   /// Reports → Issues → Pending Issues Report (formId 296 / issues-report).
   static const String pendingIssuesHodListPath =
@@ -772,6 +771,12 @@ class ApiConstants {
       '/api/mail/generate-reference';
   static const String mailDraftPath = '/api/mail/draft';
 
+  /// Update an existing draft: `PUT /api/mail/draft/{id}`.
+  static String mailDraftUpdatePath(int draftId) => '/api/mail/draft/$draftId';
+
+  /// Send a new mail (no draft): `POST /api/mail/send`.
+  static const String mailSendPath = '/api/mail/send';
+
   /// Send a previously saved draft: `POST /api/mail/draft/{id}/send`.
   static String mailDraftSendPath(int draftId) =>
       '/api/mail/draft/$draftId/send';
@@ -795,6 +800,9 @@ class ApiConstants {
 
   /// Thread messages for preview: `GET /api/mail/{mailId}/thread`.
   static String mailThreadPath(int mailId) => '/api/mail/$mailId/thread';
+
+  /// Single mail detail (attachments, recipient names): `GET /api/mail/{mailId}`.
+  static String mailDetailPath(int mailId) => '/api/mail/$mailId';
 
   /// Mail attachment bytes for preview: `GET /api/mail/attachment/{attachmentId}`.
   static String mailAttachmentPath(int attachmentId) =>

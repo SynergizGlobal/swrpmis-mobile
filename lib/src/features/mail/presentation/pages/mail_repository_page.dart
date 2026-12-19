@@ -13,6 +13,7 @@ import 'package:swr_pmis_mobile/src/core/widgets/app_dialog.dart';
 import 'package:swr_pmis_mobile/src/core/widgets/app_list_scaffold.dart';
 import 'package:swr_pmis_mobile/src/features/mail/data/datasources/document_repository_remote_data_source.dart';
 import 'package:swr_pmis_mobile/src/features/mail/domain/document_repository.dart';
+import 'package:swr_pmis_mobile/src/features/mail/domain/mail_parse.dart';
 import 'package:swr_pmis_mobile/src/features/mail/presentation/providers/mail_providers.dart';
 import 'package:swr_pmis_mobile/src/features/mail/presentation/widgets/mail_ui_helpers.dart';
 
@@ -22,18 +23,29 @@ class _RepoBreadcrumb {
     required this.name,
     this.virtualKey,
     this.mailDirection,
+    this.mailId,
+    this.mailDate,
   });
 
   final int? id;
   final String name;
   final String? virtualKey;
   final String? mailDirection;
+  final int? mailId;
+  final String? mailDate;
+
+  bool get isMailGroup =>
+      virtualKey == RepositoryItem.mailGroupKey ||
+      (mailId != null && mailId! > 0 && (mailDate ?? '').trim().isNotEmpty);
 
   bool get isMailView {
     if (virtualKey != null) {
       return true;
     }
     if (mailDirection != null) {
+      return true;
+    }
+    if (isMailGroup) {
       return true;
     }
     return RepositoryItem.mailDirectionFromName(name) != null;
@@ -126,7 +138,22 @@ class _MailRepositoryPageState extends ConsumerState<MailRepositoryPage> {
   AsyncValue<List<RepositoryItem>> _watchItems() {
     final String? direction = _current.resolvedMailDirection;
     if (direction != null) {
-      return ref.watch(repositoryMailAttachmentsProvider(direction));
+      final AsyncValue<List<RepositoryItem>> async = ref.watch(
+        repositoryMailAttachmentsProvider(direction),
+      );
+      // Flat API → web-style folders at direction level; files inside a group.
+      return async.whenData((List<RepositoryItem> files) {
+        if (_current.isMailGroup &&
+            _current.mailId != null &&
+            (_current.mailDate ?? '').trim().isNotEmpty) {
+          return filterRepositoryMailAttachments(
+            files,
+            mailId: _current.mailId!,
+            mailDate: _current.mailDate!,
+          );
+        }
+        return groupRepositoryMailAttachments(files);
+      });
     }
     return ref.watch(repositoryItemsProvider(_folderId));
   }
@@ -382,6 +409,8 @@ class _MailRepositoryPageState extends ConsumerState<MailRepositoryPage> {
                         mailDirection:
                             RepositoryItem.mailDirectionFromName(value) ??
                             crumb.mailDirection,
+                        mailId: crumb.mailId,
+                        mailDate: crumb.mailDate,
                       )
                     : crumb,
               )
@@ -507,6 +536,8 @@ class _MailRepositoryPageState extends ConsumerState<MailRepositoryPage> {
           mailDirection:
               item.mailDirection ??
               RepositoryItem.mailDirectionFromName(item.displayName),
+          mailId: item.mailId,
+          mailDate: item.mailDate,
         ),
       ];
     });

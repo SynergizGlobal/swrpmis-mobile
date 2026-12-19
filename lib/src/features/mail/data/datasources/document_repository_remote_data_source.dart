@@ -32,6 +32,9 @@ class DocumentRepositoryRemoteDataSource {
   }
 
   /// Web My Repository loads Incoming/Outgoing via this endpoint, not folder id.
+  ///
+  /// Returns a **flat** file list. The UI groups by mailId + createdAt date
+  /// (same as web) into nested folder cards, then filters files on drill-down.
   Future<List<RepositoryItem>> fetchMailAttachments(String direction) async {
     final String normalized = direction.trim().toLowerCase();
     final Response<dynamic> response = await _dio.get<dynamic>(
