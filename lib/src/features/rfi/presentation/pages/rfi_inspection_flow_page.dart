@@ -1049,6 +1049,43 @@ class _RfiInspectionFlowPageState extends ConsumerState<RfiInspectionFlowPage> {
                   ],
                 ),
               ),
+              if (details.attachments.isNotEmpty) ...<Widget>[
+                const SizedBox(height: 16),
+                _sectionCard(
+                  title: 'File Attachments',
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      for (final Map<String, dynamic> item
+                          in details.attachments)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 6),
+                          child: Text(
+                            _attachmentLine(item),
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+              if (details.validationList.isNotEmpty) ...<Widget>[
+                const SizedBox(height: 16),
+                _sectionCard(
+                  title: 'Validation History',
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      for (final Map<String, dynamic> item
+                          in details.validationList)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 6),
+                          child: Text(_validationHistoryLine(item)),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
             ],
           ),
         ),
@@ -1974,6 +2011,35 @@ class _RfiInspectionFlowPageState extends ConsumerState<RfiInspectionFlowPage> {
           RfiServerImageGrid(paths: images, onDelete: onDelete),
       ],
     );
+  }
+
+  String _attachmentLine(Map<String, dynamic> item) {
+    final String name =
+        '${item['fileName'] ?? item['name'] ?? item['file'] ?? ''}'.trim();
+    final String description = '${item['description'] ?? item['desc'] ?? ''}'
+        .trim();
+    if (name.isEmpty && description.isEmpty) {
+      return 'Attachment';
+    }
+    if (description.isEmpty) {
+      return name;
+    }
+    if (name.isEmpty) {
+      return description;
+    }
+    return '$name — $description';
+  }
+
+  String _validationHistoryLine(Map<String, dynamic> item) {
+    final String type = '${item['validationType'] ?? ''}'.trim();
+    final String status = '${item['status'] ?? ''}'.trim();
+    final String remarks = '${item['remarks'] ?? ''}'.trim();
+    final List<String> parts = <String>[
+      if (type.isNotEmpty) type,
+      if (status.isNotEmpty) status,
+      if (remarks.isNotEmpty) remarks,
+    ];
+    return parts.isEmpty ? 'Validation' : parts.join(' · ');
   }
 
   Widget _sectionCard({required String title, required Widget child}) {

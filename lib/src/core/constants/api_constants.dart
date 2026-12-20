@@ -634,6 +634,31 @@ class ApiConstants {
       '/api/validation/filter-contract';
   static const String validationListPath = '/api/validation/getRfiValidations';
   static const String validationValidatePath = '/api/validation/validate';
+
+  /// GET `?validationId=` — RFI header + existing validation site images/files.
+  static const String validationGetDetailsPath = '/api/validation/get-details';
+
+  /// POST multipart: `validationId`, `rfiId`, repeated `files`.
+  static const String validationUploadSiteImgPath =
+      '/api/validation/upload-site-img';
+
+  /// POST multipart: `validationId`, `rfiId`, repeated `files`, `description`.
+  static const String validationUploadFilePath = '/api/validation/upload-file';
+
+  /// GET `?id=` → site image bytes.
+  static const String validationViewSiteImagePath =
+      '/api/validation/view-site-image';
+
+  /// GET `?id=` → supporting file bytes.
+  static const String validationViewFilePath = '/api/validation/view-file';
+
+  /// DELETE `?id=`
+  static const String validationSiteImgDeletePath =
+      '/api/validation/site-img-delete';
+
+  /// DELETE `?id=`
+  static const String validationFileDeletePath = '/api/validation/file-delete';
+
   static const String getRfiReportDetail = '/api/validation/getRfiReportDetail';
 
   /// GET `/api/validation/getRfiReportDetail/{longRfiId}` — validation preview + PDF.

@@ -215,6 +215,34 @@ Future<Uint8List> _buildCoverPages({
                 d.clearActualsRejectedUserName,
               ],
           ]),
+          if (report.validationSiteImages.isNotEmpty) ...<pw.Widget>[
+            pw.SizedBox(height: 12),
+            pw.Text(
+              'Validation Site Images:',
+              style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 11),
+            ),
+            pw.SizedBox(height: 4),
+            for (final image in report.validationSiteImages)
+              pw.Text(
+                image.fileName.isEmpty ? image.id : image.fileName,
+                style: const pw.TextStyle(fontSize: 9),
+              ),
+          ],
+          if (report.validationSupportFiles.isNotEmpty) ...<pw.Widget>[
+            pw.SizedBox(height: 12),
+            pw.Text(
+              'File Attachments:',
+              style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 11),
+            ),
+            pw.SizedBox(height: 4),
+            for (final file in report.validationSupportFiles)
+              pw.Text(
+                file.description.isEmpty
+                    ? (file.fileName.isEmpty ? file.id : file.fileName)
+                    : '${file.fileName} — ${file.description}',
+                style: const pw.TextStyle(fontSize: 9),
+              ),
+          ],
           pw.SizedBox(height: 12),
           pw.Text(
             'RFI Validation Details:',

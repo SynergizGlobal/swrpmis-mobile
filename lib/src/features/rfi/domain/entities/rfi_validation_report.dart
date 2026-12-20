@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_validation_details.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/rfi_log_links.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/rfi_stored_file.dart';
 
@@ -13,6 +14,8 @@ class RfiValidationReport {
     required this.materialDetails,
     required this.workDetails,
     required this.validationList,
+    this.validationSiteImages = const <RfiValidationSiteImage>[],
+    this.validationSupportFiles = const <RfiValidationSupportFile>[],
   });
 
   final RfiValidationReportDetails details;
@@ -22,6 +25,13 @@ class RfiValidationReport {
   final List<RfiValidationMaterialDetail> materialDetails;
   final List<RfiValidationWorkDetail> workDetails;
   final List<RfiValidationHistoryRow> validationList;
+
+  /// Validation-stage site images when the report payload includes them.
+  /// Hidden in preview/PDF when empty. Payload confirmation is pending.
+  final List<RfiValidationSiteImage> validationSiteImages;
+
+  /// Validation-stage supporting files when the report payload includes them.
+  final List<RfiValidationSupportFile> validationSupportFiles;
 
   String get reportFileName {
     final String id = details.rfiId.trim();
@@ -53,6 +63,15 @@ class RfiValidationReport {
       workDetails: _workDetails(root['workDetails'] ?? details['workDetails']),
       validationList: _validationList(
         root['validationList'] ?? details['validationList'],
+      ),
+      validationSiteImages: parseRfiValidationSiteImages(
+        root['siteImages'] ?? details['siteImages'],
+      ),
+      validationSupportFiles: parseRfiValidationSupportFiles(
+        root['files'] ??
+            root['validationFiles'] ??
+            details['files'] ??
+            details['validationFiles'],
       ),
     );
   }

@@ -334,7 +334,7 @@ void main() {
     );
 
     expect(String.fromCharCodes(bytes.take(4)), '%PDF');
-    expect(RfiLogPdf.sections(), hasLength(5));
+    expect(RfiLogPdf.sections(), hasLength(6));
   });
 
   test(

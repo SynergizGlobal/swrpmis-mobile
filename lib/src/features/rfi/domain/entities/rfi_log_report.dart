@@ -1,3 +1,4 @@
+import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_validation_details.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_validation_report.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/rfi_log_links.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/rfi_stored_file.dart';
@@ -11,6 +12,8 @@ class RfiLogReport {
     required this.enclosurePaths,
     required this.attachmentPaths,
     this.validationList = const <RfiValidationHistoryRow>[],
+    this.validationSiteImages = const <RfiValidationSiteImage>[],
+    this.validationSupportFiles = const <RfiValidationSupportFile>[],
   });
 
   final RfiLogReportDetails details;
@@ -20,6 +23,8 @@ class RfiLogReport {
   final List<String> enclosurePaths;
   final List<String> attachmentPaths;
   final List<RfiValidationHistoryRow> validationList;
+  final List<RfiValidationSiteImage> validationSiteImages;
+  final List<RfiValidationSupportFile> validationSupportFiles;
 
   bool get hasEnclosures =>
       enclosurePaths.isNotEmpty || attachmentPaths.isNotEmpty;
@@ -80,6 +85,15 @@ class RfiLogReport {
                 ),
               )
               .toList(growable: false),
+      validationSiteImages: parseRfiValidationSiteImages(
+        root['siteImages'] ?? details['siteImages'],
+      ),
+      validationSupportFiles: parseRfiValidationSupportFiles(
+        root['files'] ??
+            root['validationFiles'] ??
+            details['files'] ??
+            details['validationFiles'],
+      ),
     );
   }
 }

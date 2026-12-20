@@ -308,6 +308,7 @@ class RfiLogPdf {
       measurementSection,
       checklistSection,
       validationSection,
+      validationAttachmentsSection,
       inspectorSelfieSection,
     ];
   }
@@ -469,6 +470,43 @@ class RfiLogPdf {
         _remarkLine(scope, 'Comment:', details.validationComments),
       ],
     ];
+  }
+
+  static List<pw.Widget> validationAttachmentsSection(RfiLogPdfScope scope) {
+    final List<pw.Widget> children = <pw.Widget>[];
+    if (scope.report.validationSiteImages.isNotEmpty) {
+      children.addAll(<pw.Widget>[
+        pw.SizedBox(height: 12),
+        pw.Text(
+          scope.text('Validation Site Images:'),
+          style: pw.TextStyle(font: scope.fonts.bold, fontSize: 11),
+        ),
+        for (final image in scope.report.validationSiteImages)
+          pw.Text(
+            scope.text(image.fileName.isEmpty ? image.id : image.fileName),
+            style: pw.TextStyle(font: scope.fonts.regular, fontSize: 9),
+          ),
+      ]);
+    }
+    if (scope.report.validationSupportFiles.isNotEmpty) {
+      children.addAll(<pw.Widget>[
+        pw.SizedBox(height: 12),
+        pw.Text(
+          scope.text('File Attachments:'),
+          style: pw.TextStyle(font: scope.fonts.bold, fontSize: 11),
+        ),
+        for (final file in scope.report.validationSupportFiles)
+          pw.Text(
+            scope.text(
+              file.description.isEmpty
+                  ? (file.fileName.isEmpty ? file.id : file.fileName)
+                  : '${file.fileName} — ${file.description}',
+            ),
+            style: pw.TextStyle(font: scope.fonts.regular, fontSize: 9),
+          ),
+      ]);
+    }
+    return children;
   }
 
   static List<pw.Widget> inspectorSelfieSection(RfiLogPdfScope scope) {

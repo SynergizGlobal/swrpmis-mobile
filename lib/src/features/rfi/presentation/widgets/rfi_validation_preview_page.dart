@@ -417,6 +417,24 @@ class _RfiValidationPreviewPageState
           ],
         ),
       ],
+      if (report.validationSiteImages.isNotEmpty) ...<Widget>[
+        const SizedBox(height: 12),
+        _banner('Validation Site Images'),
+        for (final image in report.validationSiteImages)
+          _field(
+            image.fileName.isEmpty ? 'Image' : image.fileName,
+            image.id.isEmpty ? '—' : 'Id ${image.id}',
+          ),
+      ],
+      if (report.validationSupportFiles.isNotEmpty) ...<Widget>[
+        const SizedBox(height: 12),
+        _banner('File Attachments'),
+        for (final file in report.validationSupportFiles)
+          _field(
+            file.fileName.isEmpty ? 'File' : file.fileName,
+            file.description.isEmpty ? '—' : file.description,
+          ),
+      ],
       const SizedBox(height: 12),
       _banner('RFI Validation Details'),
       if (report.validationList.isEmpty)
