@@ -16,6 +16,7 @@ import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_validation_
 import 'package:swr_pmis_mobile/src/features/rfi/domain/rfi_log_links.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/rfi_stored_file.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/presentation/widgets/rfi_content_loader.dart';
+import 'package:swr_pmis_mobile/src/features/rfi/presentation/widgets/rfi_validation_history_table.dart';
 
 final rfiValidationStoredFileProvider = FutureProvider.autoDispose
     .family<Uint8List, String>((Ref ref, String path) {
@@ -29,15 +30,18 @@ class RfiValidationPreviewPage extends ConsumerStatefulWidget {
   const RfiValidationPreviewPage({
     super.key,
     required this.longRfiId,
+    required this.validationId,
     this.stringRfiId,
   });
 
   final String longRfiId;
+  final String validationId;
   final String? stringRfiId;
 
   static Future<void> open(
     BuildContext context, {
     required String longRfiId,
+    required String validationId,
     String? stringRfiId,
   }) {
     return Navigator.of(context, rootNavigator: true).push<void>(
@@ -45,6 +49,7 @@ class RfiValidationPreviewPage extends ConsumerStatefulWidget {
         fullscreenDialog: true,
         builder: (_) => RfiValidationPreviewPage(
           longRfiId: longRfiId,
+          validationId: validationId,
           stringRfiId: stringRfiId,
         ),
       ),
@@ -77,7 +82,10 @@ class _RfiValidationPreviewPageState
     try {
       final RfiValidationReport report = await ref
           .read(rfiValidationRemoteDataSourceProvider)
-          .fetchReportDetail(widget.longRfiId);
+          .fetchReportDetail(
+            longRfiId: widget.longRfiId,
+            validationId: widget.validationId,
+          );
       if (!mounted) {
         return;
       }
@@ -117,6 +125,7 @@ class _RfiValidationPreviewPageState
         logSource: ref.read(rfiLogRemoteDataSourceProvider),
         baseUrl: ref.read(appConfigProvider).baseUrl,
         longRfiId: widget.longRfiId,
+        validationId: widget.validationId,
         report: report,
         sharePositionOrigin: _shareOrigin(),
       );
@@ -152,6 +161,7 @@ class _RfiValidationPreviewPageState
             logSource: ref.read(rfiLogRemoteDataSourceProvider),
             baseUrl: ref.read(appConfigProvider).baseUrl,
             longRfiId: widget.longRfiId,
+            validationId: widget.validationId,
             report: report,
           );
       if (!mounted) {
@@ -347,6 +357,21 @@ class _RfiValidationPreviewPageState
         ),
       if (d.clearActualsRejectedUserName.isNotEmpty)
         _field('Cleared from Activity By', d.clearActualsRejectedUserName),
+      if (report.materialDetails.isNotEmpty) ...<Widget>[
+        const SizedBox(height: 8),
+        _banner('Material Details'),
+        _hTable(
+          const <String>['Material', 'Inspection Quantity'],
+          <List<String>>[
+            for (final RfiValidationMaterialDetail row
+                in report.materialDetails)
+              <String>[
+                rfiValidationBlank(row.material),
+                rfiValidationBlank(row.inspectionQuantity),
+              ],
+          ],
+        ),
+      ],
       if (report.measurementDetails.isNotEmpty) ...<Widget>[
         const SizedBox(height: 8),
         _banner('Measurement Details'),
@@ -417,24 +442,6 @@ class _RfiValidationPreviewPageState
           ],
         ),
       ],
-      if (report.validationSiteImages.isNotEmpty) ...<Widget>[
-        const SizedBox(height: 12),
-        _banner('Validation Site Images'),
-        for (final image in report.validationSiteImages)
-          _field(
-            image.fileName.isEmpty ? 'Image' : image.fileName,
-            image.id.isEmpty ? '—' : 'Id ${image.id}',
-          ),
-      ],
-      if (report.validationSupportFiles.isNotEmpty) ...<Widget>[
-        const SizedBox(height: 12),
-        _banner('File Attachments'),
-        for (final file in report.validationSupportFiles)
-          _field(
-            file.fileName.isEmpty ? 'File' : file.fileName,
-            file.description.isEmpty ? '—' : file.description,
-          ),
-      ],
       const SizedBox(height: 12),
       _banner('RFI Validation Details'),
       if (report.validationList.isEmpty)
@@ -443,10 +450,10 @@ class _RfiValidationPreviewPageState
           child: Text('No validation history found.'),
         )
       else
-        _hTable(rfiValidationHistoryHeaders, <List<String>>[
-          for (int i = 0; i < report.validationList.length; i++)
-            report.validationList[i].toTableCells(i),
-        ]),
+        RfiValidationHistoryTable(
+          rows: report.validationList,
+          headers: rfiValidationHistoryHeaders,
+        ),
       const SizedBox(height: 12),
       _inspectionPanel(
         title: 'Contractor Inspection',

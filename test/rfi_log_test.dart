@@ -5,8 +5,12 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:swr_pmis_mobile/src/core/constants/api_constants.dart';
 import 'package:swr_pmis_mobile/src/core/constants/api_hosts.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/data/datasources/rfi_log_remote_data_source.dart';
+import 'package:swr_pmis_mobile/src/features/rfi/data/datasources/rfi_remote_data_source.dart';
+import 'package:swr_pmis_mobile/src/features/rfi/domain/rfi_log_actions.dart';
+import 'package:swr_pmis_mobile/src/features/rfi/domain/rfi_user_role.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/data/rfi_log_pdf.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_inspection_filter.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_log_report.dart';
@@ -141,6 +145,8 @@ void main() {
     expect(rfiLogCell(row.person), '—');
     expect(row.status, 'AE_INSP_ONGOING');
     expect(row.statusLabel, 'AE INSP ONGOING');
+    expect(rfiLogStatusLabel('INSPECTION_DONE'), 'Approved');
+    expect(rfiLogStatusLabel('CANCELLED'), 'Cancelled');
     expect(row.statusLabel, isNot('Open'));
     expect(row.txnId, '1790853050301193');
     expect(
@@ -419,6 +425,8 @@ void main() {
           '02-12-2026 09:38:08',
           'NOR',
           'Upload some sup docs..',
+          '---',
+          '---',
           'Returned For Clarification',
         ],
       );
@@ -433,6 +441,8 @@ void main() {
           '03-12-2026 17:17:59',
           'NONO',
           'Approved',
+          '---',
+          '---',
           'APPROVED',
         ],
       );
@@ -477,7 +487,7 @@ void main() {
   );
 
   testWidgets(
-    'RfiLogPreviewDialog renders updated status, cleared fields, and 9-column validation table',
+    'RfiLogPreviewDialog renders updated status, cleared fields, and 11-column validation table',
     (WidgetTester tester) async {
       final RfiLogReport report = RfiLogReport.fromJson(<String, dynamic>{
         'reportDetails': <String, dynamic>{
@@ -546,7 +556,7 @@ void main() {
       final List<String> headers = table.columns
           .map((DataColumn c) => (c.label as Text).data!)
           .toList();
-      expect(headers, rfiValidationHistoryHeaders);
+      expect(headers, rfiLogValidationHistoryHeaders);
       expect(find.text('DHARMENDRA KUMAR'), findsOneWidget);
       expect(find.text('02-12-2026 09:36:04'), findsOneWidget);
     },
@@ -587,4 +597,91 @@ void main() {
       expect(find.text('No validation history found.'), findsOneWidget);
     },
   );
+
+  test(
+    'log report parses validationList siteImages, files, and materialDetails',
+    () {
+      final RfiLogReport report = RfiLogReport.fromJson(<String, dynamic>{
+        'reportDetails': <String, dynamic>{
+          'rfiId': 'RFI_M_MATCODE_TODO_0004',
+          'rfiCategory': 'MATERIAL',
+          'rfiRaisedBy': 'Nihal',
+          'rfiInspectedBy': 'Pardeep Kumar',
+          'rfiVerifiedBy': 'Nihal',
+        },
+        'materialDetails': <Map<String, dynamic>>[
+          <String, dynamic>{'material': 'Cement', 'inspectionQuantity': 34},
+        ],
+        'validationList': <Map<String, dynamic>>[
+          <String, dynamic>{
+            'id': 41,
+            'validationType': 'DY_CE',
+            'validatorName': 'Nihal',
+            'status': 'APPROVED',
+            'siteImages': <Map<String, dynamic>>[
+              <String, dynamic>{
+                'id': 18,
+                'originalFileName': '4p.png',
+                'imageFileName': 'stored.png',
+              },
+            ],
+            'files': <Map<String, dynamic>>[
+              <String, dynamic>{
+                'id': 16,
+                'fileName': 'uuid.pdf',
+                'originalFileName': '24223RDSO-B-1636-11.pdf',
+              },
+            ],
+          },
+        ],
+      });
+
+      expect(report.materialDetails.single.material, 'Cement');
+      expect(report.details.rfiRaisedBy, 'Nihal');
+      expect(report.details.rfiInspectedBy, 'Pardeep Kumar');
+      expect(report.details.rfiVerifiedBy, 'Nihal');
+      expect(report.validationList.single.siteImagesText(), '4p.png');
+      expect(
+        report.validationList.single.filesText(),
+        '24223RDSO-B-1636-11.pdf',
+      );
+      expect(report.lacksValidationAttachments, isFalse);
+    },
+  );
+
+  test('log actions hide Reopen when reopen-access is false', () {
+    expect(ApiConstants.rfiReopenAccessPath, '/rfi/reopen-access');
+    expect(rfiCanReopenAccess(<String, dynamic>{'canReopen': true}), isTrue);
+    expect(rfiCanReopenAccess(<String, dynamic>{'canReopen': false}), isFalse);
+    expect(
+      rfiLogRowActions(
+        role: RfiUserRole.engineer,
+        status: 'INSPECTION_DONE',
+        canReopenAccess: false,
+        rfiCategory: 'MATERIAL',
+      ),
+      <RfiLogRowAction>[RfiLogRowAction.uploadAttachments],
+    );
+    expect(
+      rfiLogRowActions(
+        role: RfiUserRole.engineer,
+        status: 'INSPECTION_DONE',
+        canReopenAccess: true,
+        rfiCategory: 'MATERIAL',
+      ),
+      <RfiLogRowAction>[
+        RfiLogRowAction.reopenRfi,
+        RfiLogRowAction.uploadAttachments,
+      ],
+    );
+    expect(
+      rfiLogRowActions(
+        role: RfiUserRole.contractor,
+        status: 'CREATED',
+        canReopenAccess: true,
+        rfiCategory: 'WORK',
+      ),
+      isEmpty,
+    );
+  });
 }

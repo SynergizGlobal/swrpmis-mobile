@@ -8,18 +8,27 @@ import 'package:swr_pmis_mobile/src/app/theme/app_theme.dart';
 import 'package:swr_pmis_mobile/src/core/network/user_friendly_error_message.dart';
 import 'package:swr_pmis_mobile/src/core/widgets/app_dialog.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/data/datasources/rfi_log_remote_data_source.dart';
+import 'package:swr_pmis_mobile/src/features/rfi/data/datasources/rfi_validation_remote_data_source.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/data/rfi_log_print.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_log_report.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_validation_report.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/rfi_log_links.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/rfi_stored_file.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/presentation/widgets/rfi_content_loader.dart';
+import 'package:swr_pmis_mobile/src/features/rfi/presentation/widgets/rfi_validation_history_table.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 class RfiLogPreviewDialog extends ConsumerStatefulWidget {
-  const RfiLogPreviewDialog({super.key, required this.id});
+  const RfiLogPreviewDialog({
+    super.key,
+    required this.id,
+    this.longRfiId,
+    this.validationId,
+  });
 
   final int id;
+  final String? longRfiId;
+  final String? validationId;
 
   @override
   ConsumerState<RfiLogPreviewDialog> createState() =>
@@ -44,9 +53,10 @@ class _RfiLogPreviewDialogState extends ConsumerState<RfiLogPreviewDialog> {
       _error = null;
     });
     try {
-      final RfiLogReport report = await ref
+      RfiLogReport report = await ref
           .read(rfiLogRemoteDataSourceProvider)
           .fetchReport(widget.id);
+      report = await _withValidationAttachments(report);
       if (!mounted) {
         return;
       }
@@ -62,6 +72,38 @@ class _RfiLogPreviewDialogState extends ConsumerState<RfiLogPreviewDialog> {
         _error = error;
         _loading = false;
       });
+    }
+  }
+
+  /// Prefer attachments already on the log report. Fetch the validation
+  /// report only when the log payload has no per-row files and the log row
+  /// already carries both ids.
+  Future<RfiLogReport> _withValidationAttachments(RfiLogReport report) async {
+    if (!report.lacksValidationAttachments) {
+      return report;
+    }
+    final String longRfiId = (widget.longRfiId ?? '').trim().isNotEmpty
+        ? widget.longRfiId!.trim()
+        : widget.id.toString();
+    final String validationId = (widget.validationId ?? '').trim();
+    if (validationId.isEmpty) {
+      return report;
+    }
+    try {
+      final RfiValidationReport validation = await ref
+          .read(rfiValidationRemoteDataSourceProvider)
+          .fetchReportDetail(longRfiId: longRfiId, validationId: validationId);
+      return report.copyWith(
+        materialDetails: report.materialDetails.isEmpty
+            ? validation.materialDetails
+            : report.materialDetails,
+        validationList: mergeRfiValidationHistory(
+          report.validationList,
+          validation.validationList,
+        ),
+      );
+    } on Object {
+      return report;
     }
   }
 
@@ -386,6 +428,12 @@ class _RfiLogPreviewDialogState extends ConsumerState<RfiLogPreviewDialog> {
         rfiLogDialogText(details.testStatus),
       ),
       _field('DyHod', rfiLogDialogText(details.dyHodUserName)),
+      if (details.rfiRaisedBy.isNotEmpty)
+        _field('RFI Raised By', rfiLogDialogText(details.rfiRaisedBy)),
+      if (details.rfiInspectedBy.isNotEmpty)
+        _field('RFI Inspected By', rfiLogDialogText(details.rfiInspectedBy)),
+      if (details.rfiVerifiedBy.isNotEmpty)
+        _field('RFI Verified By', rfiLogDialogText(details.rfiVerifiedBy)),
       if (details.clearActualsRejectedReason.isNotEmpty)
         _field(
           'Reason for Clearing RFI from Activity',
@@ -414,6 +462,21 @@ class _RfiLogPreviewDialogState extends ConsumerState<RfiLogPreviewDialog> {
                 rfiLogDialogText(row.unit),
                 rfiLogDialogText(row.scope),
                 rfiLogDialogText(row.completedTillDate),
+                rfiLogDialogText(row.inspectionQuantity),
+              ],
+          ],
+        ),
+      ],
+      if (report.materialDetails.isNotEmpty) ...<Widget>[
+        const SizedBox(height: 12),
+        _banner('Material Details'),
+        _hTable(
+          const <String>['Material', 'Inspection Quantity'],
+          <List<String>>[
+            for (final RfiValidationMaterialDetail row
+                in report.materialDetails)
+              <String>[
+                rfiLogDialogText(row.material),
                 rfiLogDialogText(row.inspectionQuantity),
               ],
           ],
@@ -483,24 +546,6 @@ class _RfiLogPreviewDialogState extends ConsumerState<RfiLogPreviewDialog> {
           ],
         ),
       ],
-      if (report.validationSiteImages.isNotEmpty) ...<Widget>[
-        const SizedBox(height: 12),
-        _banner('Validation Site Images'),
-        for (final image in report.validationSiteImages)
-          _field(
-            image.fileName.isEmpty ? 'Image' : image.fileName,
-            image.id.isEmpty ? '—' : 'Id ${image.id}',
-          ),
-      ],
-      if (report.validationSupportFiles.isNotEmpty) ...<Widget>[
-        const SizedBox(height: 12),
-        _banner('File Attachments'),
-        for (final file in report.validationSupportFiles)
-          _field(
-            file.fileName.isEmpty ? 'File' : file.fileName,
-            file.description.isEmpty ? '—' : file.description,
-          ),
-      ],
       const SizedBox(height: 12),
       _banner('RFI Validation Details'),
       if (report.validationList.isEmpty)
@@ -509,13 +554,12 @@ class _RfiLogPreviewDialogState extends ConsumerState<RfiLogPreviewDialog> {
           child: Text('No validation history found.'),
         )
       else
-        _hTable(rfiValidationHistoryHeaders, <List<String>>[
-          for (int index = 0; index < report.validationList.length; index++)
-            report.validationList[index].toTableCells(
-              index,
-              format: (String value) => rfiLogDialogText(value),
-            ),
-        ]),
+        RfiValidationHistoryTable(
+          rows: report.validationList,
+          headers: rfiLogValidationHistoryHeaders,
+          format: (String value) => rfiLogDialogText(value),
+          headingColor: AppTheme.brandPrimary,
+        ),
       if (report.validationList.isEmpty &&
           (details.validationStatus.isNotEmpty ||
               details.remarks.isNotEmpty ||

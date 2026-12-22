@@ -459,6 +459,9 @@ class ApiConstants {
   /// POST (no body). Reopens a closed RFI (`INSPECTION_DONE`).
   static String rfiReopenPath(int id) => '/rfi/reopen/$id';
 
+  /// GET → `{ "canReopen": true|false }` — gates Reopen on the RFI log.
+  static const String rfiReopenAccessPath = '/rfi/reopen-access';
+
   /// GET `?rfiCategory=&contractId=` → people for Change Executive.
   static const String rfiEngineerNamesPath = '/rfi/engineer-names';
 
@@ -661,10 +664,12 @@ class ApiConstants {
 
   static const String getRfiReportDetail = '/api/validation/getRfiReportDetail';
 
-  /// GET `/api/validation/getRfiReportDetail/{longRfiId}` — validation preview + PDF.
-  static String getRfiReportDetailPath(String longRfiId) {
+  /// GET `/api/validation/getRfiReportDetail/{longRfiId}/{validationId}` —
+  /// validation preview + PDF for the selected validation row.
+  static String getRfiReportDetailPath(String longRfiId, String validationId) {
     final String id = longRfiId.trim();
-    return '$getRfiReportDetail/${Uri.encodeComponent(id)}';
+    final String validation = validationId.trim();
+    return '$getRfiReportDetail/${Uri.encodeComponent(id)}/${Uri.encodeComponent(validation)}';
   }
 
   /// GET `?fileName=&dir=attachment` — attached documents for RFI report preview.

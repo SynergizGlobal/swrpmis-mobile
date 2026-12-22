@@ -4,7 +4,7 @@ import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_validation_
 import 'package:swr_pmis_mobile/src/features/rfi/domain/rfi_log_links.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/rfi_stored_file.dart';
 
-/// Parsed `GET /api/validation/getRfiReportDetail/{longRfiId}` payload.
+/// Parsed `GET /api/validation/getRfiReportDetail/{longRfiId}/{validationId}` payload.
 class RfiValidationReport {
   const RfiValidationReport({
     required this.details,
@@ -438,7 +438,21 @@ class RfiValidationMaterialDetail {
 }
 
 const List<String> rfiValidationHistoryHeaders = <String>[
-  'No.',
+  'No',
+  'Validation Type',
+  'Sent By',
+  'Validated By',
+  'Sent On',
+  'Validated On',
+  'Remark',
+  'Comment',
+  'Site Images',
+  'File Attachments',
+  'Status',
+];
+
+const List<String> rfiLogValidationHistoryHeaders = <String>[
+  'No',
   'Validation Type',
   'Sent By',
   'Validated By',
@@ -446,11 +460,14 @@ const List<String> rfiValidationHistoryHeaders = <String>[
   'Validated On',
   'Remarks',
   'Comment',
+  'Site Images',
+  'Supporting Files',
   'Status',
 ];
 
 class RfiValidationHistoryRow {
   const RfiValidationHistoryRow({
+    this.id = '',
     required this.validationType,
     this.senderName = '',
     required this.validatorName,
@@ -459,8 +476,11 @@ class RfiValidationHistoryRow {
     required this.validatedOn,
     required this.remarks,
     required this.comment,
+    this.siteImages = const <RfiValidationSiteImage>[],
+    this.files = const <RfiValidationSupportFile>[],
   });
 
+  final String id;
   final String validationType;
   final String senderName;
   final String validatorName;
@@ -469,6 +489,25 @@ class RfiValidationHistoryRow {
   final String validatedOn;
   final String remarks;
   final String comment;
+  final List<RfiValidationSiteImage> siteImages;
+  final List<RfiValidationSupportFile> files;
+
+  bool get hasAttachments => siteImages.isNotEmpty || files.isNotEmpty;
+
+  String siteImagesText({
+    String Function(String value) format = rfiValidationBlank,
+  }) {
+    return _attachmentNames(
+      siteImages.map(_siteImageDisplayName),
+      format: format,
+    );
+  }
+
+  String filesText({
+    String Function(String value) format = rfiValidationBlank,
+  }) {
+    return _attachmentNames(files.map(_supportFileDisplayName), format: format);
+  }
 
   List<String> toTableCells(
     int index, {
@@ -483,12 +522,17 @@ class RfiValidationHistoryRow {
       format(validatedOn),
       format(remarks),
       format(comment),
+      siteImagesText(format: format),
+      filesText(format: format),
       format(status).replaceAll('_', ' '),
     ];
   }
 
   factory RfiValidationHistoryRow.fromJson(Map<String, dynamic> json) {
     return RfiValidationHistoryRow(
+      id: _text(
+        json['id'] ?? json['validationId'] ?? json['longRfiValidateId'],
+      ),
       validationType: _text(json['validationType']),
       senderName: _text(json['senderName']),
       validatorName: _text(json['validatorName']),
@@ -497,8 +541,82 @@ class RfiValidationHistoryRow {
       validatedOn: _text(json['validatedOn']),
       remarks: _text(json['remarks']),
       comment: _text(json['comment']),
+      siteImages: parseRfiValidationSiteImages(
+        json['siteImages'] ?? json['siteImgs'] ?? json['images'],
+      ),
+      files: parseRfiValidationSupportFiles(
+        json['files'] ?? json['supportFiles'] ?? json['attachments'],
+      ),
     );
   }
+}
+
+String _siteImageDisplayName(RfiValidationSiteImage image) {
+  final String original = image.originalFileName.trim();
+  if (original.isNotEmpty) {
+    return original;
+  }
+  return image.fileName.trim();
+}
+
+String _supportFileDisplayName(RfiValidationSupportFile file) {
+  final String original = file.originalFileName.trim();
+  if (original.isNotEmpty) {
+    return original;
+  }
+  return file.fileName.trim();
+}
+
+String _attachmentNames(
+  Iterable<String> names, {
+  required String Function(String value) format,
+}) {
+  final List<String> shown = names
+      .map((String name) => name.trim())
+      .where((String name) => name.isNotEmpty)
+      .toList(growable: false);
+  if (shown.isEmpty) {
+    return format('');
+  }
+  return shown.join('\n');
+}
+
+/// Merge log-report history with a validation-report payload when the log
+/// rows have no attachments and the validation payload does.
+List<RfiValidationHistoryRow> mergeRfiValidationHistory(
+  List<RfiValidationHistoryRow> current,
+  List<RfiValidationHistoryRow> incoming,
+) {
+  if (incoming.isEmpty) {
+    return current;
+  }
+  if (current.isEmpty) {
+    return incoming;
+  }
+  return <RfiValidationHistoryRow>[
+    for (int i = 0; i < current.length; i++)
+      current[i].hasAttachments
+          ? current[i]
+          : _matchingHistoryRow(current[i], incoming, i),
+  ];
+}
+
+RfiValidationHistoryRow _matchingHistoryRow(
+  RfiValidationHistoryRow row,
+  List<RfiValidationHistoryRow> incoming,
+  int index,
+) {
+  if (row.id.isNotEmpty) {
+    for (final RfiValidationHistoryRow other in incoming) {
+      if (other.id == row.id) {
+        return other.hasAttachments ? other : row;
+      }
+    }
+  }
+  if (index < incoming.length && incoming[index].hasAttachments) {
+    return incoming[index];
+  }
+  return row;
 }
 
 /// Empty / null → `---` (web preview and PDF).

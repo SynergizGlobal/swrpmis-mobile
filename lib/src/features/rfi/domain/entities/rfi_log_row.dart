@@ -17,6 +17,9 @@ class RfiLogRow {
     required this.txnId,
     required this.validationStatus,
     this.isRfiReOpened = false,
+    this.isRfiRequired = '',
+    this.longRfiId = '',
+    this.longRfiValidateId,
   });
 
   final int? id;
@@ -36,6 +39,26 @@ class RfiLogRow {
   final String txnId;
   final String validationStatus;
   final bool isRfiReOpened;
+  final String isRfiRequired;
+  final String longRfiId;
+  final int? longRfiValidateId;
+
+  /// Numeric RFI id for validation-report fetch; log `id` is the same key
+  /// `getRfiReportDetails` already uses.
+  String get reportRfiId {
+    if (longRfiId.trim().isNotEmpty) {
+      return longRfiId.trim();
+    }
+    return id?.toString() ?? '';
+  }
+
+  String? get validationId {
+    final int? value = longRfiValidateId;
+    if (value == null) {
+      return null;
+    }
+    return value.toString();
+  }
 
   String get statusLabel => rfiLogStatusLabel(
     status,
@@ -68,6 +91,17 @@ class RfiLogRow {
       ]),
       validationStatus: _text(json['validationStatus']),
       isRfiReOpened: _bool(json['isRfiReOpened'] ?? json['isRfiReopened']),
+      isRfiRequired: _firstText(json, const <String>[
+        'isRfiRequired',
+        'rfiRequired',
+        'is_rfi_required',
+      ]),
+      longRfiId: _firstText(json, const <String>['longRfiId', 'rfi_id']),
+      longRfiValidateId: _readId(
+        json['longRfiValidateId'] ??
+            json['validationId'] ??
+            json['rfiValidateId'],
+      ),
     );
   }
 }
@@ -93,7 +127,7 @@ String rfiLogStatusLabel(
     return 'Rejected';
   }
   if (upper == 'INSPECTION_DONE') {
-    return 'Closed';
+    return 'Approved';
   }
   if (upper == 'CREATED' || upper == 'OPEN') {
     return 'Open';
@@ -103,6 +137,9 @@ String rfiLogStatusLabel(
   }
   if (upper == 'REJECTED') {
     return 'Rejected';
+  }
+  if (upper == 'CANCELLED' || upper == 'CANCELED') {
+    return 'Cancelled';
   }
   if (upper == 'UNDER_CON_RECTIFICATION') {
     return 'Under con. rectification';

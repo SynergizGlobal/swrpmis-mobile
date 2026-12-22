@@ -10,15 +10,21 @@ import 'package:swr_pmis_mobile/src/core/widgets/app_dialog.dart';
 import 'package:swr_pmis_mobile/src/core/widgets/app_filter_section.dart';
 import 'package:swr_pmis_mobile/src/core/widgets/paged_table_column.dart';
 import 'package:swr_pmis_mobile/src/core/widgets/table_pagination_footer.dart';
+import 'package:swr_pmis_mobile/src/features/auth/presentation/controllers/auth_controller.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/data/datasources/rfi_log_remote_data_source.dart';
+import 'package:swr_pmis_mobile/src/features/rfi/data/datasources/rfi_remote_data_source.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/data/rfi_log_print.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_log_row.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/rfi_dashboard_card.dart';
+import 'package:swr_pmis_mobile/src/features/rfi/domain/rfi_log_actions.dart';
+import 'package:swr_pmis_mobile/src/features/rfi/domain/rfi_user_role.dart';
+import 'package:swr_pmis_mobile/src/features/rfi/presentation/providers/rfi_dashboard_provider.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/presentation/providers/rfi_log_provider.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/presentation/widgets/rfi_content_loader.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/presentation/widgets/rfi_log_filter_bar.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/presentation/widgets/rfi_log_preview_dialog.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/presentation/widgets/rfi_log_table.dart';
+import 'package:swr_pmis_mobile/src/features/rfi/presentation/widgets/rfi_upload_attachment_dialog.dart';
 
 class RfiLogView extends ConsumerStatefulWidget {
   const RfiLogView({super.key, this.showTitle = true});
@@ -32,8 +38,42 @@ class RfiLogView extends ConsumerStatefulWidget {
 class _RfiLogViewState extends ConsumerState<RfiLogView> {
   final TextEditingController _search = TextEditingController();
   RfiLogRow? _downloadingRow;
+  bool _canReopenAccess = false;
+  bool _acting = false;
   int _pageSize = TablePage.defaultPageSize;
   int _page = 1;
+
+  @override
+  void initState() {
+    super.initState();
+    Future<void>.microtask(_loadReopenAccess);
+  }
+
+  Future<void> _loadReopenAccess() async {
+    final bool canReopen = await ref
+        .read(rfiRemoteDataSourceProvider)
+        .fetchCanReopen();
+    if (!mounted) {
+      return;
+    }
+    setState(() => _canReopenAccess = canReopen);
+  }
+
+  RfiUserRole get _role {
+    return RfiUserRoleResolver.fromSession(
+      ref.read(authControllerProvider).valueOrNull,
+    );
+  }
+
+  List<RfiLogRowAction> _actionsFor(RfiLogRow row) {
+    return rfiLogRowActions(
+      role: _role,
+      status: row.status,
+      canReopenAccess: _canReopenAccess,
+      rfiCategory: row.rfiCategory,
+      isRfiRequired: row.isRfiRequired,
+    );
+  }
 
   @override
   void dispose() {
@@ -62,7 +102,11 @@ class _RfiLogViewState extends ConsumerState<RfiLogView> {
     await showDialog<void>(
       context: context,
       useSafeArea: false,
-      builder: (BuildContext context) => RfiLogPreviewDialog(id: id),
+      builder: (BuildContext context) => RfiLogPreviewDialog(
+        id: id,
+        longRfiId: row.reportRfiId,
+        validationId: row.validationId,
+      ),
     );
   }
 
@@ -109,8 +153,131 @@ class _RfiLogViewState extends ConsumerState<RfiLogView> {
     }
   }
 
+  Future<void> _onAction(RfiLogRow row) async {
+    final List<RfiLogRowAction> actions = _actionsFor(row);
+    if (actions.isEmpty) {
+      return;
+    }
+    final RfiLogRowAction? picked = await showModalBottomSheet<RfiLogRowAction>(
+      context: context,
+      showDragHandle: true,
+      builder: (BuildContext sheetContext) {
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              for (final RfiLogRowAction action in actions)
+                ListTile(
+                  leading: Icon(
+                    action == RfiLogRowAction.reopenRfi
+                        ? Icons.lock_open_rounded
+                        : Icons.attach_file_rounded,
+                  ),
+                  title: Text(action.menuLabel),
+                  onTap: () => Navigator.pop(sheetContext, action),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+    if (picked == null || !mounted) {
+      return;
+    }
+    switch (picked) {
+      case RfiLogRowAction.reopenRfi:
+        await _reopen(row);
+      case RfiLogRowAction.uploadAttachments:
+        await _uploadAttachments(row);
+    }
+  }
+
+  Future<void> _reopen(RfiLogRow row) async {
+    final int? id = row.id;
+    if (id == null) {
+      await AppDialog.show(
+        context,
+        variant: AppDialogVariant.error,
+        title: 'Reopen RFI',
+        message: 'This RFI cannot be reopened.',
+      );
+      return;
+    }
+    if (_acting) {
+      return;
+    }
+    final String code = row.rfiId.trim();
+    final bool confirmed = await AppDialog.confirm(
+      context,
+      title: 'Reopen RFI',
+      message: code.isEmpty ? 'Reopen this RFI?' : 'Reopen RFI $code?',
+      primaryLabel: 'Confirm',
+    );
+    if (!confirmed || !mounted) {
+      return;
+    }
+    setState(() => _acting = true);
+    try {
+      final String message = await ref
+          .read(rfiRemoteDataSourceProvider)
+          .reopenRfi(id: id);
+      if (!mounted) {
+        return;
+      }
+      await _refresh();
+      if (!mounted) {
+        return;
+      }
+      ref.invalidate(rfiDashboardProvider);
+      await AppDialog.show(
+        context,
+        variant: AppDialogVariant.success,
+        title: 'Reopened',
+        message: message,
+      );
+    } on Object catch (error) {
+      if (!mounted) {
+        return;
+      }
+      await AppDialog.show(
+        context,
+        variant: AppDialogVariant.error,
+        title: 'Reopen failed',
+        message: error is DioException
+            ? userFriendlyErrorMessage(error)
+            : error.toString(),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _acting = false);
+      }
+    }
+  }
+
+  Future<void> _uploadAttachments(RfiLogRow row) async {
+    final int? id = row.id;
+    if (id == null) {
+      await AppDialog.show(
+        context,
+        variant: AppDialogVariant.error,
+        title: 'Upload Attachments',
+        message: 'This RFI cannot be updated.',
+      );
+      return;
+    }
+    final bool uploaded = await showRfiUploadAttachmentDialog(
+      context,
+      rfiId: id,
+    );
+    if (!uploaded || !mounted) {
+      return;
+    }
+    await _refresh();
+  }
+
   @override
   Widget build(BuildContext context) {
+    ref.watch(authControllerProvider);
     final RfiLogState log = ref.watch(rfiLogControllerProvider);
     final RfiLogController controller = ref.read(
       rfiLogControllerProvider.notifier,
@@ -284,6 +451,8 @@ class _RfiLogViewState extends ConsumerState<RfiLogView> {
       rows: visible,
       onPreview: _preview,
       onDownload: _download,
+      onAction: _onAction,
+      actionsFor: _actionsFor,
       downloadingRow: _downloadingRow,
     );
   }

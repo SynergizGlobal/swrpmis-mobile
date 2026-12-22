@@ -17,8 +17,10 @@ class _FakeRfiValidationRemoteDataSource extends RfiValidationRemoteDataSource {
   final RfiValidationReport _report;
 
   @override
-  Future<RfiValidationReport> fetchReportDetail(String longRfiId) async =>
-      _report;
+  Future<RfiValidationReport> fetchReportDetail({
+    required String longRfiId,
+    required String validationId,
+  }) async => _report;
 }
 
 void main() {
@@ -344,10 +346,14 @@ void main() {
     expect(catalog.isValidator, isFalse);
   });
 
-  test('getRfiReportDetail path encodes longRfiId', () {
+  test('getRfiReportDetail path encodes longRfiId and validationId', () {
     expect(
-      ApiConstants.getRfiReportDetailPath('105'),
-      '/api/validation/getRfiReportDetail/105',
+      ApiConstants.getRfiReportDetailPath('8118', '41'),
+      '/api/validation/getRfiReportDetail/8118/41',
+    );
+    expect(
+      ApiConstants.getRfiReportDetailPath('105', '13'),
+      '/api/validation/getRfiReportDetail/105/13',
     );
     expect(
       ApiConstants.rfiLogAttachmentFilePath,
@@ -530,14 +536,16 @@ void main() {
       expect(report.validationList.single.senderName, 'DHARMENDRA KUMAR');
       expect(report.validationList.single.sentOn, '02-12-2026 09:36:04');
       expect(rfiValidationHistoryHeaders, <String>[
-        'No.',
+        'No',
         'Validation Type',
         'Sent By',
         'Validated By',
         'Sent On',
         'Validated On',
-        'Remarks',
+        'Remark',
         'Comment',
+        'Site Images',
+        'File Attachments',
         'Status',
       ]);
       expect(report.validationList.single.toTableCells(0), <String>[
@@ -549,6 +557,8 @@ void main() {
         '02-12-2026 09:38:08',
         'NOR',
         'Upload some sup docs..',
+        '---',
+        '---',
         'Returned For Clarification',
       ]);
 
@@ -565,7 +575,7 @@ void main() {
   );
 
   testWidgets(
-    'RfiValidationPreviewPage renders Rejected (Actuals Cleared), cleared fields, and 9-column table',
+    'RfiValidationPreviewPage renders Rejected (Actuals Cleared), cleared fields, and 11-column table',
     (WidgetTester tester) async {
       final RfiValidationReport report = RfiValidationReport.fromJson(
         <String, dynamic>{
@@ -598,7 +608,10 @@ void main() {
             ),
           ],
           child: const MaterialApp(
-            home: RfiValidationPreviewPage(longRfiId: '105'),
+            home: RfiValidationPreviewPage(
+              longRfiId: '105',
+              validationId: '42',
+            ),
           ),
         ),
       );
@@ -667,7 +680,10 @@ void main() {
             ),
           ],
           child: const MaterialApp(
-            home: RfiValidationPreviewPage(longRfiId: '105'),
+            home: RfiValidationPreviewPage(
+              longRfiId: '105',
+              validationId: '42',
+            ),
           ),
         ),
       );
@@ -681,6 +697,85 @@ void main() {
       expect(find.text('Reason for Clearing RFI from Activity'), findsNothing);
       expect(find.text('Cleared from Activity By'), findsNothing);
       expect(find.text('No validation history found.'), findsOneWidget);
+    },
+  );
+
+  test(
+    'validationList rows parse siteImages and files by originalFileName',
+    () {
+      final RfiValidationReport report = RfiValidationReport.fromJson(
+        <String, dynamic>{
+          'reportDetails': <String, dynamic>{
+            'rfiId': 'RFI_M_MATCODE_TODO_0004',
+            'rfiCategory': 'MATERIAL',
+            'engineerAuthority': 'KRC ALTIS JOINT VENTURE',
+            'isRfiReOpened': true,
+          },
+          'materialDetails': <Map<String, dynamic>>[
+            <String, dynamic>{
+              'material': 'Cement',
+              'inspectionQuantity': 34.000000,
+            },
+          ],
+          'validationList': <Map<String, dynamic>>[
+            <String, dynamic>{
+              'id': 41,
+              'validationType': 'DY_CE',
+              'senderName': '',
+              'validatorName': 'Nihal',
+              'status': 'APPROVED',
+              'sentOn': '18-12-2026 09:21:57',
+              'validatedOn': '22-12-2026 17:32:50',
+              'remarks': 'OTHERS',
+              'comment': 'internal testing',
+              'siteImages': <Map<String, dynamic>>[
+                <String, dynamic>{
+                  'id': 18,
+                  'originalFileName': '4p.png',
+                  'uploadedBy': 'Nihal',
+                  'imageFileName': '1af46c6e-e658-4aaa-8011-976c6ef6242a.png',
+                },
+              ],
+              'files': <Map<String, dynamic>>[
+                <String, dynamic>{
+                  'id': 16,
+                  'fileName': 'uuid.pdf',
+                  'description': 'testing developemnt',
+                  'originalFileName': '24223RDSO-B-1636-11.pdf',
+                  'uploadedBy': 'Nihal',
+                },
+              ],
+            },
+          ],
+        },
+      );
+
+      expect(report.details.displayStatus, 'REOPENED');
+      expect(report.details.engineerAuthority, 'KRC ALTIS JOINT VENTURE');
+      expect(report.materialDetails.single.material, 'Cement');
+      expect(report.validationList.single.id, '41');
+      expect(report.validationList.single.siteImages.single.id, '18');
+      expect(
+        report.validationList.single.siteImages.single.originalFileName,
+        '4p.png',
+      );
+      expect(
+        report.validationList.single.files.single.originalFileName,
+        '24223RDSO-B-1636-11.pdf',
+      );
+      expect(report.validationList.single.siteImagesText(), '4p.png');
+      expect(
+        report.validationList.single.filesText(),
+        '24223RDSO-B-1636-11.pdf',
+      );
+      expect(
+        report.validationList.single.toTableCells(1),
+        containsAll(<String>['4p.png', '24223RDSO-B-1636-11.pdf']),
+      );
+      expect(
+        report.validationList.single.toTableCells(1).join(' '),
+        isNot(contains('uuid.pdf')),
+      );
     },
   );
 }

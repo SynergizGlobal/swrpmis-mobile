@@ -65,9 +65,20 @@ class _RfiValidationViewState extends ConsumerState<RfiValidationView> {
       );
       return;
     }
+    final String? validationId = rfiValidationUploadValidationId(row);
+    if (validationId == null) {
+      await AppDialog.show(
+        context,
+        variant: AppDialogVariant.info,
+        title: 'Preview',
+        message: 'This RFI does not have a validation id yet.',
+      );
+      return;
+    }
     await RfiValidationPreviewPage.open(
       context,
       longRfiId: longRfiId,
+      validationId: validationId,
       stringRfiId: row.stringRfiId,
     );
   }
@@ -85,6 +96,16 @@ class _RfiValidationViewState extends ConsumerState<RfiValidationView> {
       }
       return;
     }
+    final String? validationId = rfiValidationUploadValidationId(row);
+    if (validationId == null) {
+      await AppDialog.show(
+        context,
+        variant: AppDialogVariant.info,
+        title: 'Download',
+        message: 'This RFI does not have a validation id yet.',
+      );
+      return;
+    }
     setState(() => _downloadingRfiId = longRfiId);
     try {
       final Size size = MediaQuery.sizeOf(context);
@@ -93,6 +114,7 @@ class _RfiValidationViewState extends ConsumerState<RfiValidationView> {
         logSource: ref.read(rfiLogRemoteDataSourceProvider),
         baseUrl: ref.read(appConfigProvider).baseUrl,
         longRfiId: longRfiId,
+        validationId: validationId,
         sharePositionOrigin: Rect.fromCenter(
           center: Offset(size.width / 2, size.height / 2),
           width: 2,

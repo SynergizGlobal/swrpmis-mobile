@@ -213,6 +213,12 @@ class RfiLogPdf {
       ('Inspection Test Type:', rfiLogPdfText(details.typeOfTest)),
       ('Test Report Approval By Inspector:', rfiLogPdfText(details.testStatus)),
       ('DyHod:', rfiLogPdfText(details.dyHodUserName)),
+      if (details.rfiRaisedBy.isNotEmpty)
+        ('RFI Raised By:', rfiLogPdfText(details.rfiRaisedBy)),
+      if (details.rfiInspectedBy.isNotEmpty)
+        ('RFI Inspected By:', rfiLogPdfText(details.rfiInspectedBy)),
+      if (details.rfiVerifiedBy.isNotEmpty)
+        ('RFI Verified By:', rfiLogPdfText(details.rfiVerifiedBy)),
       ('Description:', rfiLogPdfText(details.descriptionByContractor)),
       if (details.clearActualsRejectedReason.isNotEmpty)
         (
@@ -305,11 +311,34 @@ class RfiLogPdf {
   static List<RfiLogPdfSection> sections() {
     return <RfiLogPdfSection>[
       workSection,
+      materialSection,
       measurementSection,
       checklistSection,
       validationSection,
-      validationAttachmentsSection,
       inspectorSelfieSection,
+    ];
+  }
+
+  static List<pw.Widget> materialSection(RfiLogPdfScope scope) {
+    if (scope.report.materialDetails.isEmpty) {
+      return const <pw.Widget>[];
+    }
+    return <pw.Widget>[
+      pw.SizedBox(height: 16),
+      _title(scope, 'Material Details'),
+      pw.SizedBox(height: 6),
+      _dataTable(
+        scope,
+        const <String>['Material', 'Inspection Quantity'],
+        <List<String>>[
+          for (final RfiValidationMaterialDetail row
+              in scope.report.materialDetails)
+            <String>[
+              rfiLogPdfText(row.material),
+              rfiLogPdfText(row.inspectionQuantity),
+            ],
+        ],
+      ),
     ];
   }
 
@@ -448,12 +477,12 @@ class RfiLogPdf {
       else
         _dataTable(
           scope,
-          rfiValidationHistoryHeaders,
+          rfiLogValidationHistoryHeaders,
           <List<String>>[
             for (int index = 0; index < rows.length; index++)
               rows[index].toTableCells(index, format: rfiLogPdfText),
           ],
-          flex: const <int>[1, 2, 2, 2, 2, 2, 2, 3, 2],
+          flex: const <int>[1, 2, 2, 2, 2, 2, 2, 3, 3, 3, 2],
         ),
       if (rows.isEmpty &&
           (details.validationStatus.isNotEmpty ||
@@ -470,43 +499,6 @@ class RfiLogPdf {
         _remarkLine(scope, 'Comment:', details.validationComments),
       ],
     ];
-  }
-
-  static List<pw.Widget> validationAttachmentsSection(RfiLogPdfScope scope) {
-    final List<pw.Widget> children = <pw.Widget>[];
-    if (scope.report.validationSiteImages.isNotEmpty) {
-      children.addAll(<pw.Widget>[
-        pw.SizedBox(height: 12),
-        pw.Text(
-          scope.text('Validation Site Images:'),
-          style: pw.TextStyle(font: scope.fonts.bold, fontSize: 11),
-        ),
-        for (final image in scope.report.validationSiteImages)
-          pw.Text(
-            scope.text(image.fileName.isEmpty ? image.id : image.fileName),
-            style: pw.TextStyle(font: scope.fonts.regular, fontSize: 9),
-          ),
-      ]);
-    }
-    if (scope.report.validationSupportFiles.isNotEmpty) {
-      children.addAll(<pw.Widget>[
-        pw.SizedBox(height: 12),
-        pw.Text(
-          scope.text('File Attachments:'),
-          style: pw.TextStyle(font: scope.fonts.bold, fontSize: 11),
-        ),
-        for (final file in scope.report.validationSupportFiles)
-          pw.Text(
-            scope.text(
-              file.description.isEmpty
-                  ? (file.fileName.isEmpty ? file.id : file.fileName)
-                  : '${file.fileName} — ${file.description}',
-            ),
-            style: pw.TextStyle(font: scope.fonts.regular, fontSize: 9),
-          ),
-      ]);
-    }
-    return children;
   }
 
   static List<pw.Widget> inspectorSelfieSection(RfiLogPdfScope scope) {

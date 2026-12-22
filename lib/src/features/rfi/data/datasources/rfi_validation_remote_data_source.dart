@@ -54,9 +54,12 @@ class RfiValidationRemoteDataSource {
     return rfiValidationSuccessMessage(response.data);
   }
 
-  Future<RfiValidationReport> fetchReportDetail(String longRfiId) async {
+  Future<RfiValidationReport> fetchReportDetail({
+    required String longRfiId,
+    required String validationId,
+  }) async {
     final Response<dynamic> response = await _dio.get<dynamic>(
-      ApiConstants.getRfiReportDetailPath(longRfiId),
+      ApiConstants.getRfiReportDetailPath(longRfiId, validationId),
     );
     final Object? data = response.data;
     if (data is Map) {
