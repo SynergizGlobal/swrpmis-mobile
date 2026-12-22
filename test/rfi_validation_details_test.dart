@@ -135,6 +135,94 @@ void main() {
     expect(details.files.single.description, 'cover');
   });
 
+  test('get-details prefers originalFileName and parses upload meta', () {
+    final RfiValidationDetails
+    details = RfiValidationDetails.fromResponse(<String, dynamic>{
+      'siteImages': <Map<String, dynamic>>[
+        <String, dynamic>{
+          'id': 21,
+          'originalFileName': '4p.png',
+          'uploadedBy': 'Nihal',
+          'imageFileName':
+              '1af48c6e-e658-46aa-8011-976c6ef6242a_668562cd-b6f7-4dc9-8e34-52eb7354f575.jpg',
+          'uploadedAt': <int>[2026, 12, 22, 17, 25, 0, 0],
+        },
+      ],
+      'files': <Map<String, dynamic>>[
+        <String, dynamic>{
+          'id': 33,
+          'fileName': '75a38349-02da-4036-a0e4-a83e4ee7f136_WhatsApp.jpeg',
+          'description': 'testing developemnt',
+          'originalFileName':
+              '75a38349-02da-4036-a0e4-a83e4ee7f136_WhatsApp_Image_2026-11-28_at_19.06.04.jpeg',
+          'uploadedBy': 'Nihal',
+          'uploadedAt': <int>[2026, 12, 22, 17, 29, 0, 0],
+        },
+      ],
+    });
+
+    expect(details.siteImages.single.fileName, '4p.png');
+    expect(details.siteImages.single.originalFileName, '4p.png');
+    expect(details.siteImages.single.uploadedBy, 'Nihal');
+    expect(details.siteImages.single.uploadedAt, '22-12-2026 05:25 PM');
+    expect(
+      rfiValidationUploadMeta(
+        uploadedBy: details.siteImages.single.uploadedBy,
+        uploadedAt: details.siteImages.single.uploadedAt,
+      ),
+      'Nihal · 22-12-2026 05:25 PM',
+    );
+    expect(
+      details.files.single.fileName,
+      '75a38349-02da-4036-a0e4-a83e4ee7f136_WhatsApp_Image_2026-11-28_at_19.06.04.jpeg',
+    );
+    expect(details.files.single.fileName, isNot(contains('.jpeg_WhatsApp')));
+    expect(details.files.single.description, 'testing developemnt');
+    expect(details.files.single.uploadedBy, 'Nihal');
+    expect(details.files.single.uploadedAt, '22-12-2026 05:29 PM');
+    expect(
+      formatRfiValidationUploadedAt(<int>[2026, 12, 22, 17, 25, 7, 123000000]),
+      '22-12-2026 05:25 PM',
+    );
+  });
+
+  test('upload/delete HTTP 200 with success false is a failure', () {
+    expect(
+      () => rfiValidationMutationMessage(<String, dynamic>{
+        'success': false,
+        'message': 'Unable to upload files',
+      }, fallback: rfiValidationFilesUploadedMessage),
+      throwsA(
+        isA<StateError>().having(
+          (StateError error) => error.message,
+          'message',
+          'Unable to upload files',
+        ),
+      ),
+    );
+    expect(
+      () => rfiValidationMutationMessage(
+        '{"success":false,"message":"Unable to delete"}',
+        fallback: rfiValidationFileDeletedMessage,
+      ),
+      throwsA(isA<StateError>()),
+    );
+    expect(
+      rfiValidationMutationMessage(<String, dynamic>{
+        'success': true,
+        'message': 'Validation files uploaded successfully.',
+      }, fallback: 'fallback'),
+      'Validation files uploaded successfully.',
+    );
+    expect(
+      rfiValidationMutationMessage(
+        null,
+        fallback: rfiValidationSiteImagesUploadedMessage,
+      ),
+      rfiValidationSiteImagesUploadedMessage,
+    );
+  });
+
   test('get-details survives missing keys and a single data wrapper', () {
     final RfiValidationDetails empty = RfiValidationDetails.fromResponse(null);
     expect(empty.rfiNumber, isEmpty);
@@ -162,6 +250,42 @@ void main() {
     expect(rfiValidationAllowedSiteImageName('c.png'), isTrue);
     expect(rfiValidationAllowedSiteImageName('d.heic'), isFalse);
     expect(rfiValidationAllowedSiteImageName('e.pdf'), isFalse);
+    expect(rfiValidationAllowedSupportFileName('note.pdf'), isTrue);
+    expect(rfiValidationAllowedSupportFileName('photo.JPEG'), isTrue);
+    expect(rfiValidationAllowedSupportFileName('sheet.xlsx'), isFalse);
+    expect(rfiValidationAllowedSiteImagePick(name: 'camera_capture'), isFalse);
+    expect(
+      rfiValidationAllowedSiteImagePick(
+        name: 'camera_capture',
+        mimeType: 'image/jpeg',
+      ),
+      isTrue,
+    );
+    expect(
+      rfiValidationAllowedSiteImagePick(
+        name: 'camera_capture',
+        bytes: <int>[0xFF, 0xD8, 0xFF, 0xE0],
+      ),
+      isTrue,
+    );
+    expect(
+      rfiValidationAllowedSiteImagePick(
+        name: 'clip.heic',
+        mimeType: 'image/jpeg',
+      ),
+      isFalse,
+    );
+    expect(rfiValidationFileTypeBadge('4p.png', siteImage: true), 'IMG');
+    expect(rfiValidationFileTypeBadge('note.pdf'), 'PDF');
+    expect(rfiValidationFileSizeLabel(183091), '178.8 KB');
+    expect(
+      rfiValidationPendingCountLabel(count: 2, images: true),
+      '2 images ready to upload',
+    );
+    expect(
+      rfiValidationUploadActionLabel(count: 2, images: false),
+      'Upload 2 Files',
+    );
     expect(
       rfiValidationCommentRequired(RfiValidationDecision.approve),
       isFalse,

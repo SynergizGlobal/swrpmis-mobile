@@ -1,10 +1,10 @@
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:swr_pmis_mobile/src/core/constants/api_constants.dart';
-import 'package:swr_pmis_mobile/src/core/network/api_response_reader.dart';
 import 'package:swr_pmis_mobile/src/core/network/dio_client.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_validation_catalog.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_validation_details.dart';
@@ -117,7 +117,7 @@ class RfiValidationRemoteDataSource {
       validationId: validationId,
       rfiId: rfiId,
       filePaths: filePaths,
-      fallback: 'Site images uploaded successfully.',
+      fallback: rfiValidationSiteImagesUploadedMessage,
       onSendProgress: onSendProgress,
     );
   }
@@ -135,7 +135,7 @@ class RfiValidationRemoteDataSource {
       rfiId: rfiId,
       filePaths: filePaths,
       description: description,
-      fallback: 'Files uploaded successfully.',
+      fallback: rfiValidationFilesUploadedMessage,
       onSendProgress: onSendProgress,
     );
   }
@@ -152,7 +152,7 @@ class RfiValidationRemoteDataSource {
     return _deleteById(
       ApiConstants.validationSiteImgDeletePath,
       id,
-      fallback: 'Site image deleted successfully.',
+      fallback: rfiValidationSiteImageDeletedMessage,
     );
   }
 
@@ -160,7 +160,7 @@ class RfiValidationRemoteDataSource {
     return _deleteById(
       ApiConstants.validationFileDeletePath,
       id,
-      fallback: 'File deleted successfully.',
+      fallback: rfiValidationFileDeletedMessage,
     );
   }
 
@@ -175,9 +175,20 @@ class RfiValidationRemoteDataSource {
   }) async {
     final List<MultipartFile> files = <MultipartFile>[];
     for (final String filePath in filePaths) {
-      files.add(
-        await MultipartFile.fromFile(filePath, filename: p.basename(filePath)),
-      );
+      String filename = p.basename(filePath);
+      if (!rfiValidationAllowedSiteImageName(filename) &&
+          rfiValidationFileExtension(filename).isEmpty) {
+        final RandomAccessFile raf = await File(filePath).open();
+        try {
+          filename = rfiValidationSiteImageUploadName(
+            filename,
+            await raf.read(8),
+          );
+        } finally {
+          await raf.close();
+        }
+      }
+      files.add(await MultipartFile.fromFile(filePath, filename: filename));
     }
     final Response<dynamic> response = await _dio.post<dynamic>(
       path,
@@ -190,7 +201,7 @@ class RfiValidationRemoteDataSource {
       onSendProgress: onSendProgress,
       options: Options(responseType: ResponseType.plain),
     );
-    return messageFromBody(response.data, fallback: fallback);
+    return rfiValidationMutationMessage(response.data, fallback: fallback);
   }
 
   Future<Uint8List> _viewBytes(String path, String id) async {
@@ -216,7 +227,7 @@ class RfiValidationRemoteDataSource {
       queryParameters: <String, dynamic>{'id': id},
       options: Options(responseType: ResponseType.plain),
     );
-    return messageFromBody(response.data, fallback: fallback);
+    return rfiValidationMutationMessage(response.data, fallback: fallback);
   }
 
   Future<dynamic> _projectTypes() async {

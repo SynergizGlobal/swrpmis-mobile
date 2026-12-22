@@ -87,14 +87,9 @@ void main() {
       expect(row.toListItem().rfiId, row.stringRfiId);
       expect(row.toListItem().projectName, 'P01');
       expect(row.toListItem().contractName, 'P01EN01');
-      expect(
-        rfiValidationPendingOrValue(row.remarks),
-        rfiValidationPendingLabel,
-      );
-      expect(
-        rfiValidationPendingOrValue(row.comment),
-        rfiValidationPendingLabel,
-      );
+      expect(rfiValidationPendingOrValue(row.remarks), '-');
+      expect(rfiValidationPendingOrValue(row.comment), '-');
+      expect(rfiValidationPendingLabel, '-');
     },
   );
 

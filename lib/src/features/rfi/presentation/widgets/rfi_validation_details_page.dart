@@ -71,8 +71,8 @@ class _RfiValidationDetailsPageState
   bool _busy = false;
   double? _uploadProgress;
   String _remarks = rfiValidationRemarkPlaceholder;
-  final List<String> _pendingImages = <String>[];
-  final List<String> _pendingFiles = <String>[];
+  final List<_PendingLocalFile> _pendingImages = <_PendingLocalFile>[];
+  final List<_PendingLocalFile> _pendingFiles = <_PendingLocalFile>[];
 
   bool get _canDecide => rfiValidationCanDecide(
     isValidator: widget.isValidator,
@@ -146,7 +146,7 @@ class _RfiValidationDetailsPageState
       if (files.isEmpty) {
         return;
       }
-      await _addPickedImages(files.map((XFile file) => file.path));
+      await _addPickedImages(files);
     } on Object catch (error) {
       await _showError('Could not pick images', error);
     }
@@ -158,24 +158,42 @@ class _RfiValidationDetailsPageState
       if (file == null) {
         return;
       }
-      await _addPickedImages(<String>[file.path]);
+      await _addPickedImages(<XFile>[file]);
     } on Object catch (error) {
       await _showError('Could not capture image', error);
     }
   }
 
-  Future<void> _addPickedImages(Iterable<String> paths) async {
+  Future<void> _addPickedImages(Iterable<XFile> files) async {
     final List<String> rejected = <String>[];
-    final List<String> accepted = <String>[];
-    for (final String path in paths) {
-      if (path.trim().isEmpty) {
+    final List<_PendingLocalFile> accepted = <_PendingLocalFile>[];
+    for (final XFile file in files) {
+      final String path = file.path.trim();
+      if (path.isEmpty) {
         continue;
       }
-      if (!rfiValidationAllowedSiteImageName(p.basename(path))) {
-        rejected.add(p.basename(path));
+      final String name = p.basename(path);
+      List<int>? header;
+      if (!rfiValidationAllowedSiteImageName(name) &&
+          rfiValidationFileExtension(name).isEmpty) {
+        header = await File(path)
+            .openRead(0, 8)
+            .fold<List<int>>(
+              <int>[],
+              (List<int> previous, List<int> chunk) => previous..addAll(chunk),
+            );
+      }
+      if (!rfiValidationAllowedSiteImagePick(
+        name: name,
+        mimeType: file.mimeType,
+        bytes: header,
+      )) {
+        rejected.add(name);
         continue;
       }
-      accepted.add(path);
+      accepted.add(
+        _PendingLocalFile(path: path, bytes: await File(path).length()),
+      );
     }
     if (accepted.isNotEmpty && mounted) {
       setState(() => _pendingImages.addAll(accepted));
@@ -186,7 +204,7 @@ class _RfiValidationDetailsPageState
         variant: AppDialogVariant.warning,
         title: 'Unsupported image',
         message:
-            'Site images must be JPG, JPEG, or PNG. Skipped: ${rejected.join(', ')}',
+            '$rfiValidationUnsupportedSiteImageMessage Skipped: ${rejected.join(', ')}',
       );
     }
   }
@@ -195,19 +213,45 @@ class _RfiValidationDetailsPageState
     try {
       final FilePickerResult? result = await FilePicker.platform.pickFiles(
         allowMultiple: true,
+        type: FileType.custom,
+        allowedExtensions: rfiValidationSupportFileExtensions,
       );
       if (result == null) {
         return;
       }
-      final List<String> paths = result.files
-          .map((PlatformFile file) => file.path)
-          .whereType<String>()
-          .where((String path) => path.trim().isNotEmpty)
-          .toList(growable: false);
-      if (paths.isEmpty || !mounted) {
-        return;
+      final List<String> rejected = <String>[];
+      final List<_PendingLocalFile> accepted = <_PendingLocalFile>[];
+      for (final PlatformFile file in result.files) {
+        final String? path = file.path;
+        if (path == null || path.trim().isEmpty) {
+          continue;
+        }
+        final String name = file.name.trim().isNotEmpty
+            ? file.name
+            : p.basename(path);
+        if (!rfiValidationAllowedSupportFileName(name)) {
+          rejected.add(name);
+          continue;
+        }
+        accepted.add(
+          _PendingLocalFile(
+            path: path,
+            bytes: file.size > 0 ? file.size : await File(path).length(),
+          ),
+        );
       }
-      setState(() => _pendingFiles.addAll(paths));
+      if (accepted.isNotEmpty && mounted) {
+        setState(() => _pendingFiles.addAll(accepted));
+      }
+      if (rejected.isNotEmpty && mounted) {
+        await AppDialog.show(
+          context,
+          variant: AppDialogVariant.warning,
+          title: 'Unsupported file',
+          message:
+              '$rfiValidationUnsupportedSupportFileMessage Skipped: ${rejected.join(', ')}',
+        );
+      }
     } on Object catch (error) {
       await _showError('Could not pick files', error);
     }
@@ -233,7 +277,9 @@ class _RfiValidationDetailsPageState
           .uploadSiteImages(
             validationId: validationId,
             rfiId: rfiId,
-            filePaths: List<String>.from(_pendingImages),
+            filePaths: _pendingImages
+                .map((_PendingLocalFile file) => file.path)
+                .toList(growable: false),
             onSendProgress: _onProgress,
           );
     }, onSuccess: () => _pendingImages.clear());
@@ -271,7 +317,9 @@ class _RfiValidationDetailsPageState
             .uploadSupportFiles(
               validationId: validationId,
               rfiId: rfiId,
-              filePaths: List<String>.from(_pendingFiles),
+              filePaths: _pendingFiles
+                  .map((_PendingLocalFile file) => file.path)
+                  .toList(growable: false),
               description: description,
               onSendProgress: _onProgress,
             );
@@ -610,7 +658,7 @@ class _RfiValidationDetailsPageState
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('RFI Validation'),
+        title: const Text('Validate RFI'),
         leading: IconButton(
           tooltip: 'Close',
           onPressed: _busy ? null : () => Navigator.of(context).pop(false),
@@ -690,12 +738,19 @@ class _RfiValidationDetailsPageState
               : (widget.row.contractName ?? ''),
         ),
         if (details.rfiReOpened || widget.row.isRfiReOpened) ...<Widget>[
-          _kv('Reopened', 'Yes'),
-          if (details.reopenReason.isNotEmpty)
-            _kv('Reopen reason', details.reopenReason),
+          const SizedBox(height: 4),
+          const Align(
+            alignment: Alignment.centerLeft,
+            child: _RfiReopenedInfoLabel(),
+          ),
+          const SizedBox(height: 6),
+          _kv(
+            'Reopen Reason',
+            details.reopenReason.trim().isEmpty ? '-' : details.reopenReason,
+          ),
         ],
         const SizedBox(height: 8),
-        _sectionTitle('Site Images'),
+        _sectionTitle('Site Images', count: details.siteImages.length),
         if (_canDecide)
           Row(
             children: <Widget>[
@@ -703,7 +758,7 @@ class _RfiValidationDetailsPageState
                 child: OutlinedButton.icon(
                   onPressed: _busy ? null : _pickGallery,
                   icon: const Icon(Icons.photo_library_outlined, size: 18),
-                  label: const Text('Gallery'),
+                  label: const Text('Choose Images'),
                 ),
               ),
               const SizedBox(width: 8),
@@ -711,74 +766,84 @@ class _RfiValidationDetailsPageState
                 child: OutlinedButton.icon(
                   onPressed: _busy ? null : _pickCamera,
                   icon: const Icon(Icons.photo_camera_outlined, size: 18),
-                  label: const Text('Camera'),
+                  label: const Text('Use Camera'),
                 ),
               ),
             ],
           ),
         if (_pendingImages.isNotEmpty) ...<Widget>[
           const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: <Widget>[
-              for (int i = 0; i < _pendingImages.length; i++)
-                _localThumb(_pendingImages[i], i),
-            ],
+          _pendingHeader(
+            rfiValidationPendingCountLabel(
+              count: _pendingImages.length,
+              images: true,
+            ),
+            onClear: () => setState(_pendingImages.clear),
           ),
-          const SizedBox(height: 8),
-          FilledButton(
-            onPressed: _busy ? null : _uploadImages,
-            child: const Text('Upload images'),
+          for (int i = 0; i < _pendingImages.length; i++) _pendingImageRow(i),
+          _pendingFooter(
+            actionLabel: rfiValidationUploadActionLabel(
+              count: _pendingImages.length,
+              images: true,
+            ),
+            onUpload: _uploadImages,
           ),
         ],
         const SizedBox(height: 8),
         if (details.siteImages.isEmpty)
           Text(
-            'No site images uploaded.',
+            'No site images uploaded yet.',
             style: TextStyle(color: AppPalette.of(context).mutedText),
           )
         else
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: <Widget>[
-              for (int i = 0; i < details.siteImages.length; i++)
-                _serverThumb(details.siteImages[i], i + 1),
-            ],
-          ),
+          for (final RfiValidationSiteImage image in details.siteImages)
+            _serverImageRow(image),
         const SizedBox(height: 12),
-        _sectionTitle('Supporting Files'),
-        if (_canDecide) ...<Widget>[
-          TextField(
-            controller: _fileDescription,
-            enabled: !_busy,
-            maxLines: 2,
-            decoration: const InputDecoration(
-              labelText: 'Description *',
-              hintText: 'Required for file upload',
-              isDense: true,
-            ),
-          ),
-          const SizedBox(height: 8),
+        _sectionTitle('File Attachments', count: details.files.length),
+        if (_canDecide)
           OutlinedButton.icon(
             onPressed: _busy ? null : _pickFiles,
             icon: const Icon(Icons.attach_file, size: 18),
-            label: const Text('Choose files'),
+            label: const Text('Choose Files'),
           ),
-        ],
         if (_pendingFiles.isNotEmpty) ...<Widget>[
           const SizedBox(height: 8),
+          _pendingHeader(
+            rfiValidationPendingCountLabel(
+              count: _pendingFiles.length,
+              images: false,
+            ),
+            onClear: () => setState(() {
+              _pendingFiles.clear();
+              _fileDescription.clear();
+            }),
+          ),
           for (int i = 0; i < _pendingFiles.length; i++) _pendingFileRow(i),
-          FilledButton(
-            onPressed: _busy ? null : _uploadFiles,
-            child: const Text('Upload files'),
+          if (_canDecide) ...<Widget>[
+            const SizedBox(height: 6),
+            TextField(
+              controller: _fileDescription,
+              enabled: !_busy,
+              maxLines: 2,
+              decoration: const InputDecoration(
+                labelText: 'Description *',
+                hintText: 'Briefly describe these files',
+                isDense: true,
+              ),
+            ),
+          ],
+          _pendingFooter(
+            actionLabel: rfiValidationUploadActionLabel(
+              count: _pendingFiles.length,
+              images: false,
+            ),
+            onUpload: _uploadFiles,
           ),
         ],
         const SizedBox(height: 8),
         if (details.files.isEmpty)
           Text(
-            'No supporting files uploaded.',
+            'No file attachments uploaded yet.',
             style: TextStyle(color: AppPalette.of(context).mutedText),
           )
         else
@@ -868,14 +933,86 @@ class _RfiValidationDetailsPageState
     );
   }
 
-  Widget _sectionTitle(String title) {
+  Widget _sectionTitle(String title, {int? count}) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
-      child: Text(
-        title,
-        style: Theme.of(
-          context,
-        ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800),
+      child: Row(
+        children: <Widget>[
+          Text(
+            title,
+            style: Theme.of(
+              context,
+            ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800),
+          ),
+          if (count != null) ...<Widget>[
+            const SizedBox(width: 6),
+            Text(
+              '$count',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: AppPalette.of(context).mutedText,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _pendingHeader(String label, {required VoidCallback onClear}) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Row(
+        children: <Widget>[
+          Expanded(
+            child: Text(
+              label,
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+            ),
+          ),
+          TextButton(
+            onPressed: _busy ? null : onClear,
+            style: TextButton.styleFrom(
+              visualDensity: VisualDensity.compact,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+            ),
+            child: const Text('Clear all'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _pendingFooter({
+    required String actionLabel,
+    required VoidCallback onUpload,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Row(
+        children: <Widget>[
+          Expanded(
+            child: Text(
+              'Not saved until you upload.',
+              style: TextStyle(
+                fontSize: 11,
+                color: AppPalette.of(context).mutedText,
+              ),
+            ),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFF198754),
+              foregroundColor: Colors.white,
+              visualDensity: VisualDensity.compact,
+              minimumSize: const Size(0, 36),
+            ),
+            onPressed: _busy ? null : onUpload,
+            child: Text(actionLabel),
+          ),
+        ],
       ),
     );
   }
@@ -908,105 +1045,294 @@ class _RfiValidationDetailsPageState
     );
   }
 
-  Widget _localThumb(String path, int index) {
-    return Stack(
-      children: <Widget>[
-        ClipRRect(
-          borderRadius: BorderRadius.circular(8),
-          child: Image.file(
-            File(path),
-            width: 72,
-            height: 72,
-            fit: BoxFit.cover,
-          ),
+  Widget _pendingImageRow(int index) {
+    final _PendingLocalFile file = _pendingImages[index];
+    return _uploadRow(
+      leading: ClipRRect(
+        borderRadius: BorderRadius.circular(6),
+        child: Image.file(
+          File(file.path),
+          width: 40,
+          height: 40,
+          fit: BoxFit.cover,
         ),
-        Positioned(
-          top: 2,
-          right: 2,
-          child: InkWell(
-            onTap: _busy
-                ? null
-                : () => setState(() => _pendingImages.removeAt(index)),
-            child: const CircleAvatar(
-              radius: 10,
-              backgroundColor: Color(0xFFC1121F),
-              child: Icon(Icons.close, size: 12, color: Colors.white),
-            ),
-          ),
+      ),
+      badge: 'IMG',
+      name: p.basename(file.path),
+      meta: rfiValidationFileSizeLabel(file.bytes),
+      actions: <Widget>[
+        _rowButton(
+          label: 'Remove',
+          fill: AppTheme.railwayRed,
+          onPressed: _busy
+              ? null
+              : () => setState(() => _pendingImages.removeAt(index)),
         ),
       ],
     );
   }
 
-  Widget _serverThumb(RfiValidationSiteImage image, int index) {
-    return _ValidationIdThumb(
-      image: image,
-      index: index,
-      onOpen: () => _openSiteImage(image),
-      onDelete: _canDecide && image.id.isNotEmpty
-          ? () => _deleteSiteImage(image)
-          : null,
+  Widget _pendingFileRow(int index) {
+    final _PendingLocalFile file = _pendingFiles[index];
+    final String name = p.basename(file.path);
+    return _uploadRow(
+      badge: rfiValidationFileTypeBadge(name),
+      name: name,
+      meta: rfiValidationFileSizeLabel(file.bytes),
+      actions: <Widget>[
+        _rowButton(
+          label: 'Remove',
+          fill: AppTheme.railwayRed,
+          onPressed: _busy
+              ? null
+              : () => setState(() => _pendingFiles.removeAt(index)),
+        ),
+      ],
     );
   }
 
-  Widget _pendingFileRow(int index) {
-    final String name = p.basename(_pendingFiles[index]);
-    return ListTile(
-      dense: true,
-      contentPadding: EdgeInsets.zero,
-      title: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
-      trailing: IconButton(
-        tooltip: 'Remove',
-        onPressed: _busy
-            ? null
-            : () => setState(() => _pendingFiles.removeAt(index)),
-        icon: const Icon(Icons.close, size: 18),
+  Widget _serverImageRow(RfiValidationSiteImage image) {
+    return _uploadRow(
+      leading: _ValidationIdThumb(
+        image: image,
+        onOpen: () => _openSiteImage(image),
       ),
+      badge: 'IMG',
+      name: image.fileName.isEmpty ? 'Image' : image.fileName,
+      meta: rfiValidationUploadMeta(
+        uploadedBy: image.uploadedBy,
+        uploadedAt: image.uploadedAt,
+      ),
+      actions: <Widget>[
+        _rowButton(
+          label: 'View',
+          fill: AppTheme.brandPrimary,
+          onPressed: _busy || image.id.isEmpty
+              ? null
+              : () => _openSiteImage(image),
+        ),
+        if (_canDecide && image.id.isNotEmpty)
+          _rowButton(
+            label: 'Delete',
+            fill: AppTheme.railwayRed,
+            onPressed: _busy ? null : () => _deleteSiteImage(image),
+          ),
+      ],
     );
   }
 
   Widget _serverFileRow(RfiValidationSupportFile file) {
-    return ListTile(
-      dense: true,
-      contentPadding: EdgeInsets.zero,
-      title: Text(
-        file.fileName.isEmpty ? 'File' : file.fileName,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
+    return _uploadRow(
+      badge: rfiValidationFileTypeBadge(file.fileName),
+      name: file.fileName.isEmpty ? 'File' : file.fileName,
+      description: file.description,
+      meta: rfiValidationUploadMeta(
+        uploadedBy: file.uploadedBy,
+        uploadedAt: file.uploadedAt,
       ),
-      subtitle: file.description.isEmpty ? null : Text(file.description),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          IconButton(
-            tooltip: 'Open',
-            onPressed: _busy || file.id.isEmpty ? null : () => _openFile(file),
-            icon: const Icon(Icons.open_in_new, size: 20),
+      actions: <Widget>[
+        _rowButton(
+          label: 'View',
+          fill: AppTheme.brandPrimary,
+          onPressed: _busy || file.id.isEmpty ? null : () => _openFile(file),
+        ),
+        if (_canDecide && file.id.isNotEmpty)
+          _rowButton(
+            label: 'Delete',
+            fill: AppTheme.railwayRed,
+            onPressed: _busy ? null : () => _deleteFile(file),
           ),
-          if (_canDecide && file.id.isNotEmpty)
-            IconButton(
-              tooltip: 'Delete',
-              onPressed: _busy ? null : () => _deleteFile(file),
-              icon: const Icon(Icons.delete_outline, size: 20),
-            ),
-        ],
+      ],
+    );
+  }
+
+  Widget _uploadRow({
+    Widget? leading,
+    required String badge,
+    required String name,
+    String description = '',
+    String meta = '',
+    required List<Widget> actions,
+  }) {
+    final AppPalette palette = AppPalette.of(context);
+    final ColorScheme scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: palette.fieldFill,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: scheme.outlineVariant),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              if (leading != null) ...<Widget>[
+                leading,
+                const SizedBox(width: 8),
+              ],
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: _TypeBadge(label: badge),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      name,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: scheme.onSurface,
+                      ),
+                    ),
+                    if (description.trim().isNotEmpty)
+                      Text(
+                        description,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: palette.mutedText,
+                        ),
+                      ),
+                    if (meta.trim().isNotEmpty)
+                      Text(
+                        meta,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: palette.mutedText,
+                        ),
+                      ),
+                    if (actions.isNotEmpty) ...<Widget>[
+                      const SizedBox(height: 4),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: Wrap(
+                          spacing: 4,
+                          runSpacing: 4,
+                          children: actions,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _rowButton({
+    required String label,
+    required Color fill,
+    required VoidCallback? onPressed,
+  }) {
+    return FilledButton(
+      style: FilledButton.styleFrom(
+        backgroundColor: fill,
+        foregroundColor: Colors.white,
+        disabledBackgroundColor: fill.withValues(alpha: 0.4),
+        disabledForegroundColor: Colors.white,
+        visualDensity: VisualDensity.compact,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        minimumSize: const Size(0, 28),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        textStyle: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+      ),
+      onPressed: onPressed,
+      child: Text(label),
+    );
+  }
+}
+
+class _PendingLocalFile {
+  const _PendingLocalFile({required this.path, required this.bytes});
+
+  final String path;
+  final int bytes;
+}
+
+class _RfiReopenedInfoLabel extends StatelessWidget {
+  const _RfiReopenedInfoLabel();
+
+  @override
+  Widget build(BuildContext context) {
+    final bool isDark = Theme.of(context).brightness == Brightness.dark;
+    final Color accent = isDark
+        ? const Color(0xFFFBBF24)
+        : const Color(0xFFB45309);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: accent.withValues(alpha: 0.10),
+        border: Border.all(color: accent.withValues(alpha: 0.28), width: 0.75),
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Text(
+        'RFI REOPENED',
+        style: TextStyle(
+          color: accent,
+          fontWeight: FontWeight.w700,
+          fontSize: 11,
+          height: 1.1,
+          letterSpacing: 0.35,
+        ),
+      ),
+    );
+  }
+}
+
+class _TypeBadge extends StatelessWidget {
+  const _TypeBadge({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final Brightness brightness = Theme.of(context).brightness;
+    final Color accent = AppTheme.brandAccentOnSurface(brightness);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+      decoration: BoxDecoration(
+        color: AppTheme.softMetricFill(
+          brightness,
+          lightFill: const Color(0xFFD6E4F5),
+          accent: accent,
+        ),
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 10,
+          fontWeight: FontWeight.w800,
+          color: AppTheme.softMetricForeground(
+            brightness,
+            lightForeground: AppTheme.brandPrimary,
+            darkForeground: accent,
+          ),
+        ),
       ),
     );
   }
 }
 
 class _ValidationIdThumb extends ConsumerWidget {
-  const _ValidationIdThumb({
-    required this.image,
-    required this.index,
-    required this.onOpen,
-    this.onDelete,
-  });
+  const _ValidationIdThumb({required this.image, required this.onOpen});
 
   final RfiValidationSiteImage image;
-  final int index;
   final VoidCallback onOpen;
-  final VoidCallback? onDelete;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1027,8 +1353,8 @@ class _ValidationIdThumb extends ConsumerWidget {
       content = async.isLoading
           ? const Center(
               child: SizedBox(
-                width: 18,
-                height: 18,
+                width: 16,
+                height: 16,
                 child: CircularProgressIndicator(strokeWidth: 2),
               ),
             )
@@ -1041,39 +1367,19 @@ class _ValidationIdThumb extends ConsumerWidget {
               ),
             );
     }
-    final Widget thumb = InkWell(
+    return InkWell(
       onTap: image.id.isEmpty ? null : onOpen,
       child: Container(
-        width: 72,
-        height: 72,
+        width: 40,
+        height: 40,
         clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
           color: scheme.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(6),
           border: Border.all(color: scheme.outlineVariant),
         ),
         child: content,
       ),
-    );
-    if (onDelete == null) {
-      return thumb;
-    }
-    return Stack(
-      children: <Widget>[
-        thumb,
-        Positioned(
-          top: 2,
-          right: 2,
-          child: InkWell(
-            onTap: onDelete,
-            child: const CircleAvatar(
-              radius: 10,
-              backgroundColor: Color(0xFFC1121F),
-              child: Icon(Icons.close, size: 12, color: Colors.white),
-            ),
-          ),
-        ),
-      ],
     );
   }
 }
@@ -1081,6 +1387,9 @@ class _ValidationIdThumb extends ConsumerWidget {
 String _detailsFailureMessage(Object error) {
   if (error is String) {
     return error;
+  }
+  if (error is StateError) {
+    return error.message;
   }
   if (error is DioException) {
     final Object? data = error.response?.data;

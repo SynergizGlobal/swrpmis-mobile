@@ -1,7 +1,6 @@
+import 'package:intl/intl.dart';
+
 /// Parsed `GET /api/validation/get-details?validationId=` payload.
-///
-/// shortcut: live JSON is unconfirmed; unwrap `data` / nested `data` and
-/// common keys. Recheck field names when web payloads arrive.
 class RfiValidationDetails {
   const RfiValidationDetails({
     required this.rfiNumber,
@@ -73,10 +72,23 @@ class RfiValidationDetails {
 }
 
 class RfiValidationSiteImage {
-  const RfiValidationSiteImage({required this.id, required this.fileName});
+  const RfiValidationSiteImage({
+    required this.id,
+    required this.fileName,
+    this.originalFileName = '',
+    this.uploadedBy = '',
+    this.uploadedAt = '',
+  });
 
   final String id;
+
+  /// Human name shown in the UI (`originalFileName`, never the stored UUID).
   final String fileName;
+  final String originalFileName;
+  final String uploadedBy;
+
+  /// Local display time, e.g. `22-12-2026 05:25 PM`.
+  final String uploadedAt;
 }
 
 class RfiValidationSupportFile {
@@ -84,11 +96,21 @@ class RfiValidationSupportFile {
     required this.id,
     required this.fileName,
     required this.description,
+    this.originalFileName = '',
+    this.uploadedBy = '',
+    this.uploadedAt = '',
   });
 
   final String id;
+
+  /// Human name shown in the UI (`originalFileName`, never the stored UUID).
   final String fileName;
   final String description;
+  final String originalFileName;
+  final String uploadedBy;
+
+  /// Local display time, e.g. `22-12-2026 05:25 PM`.
+  final String uploadedAt;
 }
 
 /// Unwraps common envelopes: a bare object, `{data: {...}}`, or
@@ -124,17 +146,33 @@ List<RfiValidationSiteImage> parseRfiValidationSiteImages(Object? value) {
           'siteImageId',
           'fileId',
         ]);
-        final String fileName = _firstText(map, const <String>[
+        final String originalFileName = _firstText(map, const <String>[
+          'originalFileName',
+          'original_file_name',
+        ]);
+        final String storedName = _firstText(map, const <String>[
+          'imageFileName',
           'fileName',
           'name',
           'imageName',
           'file',
-          'originalFileName',
         ]);
+        final String fileName = originalFileName.isNotEmpty
+            ? originalFileName
+            : storedName;
         if (id.isEmpty && fileName.isEmpty) {
           return null;
         }
-        return RfiValidationSiteImage(id: id, fileName: fileName);
+        return RfiValidationSiteImage(
+          id: id,
+          fileName: fileName,
+          originalFileName: originalFileName,
+          uploadedBy: _firstText(map, const <String>[
+            'uploadedBy',
+            'uploaded_by',
+          ]),
+          uploadedAt: formatRfiValidationUploadedAt(map['uploadedAt']),
+        );
       })
       .whereType<RfiValidationSiteImage>()
       .toList(growable: false);
@@ -148,27 +186,103 @@ List<RfiValidationSupportFile> parseRfiValidationSupportFiles(Object? value) {
           'fileId',
           'attachmentId',
         ]);
-        final String fileName = _firstText(map, const <String>[
+        final String originalFileName = _firstText(map, const <String>[
+          'originalFileName',
+          'original_file_name',
+        ]);
+        final String storedName = _firstText(map, const <String>[
           'fileName',
           'name',
           'file',
-          'originalFileName',
         ]);
+        final String fileName = originalFileName.isNotEmpty
+            ? originalFileName
+            : storedName;
         if (id.isEmpty && fileName.isEmpty) {
           return null;
         }
         return RfiValidationSupportFile(
           id: id,
           fileName: fileName,
+          originalFileName: originalFileName,
           description: _firstText(map, const <String>[
             'description',
             'desc',
             'fileDescription',
           ]),
+          uploadedBy: _firstText(map, const <String>[
+            'uploadedBy',
+            'uploaded_by',
+          ]),
+          uploadedAt: formatRfiValidationUploadedAt(map['uploadedAt']),
         );
       })
       .whereType<RfiValidationSupportFile>()
       .toList(growable: false);
+}
+
+/// Web `uploadedAt` is a Java array `[y, m, d, h, min, s, nano]`.
+String formatRfiValidationUploadedAt(Object? value) {
+  final DateTime? parsed = _parseUploadedAt(value);
+  if (parsed == null) {
+    return '';
+  }
+  return DateFormat('dd-MM-yyyy hh:mm a').format(parsed);
+}
+
+String rfiValidationUploadMeta({
+  required String uploadedBy,
+  required String uploadedAt,
+}) {
+  if (uploadedBy.isNotEmpty && uploadedAt.isNotEmpty) {
+    return '$uploadedBy · $uploadedAt';
+  }
+  if (uploadedBy.isNotEmpty) {
+    return uploadedBy;
+  }
+  return uploadedAt;
+}
+
+DateTime? _parseUploadedAt(Object? value) {
+  if (value is List && value.length >= 5) {
+    final int? year = _intAt(value, 0);
+    final int? month = _intAt(value, 1);
+    final int? day = _intAt(value, 2);
+    final int? hour = _intAt(value, 3);
+    final int? minute = _intAt(value, 4);
+    if (year == null ||
+        month == null ||
+        day == null ||
+        hour == null ||
+        minute == null) {
+      return null;
+    }
+    final int second = value.length > 5 ? (_intAt(value, 5) ?? 0) : 0;
+    final int nano = value.length > 6 ? (_intAt(value, 6) ?? 0) : 0;
+    return DateTime(year, month, day, hour, minute, second, 0, nano ~/ 1000);
+  }
+  if (value is String) {
+    final String text = value.trim();
+    if (text.isEmpty) {
+      return null;
+    }
+    return DateTime.tryParse(text)?.toLocal();
+  }
+  return null;
+}
+
+int? _intAt(List<dynamic> values, int index) {
+  final Object? value = values[index];
+  if (value is int) {
+    return value;
+  }
+  if (value is num) {
+    return value.toInt();
+  }
+  if (value is String) {
+    return int.tryParse(value.trim());
+  }
+  return null;
 }
 
 bool _looksLikeDetails(Map<String, dynamic> map) {

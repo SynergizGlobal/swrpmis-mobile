@@ -532,8 +532,8 @@ class _PendingOrValueText extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final String text = rfiValidationPendingOrValue(value);
-    final bool pending = text == rfiValidationPendingLabel;
-    final Color color = pending && pendingStyle
+    final bool empty = text == rfiValidationPendingLabel;
+    final Color color = empty && pendingStyle
         ? AppPalette.of(context).mutedText
         : (Theme.of(context).textTheme.bodyMedium?.color ??
               AppPalette.of(context).mutedText);
@@ -542,8 +542,7 @@ class _PendingOrValueText extends StatelessWidget {
       style: TextStyle(
         color: color,
         fontSize: 12,
-        fontWeight: pending ? FontWeight.w500 : FontWeight.w600,
-        fontStyle: pending ? FontStyle.italic : FontStyle.normal,
+        fontWeight: empty ? FontWeight.w500 : FontWeight.w600,
         height: 1.25,
       ),
     );

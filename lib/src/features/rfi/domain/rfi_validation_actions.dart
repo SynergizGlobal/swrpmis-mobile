@@ -4,7 +4,7 @@ const int rfiValidationCommentMaxLength = 500;
 
 const String rfiValidationRemarkPlaceholder = '-- Select --';
 
-const String rfiValidationPendingLabel = 'Validation Pending';
+const String rfiValidationPendingLabel = '-';
 
 const List<String> rfiValidationRemarkOptions = <String>[
   rfiValidationRemarkPlaceholder,
