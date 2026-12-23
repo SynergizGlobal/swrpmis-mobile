@@ -684,4 +684,293 @@ void main() {
       isEmpty,
     );
   });
+
+  test(
+    '8162-style log report parses raised-by name, inspection comments, empty checklist, and attachments',
+    () {
+      final RfiLogReport report = RfiLogReport.fromJson(<String, dynamic>{
+        'reportDetails': <String, dynamic>{
+          'rfiId': 'RFI_W_OW_S1_MISC_SS1_0001',
+          'rfiDescription': 'Protection Works',
+          'testStatus': 'Accepted',
+          'rfiRaisedByName': 'Nihal',
+          'inspectedByName': 'Nihal',
+          'verifiedByName': 'Nihal',
+          'conInspComment': 'Testing...',
+          'enggInspComment': 'Rectification Completed...',
+          'attachments': <Map<String, dynamic>>[
+            <String, dynamic>{
+              'fileName': 'RFI_8162_attachments_1797595872296.pdf',
+              'description': 'Upload Attachment',
+            },
+            <String, dynamic>{
+              'fileName': 'RFI_8162_attachments_1797660450307.pdf',
+              'description': 'testing',
+            },
+          ],
+        },
+        'checklistItems': <dynamic>[],
+        'enclosures': <Map<String, dynamic>>[
+          <String, dynamic>{
+            'rfiDescription': 'Protection Works',
+            'enclosureName': 'Protection Works',
+            'file':
+                r'C:\Users\Vikas\git\swrpmis\Rfi-Storage\Enclosures\rfi_8162_80_1797566115756.pdf',
+          },
+        ],
+        'validationList': <Map<String, dynamic>>[
+          <String, dynamic>{
+            'id': 42,
+            'validationType': 'SSE',
+            'validatorName': 'Nihal',
+            'status': 'Returned_For_Clarification',
+            'siteImages': <Map<String, dynamic>>[
+              <String, dynamic>{
+                'id': 9,
+                'originalFileName': 'Screenshot (1480).png',
+                'imageFileName': '7168dd99-a504-4e16-aa09-f00bc2fa140f.png',
+              },
+            ],
+            'files': <Map<String, dynamic>>[
+              <String, dynamic>{
+                'id': 7,
+                'fileName': '87baab0e-870e-4229-b5bd-4434cec310ea.pdf',
+                'description': 'Test copy of soil not up to the mark.',
+                'originalFileName': 'RFI_W_BLKT_S2_BLKT_SS9_0002_RfiReport.pdf',
+              },
+            ],
+          },
+        ],
+      });
+
+      expect(report.details.rfiRaisedBy, 'Nihal');
+      expect(report.details.rfiInspectedBy, 'Nihal');
+      expect(report.details.rfiVerifiedBy, 'Nihal');
+      expect(report.details.conInspComment, 'Testing...');
+      expect(report.details.enggInspComment, 'Rectification Completed...');
+      expect(report.details.testStatus, 'Accepted');
+      expect(report.checklistItems, isEmpty);
+      expect(report.attachments, hasLength(2));
+      expect(
+        report.attachments.first.fileName,
+        'RFI_8162_attachments_1797595872296.pdf',
+      );
+      expect(report.attachments.first.description, 'Upload Attachment');
+      expect(report.attachments.last.description, 'testing');
+      expect(report.enclosures.single.enclosureName, 'Protection Works');
+      expect(report.enclosures.single.rfiDescription, 'Protection Works');
+      expect(
+        report.validationList.single.files.single.description,
+        'Test copy of soil not up to the mark.',
+      );
+      expect(
+        ApiConstants.rfiLogAttachmentFilePath,
+        '/api/rfiLog/previewFiles/file',
+      );
+    },
+  );
+
+  test('8163 nested checklist flattens 17 enclosure rows', () {
+    final RfiLogReport report = RfiLogReport.fromJson(<String, dynamic>{
+      'reportDetails': <String, dynamic>{
+        'rfiId': 'RFI_W_MJB_26659_ABTP_A1_RNFSHT_0003',
+        'rfiDescription': 'Reinforcement',
+        'enclosures': 'RCC Works - Reinforcement',
+      },
+      'checklistItems': <Map<String, dynamic>>[
+        <String, dynamic>{
+          'rfiDescription': 'Reinforcement',
+          'enclosureName': 'RCC Works - Reinforcement',
+          'gradeOfConcrete': '',
+          'checklist': <Map<String, dynamic>>[
+            for (int index = 0; index < 17; index++)
+              <String, dynamic>{
+                'checklistDescription': index == 0
+                    ? 'DRAWING APPROVED AND AVAILABLE'
+                    : 'Check item $index',
+                'conStatus': 'YES',
+                'aeStatus': 'YES',
+                'contractorRemark': '',
+                'aeRemark': '',
+              },
+          ],
+        },
+      ],
+      'attachments': <Map<String, dynamic>>[
+        <String, dynamic>{
+          'fileName': 'RFI_8163_attachments_1797667979406.pdf',
+          'description': 'NOC',
+        },
+      ],
+    });
+
+    expect(report.checklistItems, hasLength(17));
+    expect(report.checklistGroups, hasLength(1));
+    expect(
+      report.checklistGroups.single.enclosureName,
+      'RCC Works - Reinforcement',
+    );
+    expect(report.checklistGroups.single.rfiDescription, 'Reinforcement');
+    expect(
+      report.checklistItems.first.checklistDescription,
+      'DRAWING APPROVED AND AVAILABLE',
+    );
+    expect(report.checklistItems.first.conStatus, 'YES');
+    expect(report.checklistItems.first.aeStatus, 'YES');
+    expect(
+      report.attachments.single.fileName,
+      contains('RFI_8163_attachments_'),
+    );
+    expect(report.attachments.single.description, 'NOC');
+  });
+
+  testWidgets(
+    'RfiLogPreviewDialog shows 8162 empty checklist, Inspection Status, comments, View-only site images, and file descriptions',
+    (WidgetTester tester) async {
+      final RfiLogReport report = RfiLogReport.fromJson(<String, dynamic>{
+        'reportDetails': <String, dynamic>{
+          'rfiStatus': 'INSPECTED_BY_AE',
+          'rfiId': 'RFI_W_OW_S1_MISC_SS1_0001',
+          'rfiDescription': 'Protection Works',
+          'typeOfTest': 'LAB_TEST',
+          'testStatus': 'Accepted',
+          'dyHodUserName': 'Rajat Thenuia',
+          'rfiRaisedByName': 'Nihal',
+          'inspectedByName': 'Nihal',
+          'verifiedByName': 'Nihal',
+          'conInspComment': 'Testing...',
+          'enggInspComment': 'Rectification Completed...',
+          'attachments': <Map<String, dynamic>>[
+            <String, dynamic>{
+              'fileName': 'RFI_8162_attachments_1797595872296.pdf',
+              'description': 'Upload Attachment',
+            },
+          ],
+        },
+        'checklistItems': <dynamic>[],
+        'enclosures': <Map<String, dynamic>>[
+          <String, dynamic>{
+            'rfiDescription': 'Protection Works',
+            'enclosureName': 'Protection Works',
+            'file': r'C:\Enclosures\rfi_8162.pdf',
+          },
+        ],
+        'validationList': <Map<String, dynamic>>[
+          <String, dynamic>{
+            'validationType': 'SSE',
+            'validatorName': 'Nihal',
+            'status': 'Returned_For_Clarification',
+            'siteImages': <Map<String, dynamic>>[
+              <String, dynamic>{
+                'id': 9,
+                'originalFileName': 'Screenshot (1480).png',
+              },
+            ],
+            'files': <Map<String, dynamic>>[
+              <String, dynamic>{
+                'id': 7,
+                'originalFileName': 'RFI_W_BLKT_S2_BLKT_SS9_0002_RfiReport.pdf',
+                'description': 'Test copy of soil not up to the mark.',
+              },
+            ],
+          },
+        ],
+      });
+
+      tester.view.physicalSize = const Size(800, 3200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: <Override>[
+            rfiLogRemoteDataSourceProvider.overrideWithValue(
+              _FakeRfiLogRemoteDataSource(report),
+            ),
+          ],
+          child: const MaterialApp(home: RfiLogPreviewDialog(id: 8162)),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Inspection Status'), findsOneWidget);
+      expect(find.text('Test Report Approval By Inspector'), findsNothing);
+      expect(find.text('Accepted'), findsOneWidget);
+      expect(find.text('RFI Raised By'), findsOneWidget);
+      expect(find.text('Contractor Inspection Comment'), findsOneWidget);
+      expect(find.text('Testing...'), findsOneWidget);
+      expect(find.text('Engineer Inspection Comment'), findsOneWidget);
+      expect(find.text('Rectification Completed...'), findsOneWidget);
+      expect(find.text('No checklist items found.'), findsOneWidget);
+      expect(find.text('View'), findsWidgets);
+      expect(find.text('Screenshot (1480).png'), findsNothing);
+      expect(
+        find.text('RFI_W_BLKT_S2_BLKT_SS9_0002_RfiReport.pdf'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Description: Test copy of soil not up to the mark.'),
+        findsOneWidget,
+      );
+      expect(find.text('Enclosures Uploaded'), findsOneWidget);
+      expect(find.text('Protection Works'), findsWidgets);
+      expect(find.text('Attached Documents'), findsOneWidget);
+      expect(
+        find.text('RFI_8162_attachments_1797595872296.pdf'),
+        findsOneWidget,
+      );
+      expect(find.text('Description: Upload Attachment'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'RfiLogPreviewDialog shows nested checklist enclosure and RFI Description',
+    (WidgetTester tester) async {
+      final RfiLogReport report = RfiLogReport.fromJson(<String, dynamic>{
+        'reportDetails': <String, dynamic>{
+          'rfiId': 'RFI_W_MJB_26659_ABTP_A1_RNFSHT_0003',
+          'rfiDescription': 'Reinforcement',
+        },
+        'checklistItems': <Map<String, dynamic>>[
+          <String, dynamic>{
+            'rfiDescription': 'Reinforcement',
+            'enclosureName': 'RCC Works - Reinforcement',
+            'checklist': <Map<String, dynamic>>[
+              <String, dynamic>{
+                'checklistDescription': 'DRAWING APPROVED AND AVAILABLE',
+                'conStatus': 'YES',
+                'aeStatus': 'YES',
+                'contractorRemark': '',
+                'aeRemark': '',
+              },
+            ],
+          },
+        ],
+      });
+
+      tester.view.physicalSize = const Size(800, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: <Override>[
+            rfiLogRemoteDataSourceProvider.overrideWithValue(
+              _FakeRfiLogRemoteDataSource(report),
+            ),
+          ],
+          child: const MaterialApp(home: RfiLogPreviewDialog(id: 8163)),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('RCC Works - Reinforcement'), findsOneWidget);
+      expect(find.text('RFI Description'), findsWidgets);
+      expect(find.text('Reinforcement'), findsWidgets);
+      expect(find.text('DRAWING APPROVED AND AVAILABLE'), findsOneWidget);
+      expect(find.text('No checklist items found.'), findsNothing);
+    },
+  );
 }

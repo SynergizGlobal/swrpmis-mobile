@@ -186,38 +186,67 @@ class _RfiLogPreviewDialogState extends ConsumerState<RfiLogPreviewDialog> {
       if (!mounted) {
         return;
       }
-      if (RfiStoredFile.looksLikeImage(bytes)) {
-        await showDialog<void>(
-          context: context,
-          builder: (BuildContext dialogContext) {
-            return Dialog(
-              child: InteractiveViewer(
-                child: Image.memory(
-                  bytes,
-                  errorBuilder: (_, _, _) => const Padding(
-                    padding: EdgeInsets.all(24),
-                    child: Text('This file is not available yet.'),
-                  ),
-                ),
-              ),
-            );
-          },
-        );
-        return;
-      }
-      if (RfiStoredFile.looksLikePdf(bytes)) {
-        await presentRfiLogPdf(
-          bytes: bytes,
-          fileName: RfiStoredFile.fileName(path),
-        );
-        return;
-      }
-      await _fileUnavailable();
+      await _presentBytes(bytes, fileName: RfiStoredFile.fileName(path));
     } on Object {
       if (mounted) {
         await _fileUnavailable();
       }
     }
+  }
+
+  Future<void> _openAttachment(RfiValidationAttachment attachment) async {
+    final String fileName = attachment.fileName.trim();
+    if (fileName.isEmpty) {
+      await _fileUnavailable();
+      return;
+    }
+    if (fileName.contains('/') || fileName.contains('\\')) {
+      await _openStored(fileName);
+      return;
+    }
+    try {
+      final Uint8List bytes = await ref
+          .read(rfiLogRemoteDataSourceProvider)
+          .previewNamedFile(fileName: fileName);
+      if (!mounted) {
+        return;
+      }
+      await _presentBytes(bytes, fileName: RfiStoredFile.fileName(fileName));
+    } on Object {
+      if (mounted) {
+        await _fileUnavailable();
+      }
+    }
+  }
+
+  Future<void> _presentBytes(
+    Uint8List bytes, {
+    required String fileName,
+  }) async {
+    if (RfiStoredFile.looksLikeImage(bytes)) {
+      await showDialog<void>(
+        context: context,
+        builder: (BuildContext dialogContext) {
+          return Dialog(
+            child: InteractiveViewer(
+              child: Image.memory(
+                bytes,
+                errorBuilder: (_, _, _) => const Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Text('This file is not available yet.'),
+                ),
+              ),
+            ),
+          );
+        },
+      );
+      return;
+    }
+    if (RfiStoredFile.looksLikePdf(bytes)) {
+      await presentRfiLogPdf(bytes: bytes, fileName: fileName);
+      return;
+    }
+    await _fileUnavailable();
   }
 
   Future<void> _fileUnavailable() {
@@ -423,17 +452,19 @@ class _RfiLogPreviewDialogState extends ConsumerState<RfiLogPreviewDialog> {
       _field('Contractor Location', rfiLogDialogText(details.conLocation)),
       _field('Client Location', rfiLogDialogText(details.clientLocation)),
       _field('Inspection Test Type', rfiLogDialogText(details.typeOfTest)),
-      _field(
-        'Test Report Approval By Inspector',
-        rfiLogDialogText(details.testStatus),
-      ),
+      _field('Inspection Status', rfiLogDialogText(details.testStatus)),
       _field('DyHod', rfiLogDialogText(details.dyHodUserName)),
-      if (details.rfiRaisedBy.isNotEmpty)
-        _field('RFI Raised By', rfiLogDialogText(details.rfiRaisedBy)),
-      if (details.rfiInspectedBy.isNotEmpty)
-        _field('RFI Inspected By', rfiLogDialogText(details.rfiInspectedBy)),
-      if (details.rfiVerifiedBy.isNotEmpty)
-        _field('RFI Verified By', rfiLogDialogText(details.rfiVerifiedBy)),
+      _field('RFI Raised By', rfiLogDialogText(details.rfiRaisedBy)),
+      _field('RFI Inspected By', rfiLogDialogText(details.rfiInspectedBy)),
+      _field('RFI Verified By', rfiLogDialogText(details.rfiVerifiedBy)),
+      _field(
+        'Contractor Inspection Comment',
+        rfiLogDialogText(details.conInspComment),
+      ),
+      _field(
+        'Engineer Inspection Comment',
+        rfiLogDialogText(details.enggInspComment),
+      ),
       if (details.clearActualsRejectedReason.isNotEmpty)
         _field(
           'Reason for Clearing RFI from Activity',
@@ -519,33 +550,55 @@ class _RfiLogPreviewDialogState extends ConsumerState<RfiLogPreviewDialog> {
           ],
         ),
       ],
-      if (report.checklistItems.isNotEmpty) ...<Widget>[
-        const SizedBox(height: 12),
-        _banner('RFI Description: ${details.rfiDescription}'),
-        _hTable(
-          const <String>[
-            'ID',
-            'Description',
-            'Contractor Status',
-            'AE Status',
-            'Contractor Remarks',
-            'AE Remarks',
-          ],
-          <List<String>>[
-            for (int index = 0; index < report.checklistItems.length; index++)
-              <String>[
-                '${index + 1}',
-                rfiLogDialogText(
-                  report.checklistItems[index].checklistDescription,
-                ),
-                rfiLogDialogText(report.checklistItems[index].conStatus),
-                rfiLogDialogText(report.checklistItems[index].aeStatus),
-                rfiLogDialogText(report.checklistItems[index].contractorRemark),
-                rfiLogDialogText(report.checklistItems[index].aeRemark),
-              ],
-          ],
-        ),
-      ],
+      const SizedBox(height: 12),
+      if (report.checklistItems.isEmpty)
+        const Padding(
+          padding: EdgeInsets.only(bottom: 8),
+          child: Text('No checklist items found.', textAlign: TextAlign.center),
+        )
+      else
+        for (final RfiLogChecklistGroup group
+            in report.checklistGroups) ...<Widget>[
+          _banner(
+            group.enclosureName.trim().isEmpty
+                ? rfiLogDialogText(
+                    group.rfiDescription.isEmpty
+                        ? details.rfiDescription
+                        : group.rfiDescription,
+                  )
+                : group.enclosureName,
+          ),
+          _field(
+            'RFI Description',
+            rfiLogDialogText(
+              group.rfiDescription.isEmpty
+                  ? details.rfiDescription
+                  : group.rfiDescription,
+            ),
+          ),
+          _hTable(
+            const <String>[
+              'ID',
+              'Description',
+              'Contractor Status',
+              'AE Status',
+              'Contractor Remarks',
+              'AE Remarks',
+            ],
+            <List<String>>[
+              for (int index = 0; index < group.items.length; index++)
+                <String>[
+                  '${index + 1}',
+                  rfiLogDialogText(group.items[index].checklistDescription),
+                  rfiLogDialogText(group.items[index].conStatus),
+                  rfiLogDialogText(group.items[index].aeStatus),
+                  rfiLogDialogText(group.items[index].contractorRemark),
+                  rfiLogDialogText(group.items[index].aeRemark),
+                ],
+            ],
+          ),
+          const SizedBox(height: 12),
+        ],
       const SizedBox(height: 12),
       _banner('RFI Validation Details'),
       if (report.validationList.isEmpty)
@@ -559,6 +612,8 @@ class _RfiLogPreviewDialogState extends ConsumerState<RfiLogPreviewDialog> {
           headers: rfiLogValidationHistoryHeaders,
           format: (String value) => rfiLogDialogText(value),
           headingColor: AppTheme.brandPrimary,
+          siteImagesViewOnly: true,
+          showFileDescriptions: true,
         ),
       if (report.validationList.isEmpty &&
           (details.validationStatus.isNotEmpty ||
@@ -577,14 +632,52 @@ class _RfiLogPreviewDialogState extends ConsumerState<RfiLogPreviewDialog> {
       _banner('Client Inspection'),
       _storedLine(label: 'Inspector Selfie', path: details.selfieClient),
       const SizedBox(height: 12),
-      if (!report.hasEnclosures)
+      if (report.enclosures.isEmpty && report.enclosurePaths.isEmpty)
         const Text('No enclosures uploaded.')
-      else
-        for (final String path in <String>[
-          ...report.enclosurePaths,
-          ...report.attachmentPaths,
-        ])
-          _storedLine(label: RfiStoredFile.fileName(path), path: path),
+      else ...<Widget>[
+        Text(
+          'Enclosures Uploaded',
+          style: Theme.of(context).textTheme.titleMedium?.copyWith(
+            fontWeight: FontWeight.w800,
+            color: AppTheme.brandAccentOnSurface(Theme.of(context).brightness),
+          ),
+        ),
+        if (report.enclosures.isNotEmpty)
+          for (final RfiValidationEnclosureFile enclosure
+              in report.enclosures) ...<Widget>[
+            const SizedBox(height: 8),
+            _field(
+              'RFI Description',
+              rfiLogDialogText(enclosure.rfiDescription),
+            ),
+            _field('Enclosure', rfiLogDialogText(enclosure.enclosureName)),
+            _storedLine(
+              label: RfiStoredFile.fileName(enclosure.file),
+              path: enclosure.file,
+            ),
+          ]
+        else
+          for (final String path in report.enclosurePaths)
+            _storedLine(label: RfiStoredFile.fileName(path), path: path),
+      ],
+      if (report.attachments.isNotEmpty) ...<Widget>[
+        const SizedBox(height: 12),
+        Text(
+          'Attached Documents',
+          style: Theme.of(
+            context,
+          ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+        ),
+        for (final RfiValidationAttachment attachment
+            in report.attachments) ...<Widget>[
+          const SizedBox(height: 8),
+          Text(
+            'Description: ${rfiLogDialogText(attachment.description)}',
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+          _attachmentLine(attachment),
+        ],
+      ],
       const SizedBox(height: 16),
       const Text(
         'Test Report Uploaded By Contractor',
@@ -693,6 +786,11 @@ class _RfiLogPreviewDialogState extends ConsumerState<RfiLogPreviewDialog> {
                 fontWeight: FontWeight.w700,
                 fontSize: 12,
               ),
+              dataTextStyle: TextStyle(
+                color: Theme.of(context).colorScheme.onSurface,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
               columns: <DataColumn>[
                 for (final String header in headers)
                   DataColumn(label: Text(header)),
@@ -725,6 +823,23 @@ class _RfiLogPreviewDialogState extends ConsumerState<RfiLogPreviewDialog> {
     return Align(
       alignment: Alignment.centerLeft,
       child: TextButton(onPressed: () => _openStored(path), child: Text(label)),
+    );
+  }
+
+  Widget _attachmentLine(RfiValidationAttachment attachment) {
+    final String label = RfiStoredFile.fileName(attachment.fileName);
+    if (attachment.fileName.trim().isEmpty) {
+      return Text(
+        rfiLogDialogText(''),
+        style: const TextStyle(fontWeight: FontWeight.w700),
+      );
+    }
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: TextButton(
+        onPressed: () => _openAttachment(attachment),
+        child: Text(label.isEmpty ? attachment.fileName : label),
+      ),
     );
   }
 }

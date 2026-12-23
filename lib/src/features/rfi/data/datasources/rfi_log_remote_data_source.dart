@@ -58,6 +58,23 @@ class RfiLogRemoteDataSource {
     return Uint8List.fromList(data);
   }
 
+  /// Attached documents from `reportDetails.attachments` (`fileName` + `dir`).
+  Future<Uint8List> previewNamedFile({
+    required String fileName,
+    String dir = 'attachment',
+  }) async {
+    final Response<List<int>> response = await _dio.get<List<int>>(
+      ApiConstants.rfiLogAttachmentFilePath,
+      queryParameters: <String, dynamic>{'fileName': fileName, 'dir': dir},
+      options: Options(responseType: ResponseType.bytes),
+    );
+    final List<int>? data = response.data;
+    if (response.statusCode != 200 || data == null || data.isEmpty) {
+      throw const RfiLogUnavailable();
+    }
+    return Uint8List.fromList(data);
+  }
+
   Future<Uint8List> downloadPdf({
     required String rfiId,
     required String txnId,

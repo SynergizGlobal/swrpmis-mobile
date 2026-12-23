@@ -21,12 +21,20 @@ class RfiValidationHistoryTable extends ConsumerWidget {
     required this.headers,
     this.format = rfiValidationBlank,
     this.headingColor,
+    this.siteImagesViewOnly = false,
+    this.showFileDescriptions = false,
   });
 
   final List<RfiValidationHistoryRow> rows;
   final List<String> headers;
   final String Function(String value) format;
   final Color? headingColor;
+
+  /// Log preview matches web: Site Images shows **View** only.
+  final bool siteImagesViewOnly;
+
+  /// Log preview shows `Description: {description}` under each supporting file.
+  final bool showFileDescriptions;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -48,6 +56,8 @@ class RfiValidationHistoryTable extends ConsumerWidget {
           child: SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: DataTable(
+              dataRowMinHeight: 40,
+              dataRowMaxHeight: double.infinity,
               headingRowColor: WidgetStatePropertyAll<Color>(header),
               headingTextStyle: const TextStyle(
                 color: Colors.white,
@@ -84,12 +94,14 @@ class RfiValidationHistoryTable extends ConsumerWidget {
                         _SiteImagesCell(
                           images: rows[i].siteImages,
                           empty: rfiValidationBlank(''),
+                          viewOnly: siteImagesViewOnly,
                         ),
                       ),
                       DataCell(
                         _FilesCell(
                           files: rows[i].files,
                           empty: rfiValidationBlank(''),
+                          showDescription: showFileDescriptions,
                         ),
                       ),
                       DataCell(
@@ -107,10 +119,15 @@ class RfiValidationHistoryTable extends ConsumerWidget {
 }
 
 class _SiteImagesCell extends ConsumerWidget {
-  const _SiteImagesCell({required this.images, required this.empty});
+  const _SiteImagesCell({
+    required this.images,
+    required this.empty,
+    required this.viewOnly,
+  });
 
   final List<RfiValidationSiteImage> images;
   final String empty;
+  final bool viewOnly;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -123,7 +140,10 @@ class _SiteImagesCell extends ConsumerWidget {
       children: <Widget>[
         for (final RfiValidationSiteImage image in images)
           _AttachmentLine(
-            name: _shownName(image.originalFileName, image.fileName),
+            name: viewOnly
+                ? ''
+                : _shownName(image.originalFileName, image.fileName),
+            showName: !viewOnly,
             onView: image.id.isEmpty
                 ? null
                 : () => _viewSiteImage(context, ref, image),
@@ -134,10 +154,15 @@ class _SiteImagesCell extends ConsumerWidget {
 }
 
 class _FilesCell extends ConsumerWidget {
-  const _FilesCell({required this.files, required this.empty});
+  const _FilesCell({
+    required this.files,
+    required this.empty,
+    required this.showDescription,
+  });
 
   final List<RfiValidationSupportFile> files;
   final String empty;
+  final bool showDescription;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -151,6 +176,9 @@ class _FilesCell extends ConsumerWidget {
         for (final RfiValidationSupportFile file in files)
           _AttachmentLine(
             name: _shownName(file.originalFileName, file.fileName),
+            description: showDescription
+                ? 'Description: ${rfiValidationBlank(file.description)}'
+                : '',
             onView: file.id.isEmpty
                 ? null
                 : () => _viewFile(context, ref, file),
@@ -161,53 +189,79 @@ class _FilesCell extends ConsumerWidget {
 }
 
 class _AttachmentLine extends StatelessWidget {
-  const _AttachmentLine({required this.name, required this.onView});
+  const _AttachmentLine({
+    required this.name,
+    required this.onView,
+    this.showName = true,
+    this.description = '',
+  });
 
   final String name;
   final VoidCallback? onView;
+  final bool showName;
+  final String description;
 
   @override
   Widget build(BuildContext context) {
     final Color muted = AppPalette.of(context).mutedText;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 180),
+    final Widget view = onView != null
+        ? TextButton(
+            onPressed: onView,
+            style: TextButton.styleFrom(
+              visualDensity: VisualDensity.compact,
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              minimumSize: const Size(0, 32),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
             child: Text(
-              name.isEmpty ? '—' : name,
+              'View',
               style: TextStyle(
-                color: Theme.of(context).colorScheme.onSurface,
-                fontWeight: FontWeight.w600,
-                fontSize: 12,
+                color: Theme.of(context).brightness == Brightness.dark
+                    ? const Color(0xFF93C5FD)
+                    : const Color(0xFF2563EB),
+                fontWeight: FontWeight.w700,
               ),
             ),
+          )
+        : Padding(
+            padding: const EdgeInsets.only(left: 8),
+            child: Text('—', style: TextStyle(color: muted, fontSize: 12)),
+          );
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              if (showName)
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 180),
+                  child: Text(
+                    name.isEmpty ? '—' : name,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurface,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+              view,
+            ],
           ),
-          if (onView != null)
-            TextButton(
-              onPressed: onView,
-              style: TextButton.styleFrom(
-                visualDensity: VisualDensity.compact,
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                minimumSize: const Size(0, 32),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              ),
+          if (description.trim().isNotEmpty)
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 220),
               child: Text(
-                'View',
+                description,
                 style: TextStyle(
-                  color: Theme.of(context).brightness == Brightness.dark
-                      ? const Color(0xFF93C5FD)
-                      : const Color(0xFF2563EB),
-                  fontWeight: FontWeight.w700,
+                  color: muted,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 11,
                 ),
               ),
-            )
-          else
-            Padding(
-              padding: const EdgeInsets.only(left: 8),
-              child: Text('—', style: TextStyle(color: muted, fontSize: 12)),
             ),
         ],
       ),
