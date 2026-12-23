@@ -180,19 +180,40 @@ class RfiLogPdf {
       ('RFI Description:', rfiLogPdfText(details.rfiDescription)),
       if (details.workLocationDetailsLine.isNotEmpty)
         (
-          'Structure Type/Structure/Component/Element/Chainage…:',
+          'Structure Type/Structure/Component/Element/Chainage From/Chainage To/Layer/Rfi-Description:',
           rfiLogPdfText(details.workLocationDetailsLine),
         ),
       ('RFI Category:', rfiLogPdfText(details.rfiCategory)),
       ('Type of RFI:', rfiLogPdfText(details.typeOfRfi)),
       ('Enclosures:', rfiLogPdfText(details.enclosures)),
-      ('Contractor:', rfiLogPdfText(details.contractor)),
+      (
+        'Contractor:',
+        rfiLogPdfText(
+          details.contractor.trim().isEmpty
+              ? RfiLogLinks.dialogMissing
+              : details.contractor,
+        ),
+      ),
       (
         "Contractor's Representative:",
         rfiLogPdfText(details.contractorRepresentative),
       ),
-      ('Client Representative:', rfiLogPdfText(details.clientRepresentative)),
-      ('Chainage:', rfiLogPdfText(details.chainageText)),
+      (
+        'Client Representative:',
+        rfiLogPdfText(
+          details.clientRepresentative.trim().isEmpty
+              ? RfiLogLinks.dialogMissing
+              : details.clientRepresentative,
+        ),
+      ),
+      (
+        'Chainage:',
+        rfiLogPdfText(
+          details.chainageText.trim().isEmpty
+              ? RfiLogLinks.dialogMissing
+              : details.chainageText,
+        ),
+      ),
       if (details.chainageFrom.isNotEmpty)
         ('Chainage From:', rfiLogPdfText(details.chainageFrom)),
       if (details.chainageTo.isNotEmpty)
@@ -205,31 +226,25 @@ class RfiLogPdf {
         rfiLogPdfText(details.proposedDateOfInspection),
       ),
       ('Proposed Time:', rfiLogPdfText(details.proposedInspectionTime)),
-      ('Contractor Inspection Date:', rfiLogPdfText(details.conInspDate)),
-      ('Client Inspected Date:', rfiLogPdfText(details.enggInspDate)),
+      ('Contractor Inspected Date:', rfiLogPdfText(details.conInspDate)),
       ('Contractor Inspection Time:', rfiLogPdfText(details.conInspTime)),
+      (
+        'Client Inspection Date:',
+        rfiLogPdfText(
+          details.enggInspDate.trim().isEmpty
+              ? RfiLogLinks.dialogMissing
+              : details.enggInspDate,
+        ),
+      ),
+      ('Description:', rfiLogPdfText(details.descriptionByContractor)),
       ('Contractor Location:', rfiLogPdfText(details.conLocation)),
       ('Client Location:', rfiLogPdfText(details.clientLocation)),
       ('Inspection Test Type:', rfiLogPdfText(details.typeOfTest)),
-      ('Test Report Approval By Inspector:', rfiLogPdfText(details.testStatus)),
+      ('Inspection Status:', rfiLogPdfText(details.testStatus)),
       ('DyHod:', rfiLogPdfText(details.dyHodUserName)),
-      if (details.rfiRaisedBy.isNotEmpty)
-        ('RFI Raised By:', rfiLogPdfText(details.rfiRaisedBy)),
-      if (details.rfiInspectedBy.isNotEmpty)
-        ('RFI Inspected By:', rfiLogPdfText(details.rfiInspectedBy)),
-      if (details.rfiVerifiedBy.isNotEmpty)
-        ('RFI Verified By:', rfiLogPdfText(details.rfiVerifiedBy)),
-      ('Description:', rfiLogPdfText(details.descriptionByContractor)),
-      if (details.clearActualsRejectedReason.isNotEmpty)
-        (
-          'Reason for Clearing RFI from Activity:',
-          rfiLogPdfText(details.clearActualsRejectedReason),
-        ),
-      if (details.clearActualsRejectedUserName.isNotEmpty)
-        (
-          'Cleared from Activity By:',
-          rfiLogPdfText(details.clearActualsRejectedUserName),
-        ),
+      ('RFI Raised By:', rfiLogPdfText(details.rfiRaisedBy)),
+      ('RFI Inspected By:', rfiLogPdfText(details.rfiInspectedBy)),
+      ('RFI Verified By:', rfiLogPdfText(details.rfiVerifiedBy)),
     ];
     final String status = details.statusText.trim().isEmpty
         ? RfiLogLinks.pdfBlank
@@ -305,6 +320,47 @@ class RfiLogPdf {
             ),
         ],
       ),
+      pw.Table(
+        border: pw.TableBorder.all(color: PdfColors.grey600, width: 0.4),
+        columnWidths: const <int, pw.TableColumnWidth>{
+          0: pw.FlexColumnWidth(1.25),
+          1: pw.FlexColumnWidth(4.75),
+        },
+        children: <pw.TableRow>[
+          pw.TableRow(
+            children: <pw.Widget>[
+              _label(scope, 'Contractor Inspection Comment:'),
+              _value(scope, rfiLogPdfText(details.conInspComment)),
+            ],
+          ),
+          pw.TableRow(
+            children: <pw.Widget>[
+              _label(scope, 'Engineer Inspection Comment:'),
+              _value(scope, rfiLogPdfText(details.enggInspComment)),
+            ],
+          ),
+          if (details.clearActualsRejectedReason.isNotEmpty)
+            pw.TableRow(
+              children: <pw.Widget>[
+                _label(scope, 'Reason for Clearing RFI from Activity:'),
+                _value(
+                  scope,
+                  rfiLogPdfText(details.clearActualsRejectedReason),
+                ),
+              ],
+            ),
+          if (details.clearActualsRejectedUserName.isNotEmpty)
+            pw.TableRow(
+              children: <pw.Widget>[
+                _label(scope, 'Cleared from Activity By:'),
+                _value(
+                  scope,
+                  rfiLogPdfText(details.clearActualsRejectedUserName),
+                ),
+              ],
+            ),
+        ],
+      ),
     ];
   }
 
@@ -315,7 +371,10 @@ class RfiLogPdf {
       measurementSection,
       checklistSection,
       validationSection,
-      inspectorSelfieSection,
+      inspectionPhotoSection,
+      enclosureSection,
+      attachmentSection,
+      testReportSection,
     ];
   }
 
@@ -414,27 +473,52 @@ class RfiLogPdf {
               rfiLogPdfText(row.totalQty),
             ],
         ],
+        flex: const <int>[3, 3, 3, 3, 2, 2, 2, 2, 2, 2, 2, 2],
       ),
     ];
   }
 
   static List<pw.Widget> checklistSection(RfiLogPdfScope scope) {
+    final RfiLogReportDetails details = scope.report.details;
     if (scope.report.checklistItems.isEmpty) {
-      return const <pw.Widget>[];
+      return <pw.Widget>[
+        pw.SizedBox(height: 14),
+        pw.Center(
+          child: pw.Text(
+            scope.text('No checklist items found.'),
+            style: pw.TextStyle(font: scope.fonts.regular, fontSize: 9),
+          ),
+        ),
+      ];
     }
     final List<pw.Widget> blocks = <pw.Widget>[];
     for (final RfiLogChecklistGroup group in scope.report.checklistGroups) {
+      final String description = group.rfiDescription.isEmpty
+          ? details.rfiDescription
+          : group.rfiDescription;
       blocks
-        ..add(pw.SizedBox(height: 16))
+        ..add(pw.SizedBox(height: 14))
         ..add(
-          _title(scope, group.titleFor(scope.report.details.rfiDescription)),
+          _banner(
+            scope,
+            group.enclosureName.trim().isEmpty
+                ? rfiLogPdfText(description)
+                : group.enclosureName,
+          ),
         )
-        ..add(pw.SizedBox(height: 6))
+        ..add(pw.SizedBox(height: 4))
+        ..add(_remarkLine(scope, 'RFI Description:', description))
+        ..add(
+          group.gradeOfConcrete.trim().isEmpty
+              ? pw.SizedBox()
+              : _remarkLine(scope, 'Grade Of Concrete:', group.gradeOfConcrete),
+        )
+        ..add(pw.SizedBox(height: 4))
         ..add(
           _dataTable(
             scope,
             const <String>[
-              '#',
+              'ID',
               'Description',
               'Contractor Status',
               'AE Status',
@@ -463,11 +547,8 @@ class RfiLogPdf {
     final RfiLogReportDetails details = scope.report.details;
     final List<RfiValidationHistoryRow> rows = scope.report.validationList;
     return <pw.Widget>[
-      pw.SizedBox(height: 18),
-      pw.Text(
-        scope.text('RFI Validation Details:'),
-        style: pw.TextStyle(font: scope.fonts.bold, fontSize: 11),
-      ),
+      pw.SizedBox(height: 14),
+      _banner(scope, 'RFI Validation Details'),
       pw.SizedBox(height: 6),
       if (rows.isEmpty)
         pw.Text(
@@ -480,9 +561,14 @@ class RfiLogPdf {
           rfiLogValidationHistoryHeaders,
           <List<String>>[
             for (int index = 0; index < rows.length; index++)
-              rows[index].toTableCells(index, format: rfiLogPdfText),
+              rows[index].toTableCells(
+                index,
+                format: rfiLogPdfText,
+                includeFileDescriptions: true,
+              ),
           ],
-          flex: const <int>[1, 2, 2, 2, 2, 2, 2, 3, 3, 3, 2],
+          flex: const <int>[2, 3, 3, 3, 3, 3, 3, 5, 4, 5, 3],
+          fontSize: 7,
         ),
       if (rows.isEmpty &&
           (details.validationStatus.isNotEmpty ||
@@ -501,25 +587,174 @@ class RfiLogPdf {
     ];
   }
 
-  static List<pw.Widget> inspectorSelfieSection(RfiLogPdfScope scope) {
+  static List<pw.Widget> inspectionPhotoSection(RfiLogPdfScope scope) {
+    final RfiLogReportDetails details = scope.report.details;
     return <pw.Widget>[
-      pw.SizedBox(height: 28),
-      pw.Center(
+      pw.SizedBox(height: 14),
+      _banner(scope, 'Contractor Inspection'),
+      pw.SizedBox(height: 4),
+      ..._photoLines(scope, 'Contractor Selfie', details.contractorSelfiePaths),
+      ..._photoLines(scope, 'Site Images', details.imagesUploadedByContractor),
+      pw.SizedBox(height: 10),
+      _banner(scope, 'Client Inspection'),
+      pw.SizedBox(height: 4),
+      ..._photoLines(scope, 'Inspector Selfie', details.clientSelfiePaths),
+      ..._photoLines(scope, 'Site Images', details.imagesUploadedByClient),
+    ];
+  }
+
+  static List<pw.Widget> enclosureSection(RfiLogPdfScope scope) {
+    final RfiLogReport report = scope.report;
+    if (report.enclosures.isEmpty && report.enclosurePaths.isEmpty) {
+      return <pw.Widget>[
+        pw.SizedBox(height: 12),
+        pw.Text(
+          scope.text('No enclosures uploaded.'),
+          style: pw.TextStyle(font: scope.fonts.regular, fontSize: 9),
+        ),
+      ];
+    }
+    return <pw.Widget>[
+      pw.SizedBox(height: 12),
+      _banner(scope, 'Enclosures Uploaded'),
+      pw.SizedBox(height: 4),
+      if (report.enclosures.isNotEmpty)
+        _dataTable(
+          scope,
+          const <String>['RFI Description', 'Enclosure', 'File'],
+          <List<String>>[
+            for (final RfiValidationEnclosureFile enclosure
+                in report.enclosures)
+              <String>[
+                rfiLogPdfText(enclosure.rfiDescription),
+                rfiLogPdfText(enclosure.enclosureName),
+                rfiLogPdfText(_fileLabel(enclosure.file)),
+              ],
+          ],
+          flex: const <int>[3, 3, 4],
+        )
+      else
+        for (final String path in report.enclosurePaths)
+          _fileLine(scope, _fileLabel(path)),
+    ];
+  }
+
+  static List<pw.Widget> attachmentSection(RfiLogPdfScope scope) {
+    final RfiLogReport report = scope.report;
+    final RfiLogReportDetails details = report.details;
+    return <pw.Widget>[
+      ..._describedFiles(
+        scope,
+        'Support Docs Uploaded By Contractor',
+        details.conSupportFiles,
+      ),
+      ..._describedFiles(
+        scope,
+        'Support Docs Uploaded By Engineer',
+        details.enggSupportFiles,
+      ),
+      ..._describedFiles(scope, 'Attached Documents', report.attachments),
+    ];
+  }
+
+  static List<pw.Widget> testReportSection(RfiLogPdfScope scope) {
+    final String path = scope.report.details.testSiteDocumentsContractor;
+    return <pw.Widget>[
+      pw.SizedBox(height: 12),
+      _banner(scope, 'Test Report Uploaded By Contractor'),
+      pw.SizedBox(height: 4),
+      if (path.trim().isNotEmpty) _fileLine(scope, _fileLabel(path)),
+    ];
+  }
+
+  static List<pw.Widget> _photoLines(
+    RfiLogPdfScope scope,
+    String label,
+    List<String> paths,
+  ) {
+    if (paths.isEmpty) {
+      if (label == 'Site Images') {
+        return const <pw.Widget>[];
+      }
+      return <pw.Widget>[_fileLine(scope, label)];
+    }
+    return <pw.Widget>[
+      pw.Padding(
+        padding: const pw.EdgeInsets.only(bottom: 2),
         child: pw.Text(
-          scope.text('Inspector Selfie:'),
-          style: pw.TextStyle(font: scope.fonts.bold, fontSize: 10),
+          scope.text(
+            '$label: ${paths.map(_fileLabel).where((String n) => n.isNotEmpty).join(', ')}',
+          ),
+          style: pw.TextStyle(font: scope.fonts.regular, fontSize: 9),
+          lineSplitter: _breakLongWords,
         ),
       ),
     ];
   }
 
-  static pw.Widget _title(RfiLogPdfScope scope, String title) {
-    return pw.Center(
+  static List<pw.Widget> _describedFiles(
+    RfiLogPdfScope scope,
+    String title,
+    List<RfiValidationAttachment> files,
+  ) {
+    if (files.isEmpty) {
+      return const <pw.Widget>[];
+    }
+    return <pw.Widget>[
+      pw.SizedBox(height: 12),
+      _banner(scope, title),
+      pw.SizedBox(height: 4),
+      _dataTable(
+        scope,
+        const <String>['File', 'Description'],
+        <List<String>>[
+          for (final RfiValidationAttachment file in files)
+            <String>[
+              rfiLogPdfText(_fileLabel(file.fileName)),
+              'Description: ${rfiLogPdfText(file.description)}',
+            ],
+        ],
+        flex: const <int>[3, 4],
+      ),
+    ];
+  }
+
+  static String _fileLabel(String path) {
+    final String name = RfiStoredFile.fileName(path);
+    return name.isEmpty ? path.trim() : name;
+  }
+
+  static pw.Widget _fileLine(RfiLogPdfScope scope, String value) {
+    return pw.Padding(
+      padding: const pw.EdgeInsets.only(bottom: 2),
       child: pw.Text(
-        scope.text(title),
-        style: pw.TextStyle(font: scope.fonts.bold, fontSize: 12),
+        scope.text(value),
+        style: pw.TextStyle(font: scope.fonts.regular, fontSize: 9),
+        lineSplitter: _breakLongWords,
       ),
     );
+  }
+
+  static pw.Widget _banner(RfiLogPdfScope scope, String title) {
+    return pw.Container(
+      width: double.infinity,
+      color: PdfColors.grey600,
+      padding: const pw.EdgeInsets.symmetric(vertical: 4, horizontal: 8),
+      alignment: pw.Alignment.center,
+      child: pw.Text(
+        scope.text(title),
+        textAlign: pw.TextAlign.center,
+        style: pw.TextStyle(
+          font: scope.fonts.bold,
+          fontSize: 10,
+          color: PdfColors.white,
+        ),
+      ),
+    );
+  }
+
+  static pw.Widget _title(RfiLogPdfScope scope, String title) {
+    return _banner(scope, title);
   }
 
   static pw.Widget _remarkLine(
@@ -551,6 +786,7 @@ class RfiLogPdf {
     List<String> headers,
     List<List<String>> rows, {
     List<int>? flex,
+    double fontSize = 8,
   }) {
     return pw.Table(
       border: pw.TableBorder.all(color: PdfColors.grey600, width: 0.4),
@@ -570,7 +806,8 @@ class RfiLogPdf {
         for (final List<String> row in rows)
           pw.TableRow(
             children: <pw.Widget>[
-              for (final String cell in row) _value(scope, cell),
+              for (final String cell in row)
+                _value(scope, cell, fontSize: fontSize),
             ],
           ),
       ],
@@ -584,9 +821,10 @@ class RfiLogPdf {
         scope.text(label),
         style: pw.TextStyle(
           font: scope.fonts.bold,
-          fontSize: 7.5,
+          fontSize: 7,
           color: PdfColors.white,
         ),
+        lineSplitter: _breakLongWords,
       ),
     );
   }
@@ -595,21 +833,54 @@ class RfiLogPdf {
     return pw.Padding(
       padding: const pw.EdgeInsets.symmetric(horizontal: 3, vertical: 4),
       child: pw.Text(
-        scope.text(label),
+        label.trim().isEmpty ? '' : scope.text(label),
         style: pw.TextStyle(font: scope.fonts.bold, fontSize: 8),
+        lineSplitter: _breakLongWords,
       ),
     );
   }
 
-  static pw.Widget _value(RfiLogPdfScope scope, String value) {
+  static pw.Widget _value(
+    RfiLogPdfScope scope,
+    String value, {
+    double fontSize = 8,
+  }) {
     return pw.Padding(
       padding: const pw.EdgeInsets.symmetric(horizontal: 3, vertical: 4),
       child: pw.Text(
-        scope.text(value),
-        style: pw.TextStyle(font: scope.fonts.regular, fontSize: 8),
+        value.trim().isEmpty ? '' : scope.text(value),
+        style: pw.TextStyle(font: scope.fonts.regular, fontSize: fontSize),
+        lineSplitter: _breakLongWords,
       ),
     );
   }
+}
+
+/// Lets long file names wrap inside narrow PDF cells.
+List<String> _breakLongWords(String line) {
+  final List<String> parts = <String>[];
+  for (final String word in line.split(' ')) {
+    if (parts.isNotEmpty) {
+      parts.add('');
+    }
+    if (word.length <= 12) {
+      parts.add(word);
+      continue;
+    }
+    final StringBuffer chunk = StringBuffer();
+    for (final int rune in word.runes) {
+      chunk.writeCharCode(rune);
+      final String ch = String.fromCharCode(rune);
+      if (ch == '_' || ch == '-' || ch == '.' || ch == '/' || ch == '}') {
+        parts.add(chunk.toString());
+        chunk.clear();
+      }
+    }
+    if (chunk.isNotEmpty) {
+      parts.add(chunk.toString());
+    }
+  }
+  return parts;
 }
 
 String _winAnsi(String value) {

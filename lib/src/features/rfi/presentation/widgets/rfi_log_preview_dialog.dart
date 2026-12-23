@@ -576,6 +576,8 @@ class _RfiLogPreviewDialogState extends ConsumerState<RfiLogPreviewDialog> {
                   : group.rfiDescription,
             ),
           ),
+          if (group.gradeOfConcrete.trim().isNotEmpty)
+            _field('Grade Of Concrete', group.gradeOfConcrete.trim()),
           _hTable(
             const <String>[
               'ID',
@@ -627,10 +629,18 @@ class _RfiLogPreviewDialogState extends ConsumerState<RfiLogPreviewDialog> {
       ],
       const SizedBox(height: 8),
       _banner('Contractor Inspection'),
-      _storedLine(label: 'Contractor Selfie', path: details.selfieContractor),
+      ..._inspectionPhotos(
+        selfieLabel: 'Contractor Selfie',
+        selfies: details.contractorSelfiePaths,
+        siteImages: details.imagesUploadedByContractor,
+      ),
       const SizedBox(height: 8),
       _banner('Client Inspection'),
-      _storedLine(label: 'Inspector Selfie', path: details.selfieClient),
+      ..._inspectionPhotos(
+        selfieLabel: 'Inspector Selfie',
+        selfies: details.clientSelfiePaths,
+        siteImages: details.imagesUploadedByClient,
+      ),
       const SizedBox(height: 12),
       if (report.enclosures.isEmpty && report.enclosurePaths.isEmpty)
         const Text('No enclosures uploaded.')
@@ -660,6 +670,18 @@ class _RfiLogPreviewDialogState extends ConsumerState<RfiLogPreviewDialog> {
           for (final String path in report.enclosurePaths)
             _storedLine(label: RfiStoredFile.fileName(path), path: path),
       ],
+      if (details.conSupportFiles.isNotEmpty)
+        ..._supportDocs(
+          context,
+          'Support Docs Uploaded By Contractor',
+          details.conSupportFiles,
+        ),
+      if (details.enggSupportFiles.isNotEmpty)
+        ..._supportDocs(
+          context,
+          'Support Docs Uploaded By Engineer',
+          details.enggSupportFiles,
+        ),
       if (report.attachments.isNotEmpty) ...<Widget>[
         const SizedBox(height: 12),
         Text(
@@ -814,6 +836,106 @@ class _RfiLogPreviewDialogState extends ConsumerState<RfiLogPreviewDialog> {
         );
       },
     );
+  }
+
+  List<Widget> _inspectionPhotos({
+    required String selfieLabel,
+    required List<String> selfies,
+    required List<String> siteImages,
+  }) {
+    return <Widget>[
+      if (selfies.isEmpty)
+        _storedLine(label: selfieLabel, path: '')
+      else
+        for (final String path in selfies)
+          _storedLine(
+            label: selfies.length == 1
+                ? selfieLabel
+                : '$selfieLabel: ${RfiStoredFile.fileName(path)}',
+            path: path,
+          ),
+      if (siteImages.isNotEmpty) ...<Widget>[
+        const Padding(
+          padding: EdgeInsets.only(top: 4, bottom: 2),
+          child: Text(
+            'Site Images',
+            style: TextStyle(fontWeight: FontWeight.w700),
+          ),
+        ),
+        for (final String path in siteImages)
+          _storedLine(label: RfiStoredFile.fileName(path), path: path),
+      ],
+    ];
+  }
+
+  List<Widget> _supportDocs(
+    BuildContext context,
+    String title,
+    List<RfiValidationAttachment> documents,
+  ) {
+    return <Widget>[
+      const SizedBox(height: 12),
+      Text(
+        title,
+        style: Theme.of(
+          context,
+        ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+      ),
+      for (final RfiValidationAttachment document in documents) ...<Widget>[
+        const SizedBox(height: 8),
+        Text(
+          'Description: ${rfiLogDialogText(document.description)}',
+          style: const TextStyle(fontWeight: FontWeight.w600),
+        ),
+        _supportLine(document.fileName),
+      ],
+    ];
+  }
+
+  Widget _supportLine(String path) {
+    final String name = RfiStoredFile.fileName(path);
+    if (path.trim().isEmpty) {
+      return Text(
+        rfiLogDialogText(''),
+        style: const TextStyle(fontWeight: FontWeight.w700),
+      );
+    }
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: TextButton(
+        onPressed: () => _openSupport(path),
+        child: Text(name.isEmpty ? path : name),
+      ),
+    );
+  }
+
+  Future<void> _openSupport(String path) async {
+    final String fileName = path.trim();
+    if (fileName.isEmpty) {
+      await _fileUnavailable();
+      return;
+    }
+    if (RfiStoredFile.isHttpUrl(fileName)) {
+      await _openStored(fileName);
+      return;
+    }
+    final String name = RfiStoredFile.fileName(fileName);
+    try {
+      final Uint8List bytes = await ref
+          .read(rfiLogRemoteDataSourceProvider)
+          .previewNamedFile(
+            fileName: name.isEmpty ? fileName : name,
+            dir: 'support',
+          );
+      if (!mounted) {
+        return;
+      }
+      await _presentBytes(bytes, fileName: RfiStoredFile.fileName(fileName));
+    } on Object {
+      if (mounted) {
+        await _fileUnavailable();
+      }
+    }
   }
 
   Widget _storedLine({required String label, required String path}) {

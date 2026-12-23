@@ -512,6 +512,7 @@ class RfiValidationHistoryRow {
   List<String> toTableCells(
     int index, {
     String Function(String value) format = rfiValidationBlank,
+    bool includeFileDescriptions = false,
   }) {
     return <String>[
       '${index + 1}',
@@ -523,7 +524,16 @@ class RfiValidationHistoryRow {
       format(remarks),
       format(comment),
       siteImagesText(format: format),
-      filesText(format: format),
+      includeFileDescriptions
+          ? _attachmentNames(
+              files.map((RfiValidationSupportFile file) {
+                final String name = _supportFileDisplayName(file);
+                return '${name.isEmpty ? format('') : name}\n'
+                    'Description: ${format(file.description)}';
+              }),
+              format: format,
+            )
+          : filesText(format: format),
       format(status).replaceAll('_', ' '),
     ];
   }

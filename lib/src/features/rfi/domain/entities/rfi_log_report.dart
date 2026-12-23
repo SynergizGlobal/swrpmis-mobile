@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_validation_details.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_validation_report.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/rfi_log_links.dart';
@@ -68,7 +70,7 @@ class RfiLogReport {
     for (final RfiLogChecklistItem item in checklistItems) {
       grouped
           .putIfAbsent(
-            '${item.enclosureName}\u0000${item.rfiDescription}',
+            '${item.enclosureName}\u0000${item.rfiDescription}\u0000${item.gradeOfConcrete}',
             () => <RfiLogChecklistItem>[],
           )
           .add(item);
@@ -79,6 +81,7 @@ class RfiLogReport {
           return RfiLogChecklistGroup(
             enclosureName: first.enclosureName,
             rfiDescription: first.rfiDescription,
+            gradeOfConcrete: first.gradeOfConcrete,
             items: entry.value,
           );
         })
@@ -140,10 +143,12 @@ class RfiLogChecklistGroup {
     required this.enclosureName,
     required this.items,
     this.rfiDescription = '',
+    this.gradeOfConcrete = '',
   });
 
   final String enclosureName;
   final String rfiDescription;
+  final String gradeOfConcrete;
   final List<RfiLogChecklistItem> items;
 
   String titleFor(String rfiDescription) {
@@ -213,6 +218,10 @@ class RfiLogReportDetails {
     this.rfiVerifiedBy = '',
     this.conInspComment = '',
     this.enggInspComment = '',
+    this.imagesUploadedByClient = const <String>[],
+    this.imagesUploadedByContractor = const <String>[],
+    this.conSupportFiles = const <RfiValidationAttachment>[],
+    this.enggSupportFiles = const <RfiValidationAttachment>[],
   });
 
   final String rfiStatus;
@@ -271,6 +280,14 @@ class RfiLogReportDetails {
   final String rfiVerifiedBy;
   final String conInspComment;
   final String enggInspComment;
+  final List<String> imagesUploadedByClient;
+  final List<String> imagesUploadedByContractor;
+  final List<RfiValidationAttachment> conSupportFiles;
+  final List<RfiValidationAttachment> enggSupportFiles;
+
+  List<String> get contractorSelfiePaths =>
+      splitRfiValidationPaths(selfieContractor);
+  List<String> get clientSelfiePaths => splitRfiValidationPaths(selfieClient);
 
   /// Non-empty earthwork/blanketing inspection detail pairs for preview/PDF.
   List<(String, String)> get earthworkDetailPairs {
@@ -462,17 +479,23 @@ class RfiLogReportDetails {
         'createdBy',
       ]),
       rfiInspectedBy: _firstText(json, const <String>[
+        'inspectedByName',
         'rfiInspectedBy',
         'inspectedBy',
-        'inspectedByName',
       ]),
       rfiVerifiedBy: _firstText(json, const <String>[
+        'verifiedByName',
         'rfiVerifiedBy',
         'verifiedBy',
-        'verifiedByName',
       ]),
       conInspComment: _text(json['conInspComment']),
       enggInspComment: _text(json['enggInspComment']),
+      imagesUploadedByClient: _imagePaths(json['imagesUploadedByClient']),
+      imagesUploadedByContractor: _imagePaths(
+        json['imagesUploadedByContractor'],
+      ),
+      conSupportFiles: _supportDocs(json['conSupportFilePaths']),
+      enggSupportFiles: _supportDocs(json['enggSupportFilePaths']),
     );
   }
 }
@@ -579,10 +602,12 @@ class RfiLogChecklistItem {
     required this.contractorRemark,
     required this.aeRemark,
     this.rfiDescription = '',
+    this.gradeOfConcrete = '',
   });
 
   final String enclosureName;
   final String rfiDescription;
+  final String gradeOfConcrete;
   final String checklistDescription;
   final String conStatus;
   final String aeStatus;
@@ -593,6 +618,7 @@ class RfiLogChecklistItem {
     return RfiLogChecklistItem(
       enclosureName: _text(json['enclosureName']),
       rfiDescription: _text(json['rfiDescription']),
+      gradeOfConcrete: _text(json['gradeOfConcrete']),
       checklistDescription: _text(
         json['checklistDescription'] ?? json['description'],
       ),
@@ -729,6 +755,9 @@ List<RfiLogChecklistItem> _checklistItems(Object? value) {
             ...rowMap,
             'enclosureName': map['enclosureName'] ?? rowMap['enclosureName'],
             'rfiDescription': map['rfiDescription'] ?? rowMap['rfiDescription'],
+            'gradeOfConcrete': _text(map['gradeOfConcrete']).isEmpty
+                ? rowMap['gradeOfConcrete']
+                : map['gradeOfConcrete'],
           }),
         );
       }
@@ -789,6 +818,62 @@ List<String> _attachmentPaths(Object? value) {
     return names;
   }
   return _paths(value);
+}
+
+List<String> _imagePaths(Object? value) {
+  if (value is List) {
+    return _paths(value);
+  }
+  return splitRfiValidationPaths(_text(value));
+}
+
+/// `conSupportFilePaths` / `enggSupportFilePaths`: a JSON array of
+/// `{filePath, documentsDescription}`, or a comma-separated path list.
+List<RfiValidationAttachment> _supportDocs(Object? value) {
+  Object? raw = value;
+  if (raw is String) {
+    final String text = _text(raw);
+    if (text.isEmpty) {
+      return const <RfiValidationAttachment>[];
+    }
+    if (text.startsWith('[') || text.startsWith('{')) {
+      try {
+        raw = jsonDecode(text);
+      } on Object {
+        return const <RfiValidationAttachment>[];
+      }
+    } else {
+      raw = splitRfiValidationPaths(text);
+    }
+  }
+  final List<RfiValidationAttachment> out = <RfiValidationAttachment>[];
+  for (final Object? item in _asList(raw)) {
+    if (item is Map) {
+      final Map<String, dynamic> map = Map<String, dynamic>.from(item);
+      final String fileName = _text(
+        map['filePath'] ?? map['file'] ?? map['fileName'] ?? map['path'],
+      );
+      if (fileName.isEmpty) {
+        continue;
+      }
+      out.add(
+        RfiValidationAttachment(
+          fileName: fileName,
+          description: _text(
+            map['documentsDescription'] ??
+                map['description'] ??
+                map['documentDescription'],
+          ),
+        ),
+      );
+      continue;
+    }
+    final String fileName = _text(item);
+    if (fileName.isNotEmpty) {
+      out.add(RfiValidationAttachment(fileName: fileName, description: ''));
+    }
+  }
+  return out;
 }
 
 List<String> _paths(Object? value) {

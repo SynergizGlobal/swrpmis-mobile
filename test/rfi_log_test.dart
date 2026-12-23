@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
@@ -27,6 +28,36 @@ class _FakeRfiLogRemoteDataSource extends RfiLogRemoteDataSource {
 
   @override
   Future<RfiLogReport> fetchReport(int id) async => _report;
+}
+
+/// Inflates PDF content streams and joins the literal text operators.
+String _pdfText(Uint8List bytes) {
+  final String raw = latin1.decode(bytes);
+  final StringBuffer out = StringBuffer();
+  final RegExp stream = RegExp(r'stream\r?\n([\s\S]*?)endstream');
+  for (final RegExpMatch match in stream.allMatches(raw)) {
+    List<int> data = latin1.encode(match.group(1)!);
+    try {
+      data = ZLibCodec().decode(data);
+    } on Object {
+      // Uncompressed streams stay as they are.
+    }
+    final String content = latin1.decode(data, allowInvalid: true);
+    final StringBuffer page = StringBuffer();
+    final RegExp literal = RegExp(r'\(((?:\\.|[^\\)])*)\)');
+    for (final RegExpMatch text in literal.allMatches(content)) {
+      page.write(
+        text
+            .group(1)!
+            .replaceAll(r'\(', '(')
+            .replaceAll(r'\)', ')')
+            .replaceAll(r'\\', r'\'),
+      );
+      page.write(' ');
+    }
+    out.writeln(page);
+  }
+  return out.toString().replaceAll(RegExp(r'\s+'), ' ');
 }
 
 void main() {
@@ -340,7 +371,7 @@ void main() {
     );
 
     expect(String.fromCharCodes(bytes.take(4)), '%PDF');
-    expect(RfiLogPdf.sections(), hasLength(6));
+    expect(RfiLogPdf.sections(), hasLength(9));
   });
 
   test(
@@ -687,7 +718,7 @@ void main() {
 
   test(
     '8162-style log report parses raised-by name, inspection comments, empty checklist, and attachments',
-    () {
+    () async {
       final RfiLogReport report = RfiLogReport.fromJson(<String, dynamic>{
         'reportDetails': <String, dynamic>{
           'rfiId': 'RFI_W_OW_S1_MISC_SS1_0001',
@@ -698,6 +729,14 @@ void main() {
           'verifiedByName': 'Nihal',
           'conInspComment': 'Testing...',
           'enggInspComment': 'Rectification Completed...',
+          'selfieContractor': r'C:\siteImages\contractor_selfie.jpg',
+          'selfieClient': r'C:\siteImages\client_selfie.jpg',
+          'imagesUploadedByContractor':
+              r'C:\siteImages\1aac7ec3_Screenshot__1480_.png',
+          'imagesUploadedByClient': null,
+          'conSupportFilePaths':
+              '[{"filePath":"RFI_8162_supporting_docs_1797566501838.pdf","documentsDescription":"Test file..."}]',
+          'enggSupportFilePaths': null,
           'attachments': <Map<String, dynamic>>[
             <String, dynamic>{
               'fileName': 'RFI_8162_attachments_1797595872296.pdf',
@@ -749,7 +788,33 @@ void main() {
       expect(report.details.conInspComment, 'Testing...');
       expect(report.details.enggInspComment, 'Rectification Completed...');
       expect(report.details.testStatus, 'Accepted');
+      expect(report.details.imagesUploadedByContractor, <String>[
+        r'C:\siteImages\1aac7ec3_Screenshot__1480_.png',
+      ]);
+      expect(report.details.imagesUploadedByClient, isEmpty);
+      expect(
+        report.details.conSupportFiles.single.fileName,
+        'RFI_8162_supporting_docs_1797566501838.pdf',
+      );
+      expect(report.details.conSupportFiles.single.description, 'Test file...');
+      expect(report.details.enggSupportFiles, isEmpty);
       expect(report.checklistItems, isEmpty);
+      expect(
+        report.validationList.single.toTableCells(
+          0,
+          format: rfiLogPdfText,
+          includeFileDescriptions: true,
+        ),
+        containsAll(<String>[
+          'Screenshot (1480).png',
+          'RFI_W_BLKT_S2_BLKT_SS9_0002_RfiReport.pdf\n'
+              'Description: Test copy of soil not up to the mark.',
+        ]),
+      );
+      expect(
+        report.validationList.single.toTableCells(0, format: rfiLogPdfText)[9],
+        'RFI_W_BLKT_S2_BLKT_SS9_0002_RfiReport.pdf',
+      );
       expect(report.attachments, hasLength(2));
       expect(
         report.attachments.first.fileName,
@@ -767,10 +832,47 @@ void main() {
         ApiConstants.rfiLogAttachmentFilePath,
         '/api/rfiLog/previewFiles/file',
       );
+
+      final Uint8List pdf = await RfiLogPdf.build(
+        report: report,
+        fonts: RfiLogPdfFonts.helvetica(),
+      );
+      final String printed = _pdfText(pdf);
+      for (final String expected in <String>[
+        'Inspection Status:',
+        'Accepted',
+        'RFI Raised By:',
+        'RFI Inspected By:',
+        'RFI Verified By:',
+        'Nihal',
+        'Contractor Inspection Comment:',
+        'Testing...',
+        'Engineer Inspection Comment:',
+        'Rectification Completed...',
+        'No checklist items found.',
+        'Screenshot (1480).png',
+        'Description: Test copy of soil not up to the mark.',
+        'Attached Documents',
+        'Description: Upload Attachment',
+        'Enclosures Uploaded',
+        'Contractor Inspection',
+        'Contractor Selfie:',
+        'Site Images:',
+        'Client Inspection',
+        'Inspector Selfie:',
+        'Support Docs Uploaded By Contractor',
+        'Description: Test file...',
+        'Test Report Uploaded By Contractor',
+        'Supporting Files',
+        'Remarks',
+      ]) {
+        expect(printed, contains(expected), reason: expected);
+      }
+      expect(printed, isNot(contains('Test Report Approval By Inspector')));
     },
   );
 
-  test('8163 nested checklist flattens 17 enclosure rows', () {
+  test('8163 nested checklist flattens 17 enclosure rows', () async {
     final RfiLogReport report = RfiLogReport.fromJson(<String, dynamic>{
       'reportDetails': <String, dynamic>{
         'rfiId': 'RFI_W_MJB_26659_ABTP_A1_RNFSHT_0003',
@@ -781,7 +883,7 @@ void main() {
         <String, dynamic>{
           'rfiDescription': 'Reinforcement',
           'enclosureName': 'RCC Works - Reinforcement',
-          'gradeOfConcrete': '',
+          'gradeOfConcrete': 'M30',
           'checklist': <Map<String, dynamic>>[
             for (int index = 0; index < 17; index++)
               <String, dynamic>{
@@ -811,6 +913,15 @@ void main() {
       'RCC Works - Reinforcement',
     );
     expect(report.checklistGroups.single.rfiDescription, 'Reinforcement');
+    expect(report.checklistGroups.single.gradeOfConcrete, 'M30');
+    final Uint8List pdf = await RfiLogPdf.build(
+      report: report,
+      fonts: RfiLogPdfFonts.helvetica(),
+    );
+    final String printed = _pdfText(pdf);
+    expect(printed, contains('Grade Of Concrete: M30'));
+    expect(printed, contains('ID'));
+    expect(printed, isNot(contains('No checklist items found.')));
     expect(
       report.checklistItems.first.checklistDescription,
       'DRAWING APPROVED AND AVAILABLE',
@@ -840,6 +951,15 @@ void main() {
           'verifiedByName': 'Nihal',
           'conInspComment': 'Testing...',
           'enggInspComment': 'Rectification Completed...',
+          'selfieContractor': r'C:\siteImages\contractor_selfie.jpg',
+          'selfieClient': r'C:\siteImages\client_selfie.jpg',
+          'imagesUploadedByContractor':
+              r'C:\siteImages\contractor_site.png,C:\siteImages\contractor_site_2.png',
+          'imagesUploadedByClient': r'C:\siteImages\client_site.png',
+          'conSupportFilePaths':
+              '[{"filePath":"RFI_8162_supporting_docs_1797566501838.pdf","documentsDescription":"Test file..."}]',
+          'enggSupportFilePaths':
+              '[{"filePath":"RFI_8162_engg_support.pdf","documentsDescription":"Engineer note"}]',
           'attachments': <Map<String, dynamic>>[
             <String, dynamic>{
               'fileName': 'RFI_8162_attachments_1797595872296.pdf',
@@ -913,6 +1033,19 @@ void main() {
         find.text('Description: Test copy of soil not up to the mark.'),
         findsOneWidget,
       );
+      expect(find.text('Contractor Inspection'), findsOneWidget);
+      expect(find.text('Site Images'), findsWidgets);
+      expect(find.text('contractor_site.png'), findsOneWidget);
+      expect(find.text('contractor_site_2.png'), findsOneWidget);
+      expect(find.text('client_site.png'), findsOneWidget);
+      expect(find.text('Support Docs Uploaded By Contractor'), findsOneWidget);
+      expect(find.text('Description: Test file...'), findsOneWidget);
+      expect(
+        find.text('RFI_8162_supporting_docs_1797566501838.pdf'),
+        findsOneWidget,
+      );
+      expect(find.text('Support Docs Uploaded By Engineer'), findsOneWidget);
+      expect(find.text('Description: Engineer note'), findsOneWidget);
       expect(find.text('Enclosures Uploaded'), findsOneWidget);
       expect(find.text('Protection Works'), findsWidgets);
       expect(find.text('Attached Documents'), findsOneWidget);
@@ -936,6 +1069,7 @@ void main() {
           <String, dynamic>{
             'rfiDescription': 'Reinforcement',
             'enclosureName': 'RCC Works - Reinforcement',
+            'gradeOfConcrete': 'M35',
             'checklist': <Map<String, dynamic>>[
               <String, dynamic>{
                 'checklistDescription': 'DRAWING APPROVED AND AVAILABLE',
@@ -970,6 +1104,8 @@ void main() {
       expect(find.text('RFI Description'), findsWidgets);
       expect(find.text('Reinforcement'), findsWidgets);
       expect(find.text('DRAWING APPROVED AND AVAILABLE'), findsOneWidget);
+      expect(find.text('Grade Of Concrete'), findsOneWidget);
+      expect(find.text('M35'), findsOneWidget);
       expect(find.text('No checklist items found.'), findsNothing);
     },
   );
