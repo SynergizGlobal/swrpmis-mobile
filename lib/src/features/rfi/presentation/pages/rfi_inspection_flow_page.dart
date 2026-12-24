@@ -6,9 +6,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:swr_pmis_mobile/src/app/theme/app_theme.dart';
-import 'package:swr_pmis_mobile/src/core/offline/offline_as_of.dart';
-import 'package:swr_pmis_mobile/src/core/offline/offline_modules.dart';
-import 'package:swr_pmis_mobile/src/core/offline/offline_store.dart';
 import 'package:swr_pmis_mobile/src/core/widgets/app_fullscreen_loader.dart';
 import 'package:swr_pmis_mobile/src/core/widgets/app_dialog.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_inspection_details.dart';
@@ -39,14 +36,17 @@ class RfiInspectionFlowPage extends ConsumerStatefulWidget {
       _RfiInspectionFlowPageState();
 }
 
-class _RfiInspectionFlowPageState
-    extends ConsumerState<RfiInspectionFlowPage> {
+class _RfiInspectionFlowPageState extends ConsumerState<RfiInspectionFlowPage> {
   final ImagePicker _picker = ImagePicker();
   late final TextEditingController _chainage;
   late final TextEditingController _location;
   late final TextEditingController _representative;
   late final TextEditingController _contractorDescription;
   late final TextEditingController _engineerRemarks;
+  late final TextEditingController _fddTestPitNos;
+  late final TextEditingController _fieldCompactionPercentage;
+  late final TextEditingController _manpowerDeployment;
+  late final TextEditingController _mpDeploymentDetails;
   bool _bound = false;
 
   @override
@@ -57,6 +57,10 @@ class _RfiInspectionFlowPageState
     _representative = TextEditingController();
     _contractorDescription = TextEditingController();
     _engineerRemarks = TextEditingController();
+    _fddTestPitNos = TextEditingController();
+    _fieldCompactionPercentage = TextEditingController();
+    _manpowerDeployment = TextEditingController();
+    _mpDeploymentDetails = TextEditingController();
   }
 
   @override
@@ -66,6 +70,10 @@ class _RfiInspectionFlowPageState
     _representative.dispose();
     _contractorDescription.dispose();
     _engineerRemarks.dispose();
+    _fddTestPitNos.dispose();
+    _fieldCompactionPercentage.dispose();
+    _manpowerDeployment.dispose();
+    _mpDeploymentDetails.dispose();
     super.dispose();
   }
 
@@ -87,6 +95,10 @@ class _RfiInspectionFlowPageState
     setIfChanged(_representative, state.contractorRepresentative);
     setIfChanged(_contractorDescription, state.contractorDescription);
     setIfChanged(_engineerRemarks, state.engineerRemarks);
+    setIfChanged(_fddTestPitNos, state.fddTestPitNos);
+    setIfChanged(_fieldCompactionPercentage, state.fieldCompactionPercentage);
+    setIfChanged(_manpowerDeployment, state.manpowerDeployment);
+    setIfChanged(_mpDeploymentDetails, state.mpDeploymentDetails);
     _bound = true;
   }
 
@@ -282,10 +294,12 @@ class _RfiInspectionFlowPageState
 
   @override
   Widget build(BuildContext context) {
-    final RfiInspectionFlowState state =
-        ref.watch(rfiInspectionFlowControllerProvider(widget.args));
-    final RfiInspectionFlowController notifier =
-        ref.read(rfiInspectionFlowControllerProvider(widget.args).notifier);
+    final RfiInspectionFlowState state = ref.watch(
+      rfiInspectionFlowControllerProvider(widget.args),
+    );
+    final RfiInspectionFlowController notifier = ref.read(
+      rfiInspectionFlowControllerProvider(widget.args).notifier,
+    );
     _syncControllers(state);
     // Includes the /inspection-access fallback for unrecognised user types.
     final RfiUserRole role = notifier.role;
@@ -297,86 +311,84 @@ class _RfiInspectionFlowPageState
       onTap: _dismissKeyboard,
       behavior: HitTestBehavior.deferToChild,
       child: PopScope(
-      canPop: (_viewOnly || state.currentStep == 1) && !state.busy,
-      onPopInvokedWithResult: (bool didPop, Object? result) {
-        if (didPop || state.busy) {
-          return;
-        }
-        if (!_viewOnly && state.currentStep == 2) {
-          notifier.setStep(1);
-        }
-      },
-      child: Scaffold(
-        appBar: AppBar(
-          title: Text(title),
-          leading: IconButton(
-            icon: const Icon(Icons.arrow_back),
-            onPressed: state.busy
-                ? null
-                : () {
-                    if (_viewOnly || state.currentStep == 1) {
-                      _popFlow();
-                    } else {
-                      notifier.setStep(1);
-                    }
-                  },
+        canPop: (_viewOnly || state.currentStep == 1) && !state.busy,
+        onPopInvokedWithResult: (bool didPop, Object? result) {
+          if (didPop || state.busy) {
+            return;
+          }
+          if (!_viewOnly && state.currentStep == 2) {
+            notifier.setStep(1);
+          }
+        },
+        child: Scaffold(
+          appBar: AppBar(
+            title: Text(title),
+            leading: IconButton(
+              icon: const Icon(Icons.arrow_back),
+              onPressed: state.busy
+                  ? null
+                  : () {
+                      if (_viewOnly || state.currentStep == 1) {
+                        _popFlow();
+                      } else {
+                        notifier.setStep(1);
+                      }
+                    },
+            ),
+          ),
+          body: _compactButtons(
+            context,
+            Stack(
+              children: <Widget>[
+                if (state.loading)
+                  const AppFullscreenLoader()
+                else if (state.details == null)
+                  Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Text(
+                        state.error == null
+                            ? 'Unable to load inspection details.'
+                            : rfiInspectionErrorMessage(state.error!),
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  )
+                else
+                  Column(
+                    children: <Widget>[
+                      Container(
+                        width: double.infinity,
+                        color: Theme.of(context).brightness == Brightness.dark
+                            ? Theme.of(
+                                context,
+                              ).colorScheme.surfaceContainerHighest
+                            : const Color(0xFFD6E4F5),
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        child: Text(
+                          title,
+                          textAlign: TextAlign.center,
+                          style: Theme.of(context).textTheme.titleMedium
+                              ?.copyWith(
+                                fontWeight: FontWeight.w700,
+                                color: AppTheme.brandAccentOnSurface(
+                                  Theme.of(context).brightness,
+                                ),
+                              ),
+                        ),
+                      ),
+                      Expanded(
+                        child: state.currentStep == 1 && !_viewOnly
+                            ? _buildStep1(context, state, notifier)
+                            : _buildStep2(context, state, notifier, role),
+                      ),
+                    ],
+                  ),
+                if (state.busy) const AppFullscreenLoader.blocking(),
+              ],
+            ),
           ),
         ),
-        body: _compactButtons(
-          context,
-          Stack(
-          children: <Widget>[
-            if (state.loading)
-              const AppFullscreenLoader()
-            else if (state.details == null)
-              Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Text(
-                    state.error == null
-                        ? 'Unable to load inspection details.'
-                        : rfiInspectionErrorMessage(state.error!),
-                    textAlign: TextAlign.center,
-                  ),
-                ),
-              )
-            else
-              Column(
-                children: <Widget>[
-                  const Padding(
-                    padding: EdgeInsets.fromLTRB(12, 8, 12, 0),
-                    child: OfflineAsOfLine(module: 'rfi_inspection'),
-                  ),
-                  Container(
-                    width: double.infinity,
-                    color: Theme.of(context).brightness == Brightness.dark
-                        ? Theme.of(context).colorScheme.surfaceContainerHighest
-                        : const Color(0xFFD6E4F5),
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    child: Text(
-                      title,
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w700,
-                            color: AppTheme.brandAccentOnSurface(
-                              Theme.of(context).brightness,
-                            ),
-                          ),
-                    ),
-                  ),
-                  Expanded(
-                    child: state.currentStep == 1 && !_viewOnly
-                        ? _buildStep1(context, state, notifier)
-                        : _buildStep2(context, state, notifier, role),
-                  ),
-                ],
-              ),
-            if (state.busy)
-              const AppFullscreenLoader.blocking(),
-          ],
-        ),
-        ),
-      ),
       ),
     );
   }
@@ -432,6 +444,47 @@ class _RfiInspectionFlowPageState
                 ),
                 onChanged: notifier.updateChainage,
               ),
+              if (notifier.showsEarthworkInspectionFields) ...<Widget>[
+                const SizedBox(height: 16),
+                Text(
+                  rfiEarthworkInspectionSectionTitle(rfi.structureType),
+                  style: Theme.of(
+                    context,
+                  ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 8),
+                _earthworkField(
+                  context,
+                  label: 'FDD Test Pit Nos',
+                  controller: _fddTestPitNos,
+                  readOnly: notifier.isEngineer || _viewOnly,
+                  onChanged: notifier.updateFddTestPitNos,
+                ),
+                _earthworkField(
+                  context,
+                  label: 'Field Compaction (%)',
+                  controller: _fieldCompactionPercentage,
+                  readOnly: notifier.isEngineer || _viewOnly,
+                  onChanged: notifier.updateFieldCompactionPercentage,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                ),
+                _earthworkField(
+                  context,
+                  label: 'Manpower Deployment',
+                  controller: _manpowerDeployment,
+                  readOnly: notifier.isEngineer || _viewOnly,
+                  onChanged: notifier.updateManpowerDeployment,
+                ),
+                _earthworkField(
+                  context,
+                  label: 'M&P Deployment Details',
+                  controller: _mpDeploymentDetails,
+                  readOnly: notifier.isEngineer || _viewOnly,
+                  onChanged: notifier.updateMpDeploymentDetails,
+                ),
+              ],
               const SizedBox(height: 20),
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -440,8 +493,8 @@ class _RfiInspectionFlowPageState
                     TextSpan(
                       text: 'Selfie ',
                       style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
+                        fontWeight: FontWeight.w700,
+                      ),
                       children: const <InlineSpan>[
                         TextSpan(
                           text: '*',
@@ -522,7 +575,9 @@ class _RfiInspectionFlowPageState
                           );
                         }
                       },
-                style: FilledButton.styleFrom(backgroundColor: AppTheme.brandPrimary),
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppTheme.brandPrimary,
+                ),
                 child: const Text('Next'),
               ),
             ),
@@ -554,9 +609,7 @@ class _RfiInspectionFlowPageState
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
-                      Text(
-                        state.location.isEmpty ? '—' : state.location,
-                      ),
+                      Text(state.location.isEmpty ? '—' : state.location),
                       const Divider(height: 16),
                     ],
                   ),
@@ -632,11 +685,11 @@ class _RfiInspectionFlowPageState
                 TextSpan(
                   text: 'Upload Site Image / Video',
                   style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: AppTheme.brandAccentOnSurface(
-                          Theme.of(context).brightness,
-                        ),
-                      ),
+                    fontWeight: FontWeight.w700,
+                    color: AppTheme.brandAccentOnSurface(
+                      Theme.of(context).brightness,
+                    ),
+                  ),
                   children: const <InlineSpan>[
                     TextSpan(
                       text: ' *',
@@ -656,9 +709,9 @@ class _RfiInspectionFlowPageState
                     onPressed: locked
                         ? null
                         : () => _pickSiteImage(
-                              notifier,
-                              source: ImageSource.camera,
-                            ),
+                            notifier,
+                            source: ImageSource.camera,
+                          ),
                     style: IconButton.styleFrom(
                       backgroundColor: AppTheme.brandPrimary,
                     ),
@@ -669,9 +722,9 @@ class _RfiInspectionFlowPageState
                     onPressed: locked
                         ? null
                         : () => _pickSiteVideo(
-                              notifier,
-                              source: ImageSource.camera,
-                            ),
+                            notifier,
+                            source: ImageSource.camera,
+                          ),
                     style: IconButton.styleFrom(
                       backgroundColor: AppTheme.brandPrimary,
                     ),
@@ -694,12 +747,9 @@ class _RfiInspectionFlowPageState
                   children: <Widget>[
                     _siteImagesRow(
                       'Contractor Site Images',
-                      <String>[
-                        ...rfi.conSiteImgs,
-                        if (notifier.uploadedBy == 'CON')
-                          ...state.localSiteImages,
-                      ],
-                      onDelete: !_viewOnly &&
+                      rfi.conSiteImgs,
+                      onDelete:
+                          !_viewOnly &&
                               !state.busy &&
                               notifier.uploadedBy == 'CON'
                           ? (String path) => _deleteSiteImage(notifier, path)
@@ -708,12 +758,9 @@ class _RfiInspectionFlowPageState
                     const SizedBox(height: 8),
                     _siteImagesRow(
                       'Engineer Site Images',
-                      <String>[
-                        ...rfi.enggSiteImgs,
-                        if (notifier.uploadedBy != 'CON')
-                          ...state.localSiteImages,
-                      ],
-                      onDelete: !_viewOnly &&
+                      rfi.enggSiteImgs,
+                      onDelete:
+                          !_viewOnly &&
                               !state.busy &&
                               notifier.uploadedBy != 'CON'
                           ? (String path) => _deleteSiteImage(notifier, path)
@@ -761,9 +808,7 @@ class _RfiInspectionFlowPageState
                       label: const Text('+ Add Document'),
                     ),
                     const SizedBox(height: 8),
-                    for (int i = 0;
-                        i < state.supportingDocuments.length;
-                        i++)
+                    for (int i = 0; i < state.supportingDocuments.length; i++)
                       _supportingDocRow(state, notifier, i),
                   ],
                 ),
@@ -820,7 +865,9 @@ class _RfiInspectionFlowPageState
                   children: <Widget>[
                     const Text('Tests in Site/Lab'),
                     const SizedBox(height: 8),
-                    if (_viewOnly)
+                    // ENGG (and view-only): preserve CON's Lab/Site choice as a
+                    // chip — web shows a static Lab Test badge, not a dropdown.
+                    if (_viewOnly || notifier.isEngineer)
                       Align(
                         alignment: Alignment.centerLeft,
                         child: Chip(
@@ -856,27 +903,62 @@ class _RfiInspectionFlowPageState
                           isDense: true,
                         ),
                       ),
-                    if (!_viewOnly &&
-                        (state.testInSiteLab == 'Lab Test' ||
-                            state.testInSiteLab == 'Site Test')) ...<Widget>[
-                      const SizedBox(height: 12),
-                      OutlinedButton.icon(
-                        onPressed: state.busy
-                            ? null
-                            : () async {
-                                final String? path = await _pickPdf();
-                                if (path == null) {
-                                  return;
-                                }
-                                notifier.updateTestReport(path);
-                              },
-                        icon: const Icon(Icons.upload_file),
-                        label: Text(
-                          state.testReportPath == null
-                              ? 'Upload Test Report'
-                              : 'Test report selected',
+                    if (rfiInspectionRequiresTestReport(
+                      state.testInSiteLab,
+                    )) ...<Widget>[
+                      if (notifier.serverTestReportPath.isNotEmpty) ...<Widget>[
+                        const SizedBox(height: 12),
+                        const Text('Uploaded Test Report'),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: <Widget>[
+                            OutlinedButton(
+                              onPressed: state.busy
+                                  ? null
+                                  : () => _viewTestReport(
+                                      notifier,
+                                      notifier.serverTestReportPath,
+                                      onServer: true,
+                                    ),
+                              child: const Text('View File'),
+                            ),
+                            OutlinedButton(
+                              onPressed: state.busy
+                                  ? null
+                                  : () => _downloadTestReport(
+                                      notifier,
+                                      notifier.serverTestReportPath,
+                                      onServer: true,
+                                    ),
+                              child: const Text('Download'),
+                            ),
+                          ],
                         ),
-                      ),
+                      ],
+                      // Only CON uploads the Lab/Site PDF; ENGG reuses the
+                      // server file and must not attach a testReport multipart.
+                      if (!_viewOnly && !notifier.isEngineer) ...<Widget>[
+                        const SizedBox(height: 12),
+                        OutlinedButton.icon(
+                          onPressed: state.busy
+                              ? null
+                              : () async {
+                                  final String? path = await _pickPdf();
+                                  if (path == null) {
+                                    return;
+                                  }
+                                  notifier.updateTestReport(path);
+                                },
+                          icon: const Icon(Icons.upload_file),
+                          label: Text(
+                            state.testReportPath == null
+                                ? 'Upload Test Report'
+                                : 'Test report selected',
+                          ),
+                        ),
+                      ],
                     ],
                     if (notifier.isEngineer) ...<Widget>[
                       const SizedBox(height: 12),
@@ -942,8 +1024,9 @@ class _RfiInspectionFlowPageState
                             hintText: 'Enter remarks',
                             border: OutlineInputBorder(),
                           ),
-                          onChanged:
-                              _viewOnly ? null : notifier.updateEngineerRemarks,
+                          onChanged: _viewOnly
+                              ? null
+                              : notifier.updateEngineerRemarks,
                         ),
                       ],
                     ] else if (notifier.isContractorAfterReturn) ...<Widget>[
@@ -966,6 +1049,43 @@ class _RfiInspectionFlowPageState
                   ],
                 ),
               ),
+              if (details.attachments.isNotEmpty) ...<Widget>[
+                const SizedBox(height: 16),
+                _sectionCard(
+                  title: 'File Attachments',
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      for (final Map<String, dynamic> item
+                          in details.attachments)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 6),
+                          child: Text(
+                            _attachmentLine(item),
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+              if (details.validationList.isNotEmpty) ...<Widget>[
+                const SizedBox(height: 16),
+                _sectionCard(
+                  title: 'Validation History',
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      for (final Map<String, dynamic> item
+                          in details.validationList)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 6),
+                          child: Text(_validationHistoryLine(item)),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
             ],
           ),
         ),
@@ -1087,9 +1207,7 @@ class _RfiInspectionFlowPageState
                       const SizedBox(width: 8),
                       Expanded(
                         child: FilledButton(
-                          onPressed: state.busy ||
-                                  !notifier.isStep2Valid() ||
-                                  ref.watch(offlineModeProvider)
+                          onPressed: state.busy || !notifier.isStep2Valid()
                               ? null
                               : () => _onSubmitPressed(notifier),
                           style: FilledButton.styleFrom(
@@ -1135,13 +1253,13 @@ class _RfiInspectionFlowPageState
             onPressed: state.busy
                 ? null
                 : () => showRfiChecklistDialog(
-                      context: context,
-                      controller: notifier,
-                      enclosure: enclosure,
-                      details: state.details!,
-                      role: role,
-                      viewOnly: _viewOnly,
-                    ),
+                    context: context,
+                    controller: notifier,
+                    enclosure: enclosure,
+                    details: state.details!,
+                    role: role,
+                    viewOnly: _viewOnly,
+                  ),
             child: Text(_viewOnly ? 'View' : 'Open'),
           ),
           OutlinedButton(
@@ -1222,31 +1340,6 @@ class _RfiInspectionFlowPageState
   /// rectification confirmation.
   Future<void> _onSubmitPressed(RfiInspectionFlowController notifier) async {
     _dismissKeyboard();
-    if (ref.read(offlineModeProvider)) {
-      return;
-    }
-    final String userId =
-        ref.read(authControllerProvider).valueOrNull?.userId.trim() ?? '';
-    if (userId.isNotEmpty) {
-      final store = await ref.read(offlineStoreProvider.future);
-      final draft = await store.openDraft(
-        userId: userId,
-        module: OfflineModules.draftInspection,
-        serverRfiId: '${widget.args.rfiId}',
-      );
-      if (draft != null) {
-        if (!mounted) {
-          return;
-        }
-        await AppDialog.show(
-          context,
-          variant: AppDialogVariant.info,
-          title: 'Draft on this phone',
-          message: 'Sync this draft to the system before you submit.',
-        );
-        return;
-      }
-    }
     final String? incomplete = await notifier.checklistIncomplete();
     if (incomplete != null) {
       if (!mounted) {
@@ -1324,9 +1417,7 @@ class _RfiInspectionFlowPageState
   }
 
   /// Submit with the web's step-by-step progress dialog.
-  Future<void> _submitWithProgress(
-    RfiInspectionFlowController notifier,
-  ) async {
+  Future<void> _submitWithProgress(RfiInspectionFlowController notifier) async {
     _dismissKeyboard();
     final RfiSubmitProgress progress = RfiSubmitProgress(
       steps: rfiSubmitSteps(
@@ -1413,6 +1504,42 @@ class _RfiInspectionFlowPageState
     await _previewPdf(
       bytes,
       RfiStoredFile.fileName(enclosure.enclosureUploadedFile),
+    );
+  }
+
+  Future<void> _viewTestReport(
+    RfiInspectionFlowController notifier,
+    String path, {
+    required bool onServer,
+  }) async {
+    final Uint8List? bytes = await _fetchPdf(
+      notifier,
+      path,
+      onServer: onServer,
+    );
+    if (bytes == null || !mounted) {
+      return;
+    }
+    await _previewPdf(bytes, RfiStoredFile.fileName(path));
+  }
+
+  Future<void> _downloadTestReport(
+    RfiInspectionFlowController notifier,
+    String path, {
+    required bool onServer,
+  }) async {
+    final Uint8List? bytes = await _fetchPdf(
+      notifier,
+      path,
+      onServer: onServer,
+    );
+    if (bytes == null || !mounted) {
+      return;
+    }
+    await shareRfiLogFile(
+      bytes: bytes,
+      fileName: RfiStoredFile.fileName(path),
+      sharePositionOrigin: _shareOrigin(),
     );
   }
 
@@ -1548,7 +1675,10 @@ class _RfiInspectionFlowPageState
             backgroundColor: const Color(0xFFE8EEF5),
             child: Text(
               '${index + 1}',
-              style: const TextStyle(fontSize: 12, color: AppTheme.brandPrimary),
+              style: const TextStyle(
+                fontSize: 12,
+                color: AppTheme.brandPrimary,
+              ),
             ),
           ),
           const SizedBox(width: 8),
@@ -1564,7 +1694,7 @@ class _RfiInspectionFlowPageState
               onChanged: _viewOnly
                   ? null
                   : (String value) =>
-                      notifier.updateSupportingDocDescription(index, value),
+                        notifier.updateSupportingDocDescription(index, value),
             ),
           ),
           IconButton(
@@ -1625,14 +1755,8 @@ class _RfiInspectionFlowPageState
     String qtyText(double v) =>
         v.toStringAsFixed(v == v.roundToDouble() ? 0 : 2);
     return <Widget>[
-      Text(
-        row.component.isEmpty
-            ? (_viewOnly ? 'N/A' : '—')
-            : row.component,
-      ),
-      Text(
-        row.element.isEmpty ? (_viewOnly ? 'N/A' : '—') : row.element,
-      ),
+      Text(row.component.isEmpty ? (_viewOnly ? 'N/A' : '—') : row.component),
+      Text(row.element.isEmpty ? (_viewOnly ? 'N/A' : '—') : row.element),
       row.activityName.isEmpty
           ? _cellField(
               key: 'activity-$index',
@@ -1884,37 +2008,38 @@ class _RfiInspectionFlowPageState
         if (images.isEmpty)
           const Text('No images/videos uploaded')
         else
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              if (images.any((String path) => File(path).existsSync()))
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: <Widget>[
-                    for (final String path in images)
-                      if (File(path).existsSync())
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(8),
-                          child: Image.file(
-                            File(path),
-                            width: 72,
-                            height: 72,
-                            fit: BoxFit.cover,
-                          ),
-                        ),
-                  ],
-                ),
-              RfiServerImageGrid(
-                paths: images
-                    .where((String path) => !File(path).existsSync())
-                    .toList(growable: false),
-                onDelete: onDelete,
-              ),
-            ],
-          ),
+          RfiServerImageGrid(paths: images, onDelete: onDelete),
       ],
     );
+  }
+
+  String _attachmentLine(Map<String, dynamic> item) {
+    final String name =
+        '${item['fileName'] ?? item['name'] ?? item['file'] ?? ''}'.trim();
+    final String description = '${item['description'] ?? item['desc'] ?? ''}'
+        .trim();
+    if (name.isEmpty && description.isEmpty) {
+      return 'Attachment';
+    }
+    if (description.isEmpty) {
+      return name;
+    }
+    if (name.isEmpty) {
+      return description;
+    }
+    return '$name — $description';
+  }
+
+  String _validationHistoryLine(Map<String, dynamic> item) {
+    final String type = '${item['validationType'] ?? ''}'.trim();
+    final String status = '${item['status'] ?? ''}'.trim();
+    final String remarks = '${item['remarks'] ?? ''}'.trim();
+    final List<String> parts = <String>[
+      if (type.isNotEmpty) type,
+      if (status.isNotEmpty) status,
+      if (remarks.isNotEmpty) remarks,
+    ];
+    return parts.isEmpty ? 'Validation' : parts.join(' · ');
   }
 
   Widget _sectionCard({required String title, required Widget child}) {
@@ -1925,9 +2050,9 @@ class _RfiInspectionFlowPageState
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         border: Border.all(
-          color: AppTheme.brandAccentOnSurface(brightness).withValues(
-            alpha: 0.4,
-          ),
+          color: AppTheme.brandAccentOnSurface(
+            brightness,
+          ).withValues(alpha: 0.4),
         ),
         borderRadius: BorderRadius.circular(10),
       ),
@@ -1958,7 +2083,41 @@ class _RfiInspectionFlowPageState
         text: label,
         style: const TextStyle(fontWeight: FontWeight.w600),
         children: const <InlineSpan>[
-          TextSpan(text: ' *', style: TextStyle(color: Color(0xFFC1121F))),
+          TextSpan(
+            text: ' *',
+            style: TextStyle(color: Color(0xFFC1121F)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _earthworkField(
+    BuildContext context, {
+    required String label,
+    required TextEditingController controller,
+    required bool readOnly,
+    required ValueChanged<String> onChanged,
+    TextInputType? keyboardType,
+  }) {
+    if (readOnly) {
+      return _readonlyField(label, controller.text);
+    }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(label, style: Theme.of(context).textTheme.labelLarge),
+          TextField(
+            controller: controller,
+            keyboardType: keyboardType,
+            decoration: const InputDecoration(
+              isDense: true,
+              border: UnderlineInputBorder(),
+            ),
+            onChanged: onChanged,
+          ),
         ],
       ),
     );

@@ -16,6 +16,7 @@ import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_validation_
 import 'package:swr_pmis_mobile/src/features/rfi/domain/rfi_log_links.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/rfi_stored_file.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/presentation/widgets/rfi_content_loader.dart';
+import 'package:swr_pmis_mobile/src/features/rfi/presentation/widgets/rfi_validation_history_table.dart';
 
 final rfiValidationStoredFileProvider = FutureProvider.autoDispose
     .family<Uint8List, String>((Ref ref, String path) {
@@ -29,15 +30,18 @@ class RfiValidationPreviewPage extends ConsumerStatefulWidget {
   const RfiValidationPreviewPage({
     super.key,
     required this.longRfiId,
+    required this.validationId,
     this.stringRfiId,
   });
 
   final String longRfiId;
+  final String validationId;
   final String? stringRfiId;
 
   static Future<void> open(
     BuildContext context, {
     required String longRfiId,
+    required String validationId,
     String? stringRfiId,
   }) {
     return Navigator.of(context, rootNavigator: true).push<void>(
@@ -45,6 +49,7 @@ class RfiValidationPreviewPage extends ConsumerStatefulWidget {
         fullscreenDialog: true,
         builder: (_) => RfiValidationPreviewPage(
           longRfiId: longRfiId,
+          validationId: validationId,
           stringRfiId: stringRfiId,
         ),
       ),
@@ -77,7 +82,10 @@ class _RfiValidationPreviewPageState
     try {
       final RfiValidationReport report = await ref
           .read(rfiValidationRemoteDataSourceProvider)
-          .fetchReportDetail(widget.longRfiId);
+          .fetchReportDetail(
+            longRfiId: widget.longRfiId,
+            validationId: widget.validationId,
+          );
       if (!mounted) {
         return;
       }
@@ -117,6 +125,7 @@ class _RfiValidationPreviewPageState
         logSource: ref.read(rfiLogRemoteDataSourceProvider),
         baseUrl: ref.read(appConfigProvider).baseUrl,
         longRfiId: widget.longRfiId,
+        validationId: widget.validationId,
         report: report,
         sharePositionOrigin: _shareOrigin(),
       );
@@ -152,6 +161,7 @@ class _RfiValidationPreviewPageState
             logSource: ref.read(rfiLogRemoteDataSourceProvider),
             baseUrl: ref.read(appConfigProvider).baseUrl,
             longRfiId: widget.longRfiId,
+            validationId: widget.validationId,
             report: report,
           );
       if (!mounted) {
@@ -226,7 +236,9 @@ class _RfiValidationPreviewPageState
                         Color(0xFF0B2F63),
                       ),
                     ),
-                    onPressed: _report == null || _busyPdf ? null : _downloadPdf,
+                    onPressed: _report == null || _busyPdf
+                        ? null
+                        : _downloadPdf,
                     child: _busyPdf
                         ? const SizedBox(
                             width: 18,
@@ -280,7 +292,10 @@ class _RfiValidationPreviewPageState
     final RfiValidationReportDetails d = report.details;
     final String status = d.displayStatus;
     final Color statusColor = switch (status) {
-      'Rejected' || 'Deleted' => const Color(0xFFDC2626),
+      'Rejected (Actuals Cleared)' ||
+      'Rejected' ||
+      'Deleted' => const Color(0xFFDC2626),
+      'REOPENED' => const Color(0xFFEA580C),
       'Closed' => const Color(0xFF1D4ED8),
       _ => const Color(0xFF198754),
     };
@@ -292,9 +307,7 @@ class _RfiValidationPreviewPageState
         textAlign: TextAlign.center,
         style: Theme.of(context).textTheme.titleMedium?.copyWith(
           fontWeight: FontWeight.w800,
-          color: AppTheme.brandAccentOnSurface(
-            Theme.of(context).brightness,
-          ),
+          color: AppTheme.brandAccentOnSurface(Theme.of(context).brightness),
         ),
       ),
       const SizedBox(height: 8),
@@ -311,7 +324,7 @@ class _RfiValidationPreviewPageState
       ),
       const SizedBox(height: 8),
       _field('Client', RfiLogLinks.clientName),
-      _field('Consultant', rfiValidationBlank(d.consultant)),
+      _field('Authority Engineer', rfiValidationBlank(d.engineerAuthority)),
       _field('Contract', rfiValidationBlank(d.contract)),
       _field('Contractor', rfiValidationBlank(d.contractor)),
       _field('Contract ID', rfiValidationBlank(d.contractId)),
@@ -319,10 +332,7 @@ class _RfiValidationPreviewPageState
       _field('Location', rfiValidationBlank(d.location)),
       _field('Proposed Date', rfiValidationBlank(d.proposedInspectionDate)),
       _field('Proposed Time', rfiValidationBlank(d.proposedInspectionTime)),
-      _field(
-        'Contractor Inspected On',
-        rfiValidationBlank(d.conInspectedOn),
-      ),
+      _field('Contractor Inspected On', rfiValidationBlank(d.conInspectedOn)),
       _field('Client Inspected On', rfiValidationBlank(d.enggInspectedOn)),
       _field('RfiDescription', rfiValidationBlank(d.rfiDescription)),
       _field('Enclosures', rfiValidationBlank(d.enclosures)),
@@ -335,14 +345,33 @@ class _RfiValidationPreviewPageState
         rfiValidationBlank(d.clientRepresentative),
       ),
       _field('RFI Category', rfiValidationBlank(d.rfiCategory)),
-      _field(
-        'Engineer inspection approval',
-        rfiValidationBlank(d.testStatus),
-      ),
+      _field('Engineer inspection approval', rfiValidationBlank(d.testStatus)),
       _field(
         'Description by Contractor',
         rfiValidationBlank(d.descriptionByContractor),
       ),
+      if (d.clearActualsRejectedReason.isNotEmpty)
+        _field(
+          'Reason for Clearing RFI from Activity',
+          d.clearActualsRejectedReason,
+        ),
+      if (d.clearActualsRejectedUserName.isNotEmpty)
+        _field('Cleared from Activity By', d.clearActualsRejectedUserName),
+      if (report.materialDetails.isNotEmpty) ...<Widget>[
+        const SizedBox(height: 8),
+        _banner('Material Details'),
+        _hTable(
+          const <String>['Material', 'Inspection Quantity'],
+          <List<String>>[
+            for (final RfiValidationMaterialDetail row
+                in report.materialDetails)
+              <String>[
+                rfiValidationBlank(row.material),
+                rfiValidationBlank(row.inspectionQuantity),
+              ],
+          ],
+        ),
+      ],
       if (report.measurementDetails.isNotEmpty) ...<Widget>[
         const SizedBox(height: 8),
         _banner('Measurement Details'),
@@ -360,7 +389,8 @@ class _RfiValidationPreviewPageState
             'Total Quantity',
           ],
           <List<String>>[
-            for (final RfiValidationMeasurement row in report.measurementDetails)
+            for (final RfiValidationMeasurement row
+                in report.measurementDetails)
               <String>[
                 if (isWork) ...<String>[
                   rfiValidationBlank(row.component),
@@ -380,9 +410,8 @@ class _RfiValidationPreviewPageState
           ],
         ),
       ],
-      for (final RfiValidationChecklistGroup group in report.checklistGroups) ...<
-        Widget
-      >[
+      for (final RfiValidationChecklistGroup group
+          in report.checklistGroups) ...<Widget>[
         const SizedBox(height: 12),
         _banner(
           group.enclosureName.isEmpty
@@ -390,10 +419,7 @@ class _RfiValidationPreviewPageState
               : group.enclosureName,
         ),
         _field('RFI Description', rfiValidationBlank(group.rfiDescription)),
-        _field(
-          'Grade Of Concrete',
-          rfiValidationBlank(group.gradeOfConcrete),
-        ),
+        _field('Grade Of Concrete', rfiValidationBlank(group.gradeOfConcrete)),
         _hTable(
           const <String>[
             'ID',
@@ -424,30 +450,9 @@ class _RfiValidationPreviewPageState
           child: Text('No validation history found.'),
         )
       else
-        _hTable(
-          const <String>[
-            'No.',
-            'Validation Type',
-            'Validated By',
-            'Status',
-            'Validated On',
-            'Remarks',
-            'Comment',
-          ],
-          <List<String>>[
-            for (int i = 0; i < report.validationList.length; i++)
-              <String>[
-                '${i + 1}',
-                rfiValidationBlank(report.validationList[i].validationType),
-                rfiValidationBlank(report.validationList[i].validatorName),
-                rfiValidationBlank(
-                  report.validationList[i].status,
-                ).replaceAll('_', ' '),
-                rfiValidationBlank(report.validationList[i].validatedOn),
-                rfiValidationBlank(report.validationList[i].remarks),
-                rfiValidationBlank(report.validationList[i].comment),
-              ],
-          ],
+        RfiValidationHistoryTable(
+          rows: report.validationList,
+          headers: rfiValidationHistoryHeaders,
         ),
       const SizedBox(height: 12),
       _inspectionPanel(
@@ -467,9 +472,7 @@ class _RfiValidationPreviewPageState
           'Enclosures Uploaded',
           style: Theme.of(context).textTheme.titleMedium?.copyWith(
             fontWeight: FontWeight.w800,
-            color: AppTheme.brandAccentOnSurface(
-              Theme.of(context).brightness,
-            ),
+            color: AppTheme.brandAccentOnSurface(Theme.of(context).brightness),
           ),
         ),
         for (final RfiValidationEnclosureFile enclosure
@@ -492,13 +495,12 @@ class _RfiValidationPreviewPageState
         const SizedBox(height: 16),
         Text(
           'Attached Documents',
-          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-            fontWeight: FontWeight.w800,
-          ),
+          style: Theme.of(
+            context,
+          ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
         ),
-        for (final RfiValidationAttachment attachment in d.attachments) ...<
-          Widget
-        >[
+        for (final RfiValidationAttachment attachment
+            in d.attachments) ...<Widget>[
           const SizedBox(height: 8),
           Text(
             'Description: ${rfiValidationBlank(attachment.description)}',
@@ -859,7 +861,9 @@ class _EmbeddedPdfCardState extends State<_EmbeddedPdfCard> {
         child: Center(child: CircularProgressIndicator()),
       );
     }
-    if (_error != null || _bytes == null || !RfiStoredFile.looksLikePdf(_bytes!)) {
+    if (_error != null ||
+        _bytes == null ||
+        !RfiStoredFile.looksLikePdf(_bytes!)) {
       return DecoratedBox(
         decoration: BoxDecoration(
           border: Border.all(color: AppPalette.of(context).borderSubtle),

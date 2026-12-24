@@ -86,6 +86,105 @@ void main() {
     ]);
   });
 
+  test('earthwork fields go on finalSubmit data as web numbers when set', () {
+    final Map<String, dynamic> data = buildRfiFinalSubmitPayload(
+      inspectionId: 1,
+      rfiId: 2,
+      uploadedBy: 'CON',
+      location: '',
+      chainage: '',
+      nameOfRepresentative: 'A',
+      measurements: const <RfiSubmitMeasurement>[],
+      testInsiteLab: 'VISUAL',
+      inspectionStatus: null,
+      engineerRemarks: null,
+      descriptionEnclosure: '',
+      supportingDescriptions: const <String>[],
+      inspectionMode: 'ONLINE',
+      includeEarthworkFields: true,
+      fddTestPitNos: 'TP-1',
+      fieldCompactionPercentage: '33',
+      manpowerDeployment: '8',
+      mpDeploymentDetails: 'Roller',
+    );
+    expect(data['fddTestPitNos'], 'TP-1');
+    expect(data['fieldCompactionPercentage'], 33);
+    expect(data['manpowerDeployment'], '8');
+    expect(data['mpDeploymentDetails'], 'Roller');
+  });
+
+  test('Blanketing CON finalSubmit keeps earthwork keys null when empty', () {
+    final Map<String, dynamic> data = buildRfiFinalSubmitPayload(
+      inspectionId: null,
+      rfiId: 8131,
+      uploadedBy: 'CON',
+      location: '',
+      chainage: '',
+      nameOfRepresentative: 'A',
+      measurements: const <RfiSubmitMeasurement>[],
+      testInsiteLab: 'LAB_TEST',
+      inspectionStatus: null,
+      engineerRemarks: null,
+      descriptionEnclosure: '',
+      supportingDescriptions: const <String>[],
+      inspectionMode: 'ONLINE',
+      includeEarthworkFields: true,
+    );
+    expect(data['testInsiteLab'], 'LAB_TEST');
+    expect(data['fddTestPitNos'], isNull);
+    expect(data['fieldCompactionPercentage'], isNull);
+    expect(data['manpowerDeployment'], isNull);
+    expect(data['mpDeploymentDetails'], isNull);
+  });
+
+  test('Blanketing ENGG finalSubmit matches web 8131 Accepted shape', () {
+    final Map<String, dynamic> data = buildRfiFinalSubmitPayload(
+      inspectionId: 9001,
+      rfiId: 8131,
+      uploadedBy: 'ENGG',
+      location: '12.34,56.78',
+      chainage: '',
+      nameOfRepresentative: 'A',
+      measurements: const <RfiSubmitMeasurement>[
+        RfiSubmitMeasurement(
+          activityIdFk: 1,
+          activityName: 'Blanketing',
+          component: 'Blanketing',
+          element: 'CH 34000 to 34100',
+          measurementType: 'Number',
+          units: 'Nos',
+          length: '',
+          breadth: '',
+          height: '',
+          weight: '',
+          no: '11',
+          totalQty: 11,
+        ),
+      ],
+      testInsiteLab: 'LAB_TEST',
+      inspectionStatus: 'Accepted',
+      engineerRemarks: '',
+      descriptionEnclosure: '',
+      supportingDescriptions: const <String>[],
+      inspectionMode: 'ONLINE',
+      includeEarthworkFields: true,
+    );
+    expect(data['uploadedBy'], 'ENGG');
+    expect(data['testInsiteLab'], 'LAB_TEST');
+    expect(data['inspectionStatus'], 'Accepted');
+    expect(data['engineerRemarks'], isNull);
+    expect(data['descriptionEnclosure'], '');
+    expect(data['supportingDescriptions'], isEmpty);
+    expect(data['inspectionMode'], 'ONLINE');
+    expect(data['chainage'], isNull);
+    expect(data['fddTestPitNos'], isNull);
+    expect(data['fieldCompactionPercentage'], isNull);
+    expect(data['manpowerDeployment'], isNull);
+    expect(data['mpDeploymentDetails'], isNull);
+    // ENGG multipart is selfie + data only; payload has no testReport key.
+    expect(data.containsKey('testReport'), isFalse);
+  });
+
   test('finalSubmit data matches the web payload for RFI 105', () {
     final Map<String, dynamic> data = buildRfiFinalSubmitPayload(
       inspectionId: 89,

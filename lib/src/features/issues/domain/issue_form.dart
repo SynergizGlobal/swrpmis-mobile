@@ -333,6 +333,73 @@ String formatIssueDisplayDate(DateTime? date) {
   return DateFormat('dd-MM-yyyy').format(date);
 }
 
+/// Scalar multipart fields for `/issue/add-issue` and `/issue/update-issue`.
+///
+/// Matches the live web FormData key set (including empty-string values).
+/// Callers add `structure_types_json`, `structure_ids_json`, `components_json`,
+/// and `files_json` separately. Update also requires [issueId] / [statusFk];
+/// [responsiblePerson] / [escalatedTo] are omitted when empty (web Raised
+/// updates do not post those keys).
+Map<String, String> buildIssueMutationScalarFields({
+  required String contractIdFk,
+  required String projectIdFk,
+  required String impactedChainageFrom,
+  required String impactedChainageTo,
+  required String categoryFk,
+  required String title,
+  required String priorityFk,
+  required String description,
+  required String correctiveMeasure,
+  required String date,
+  required String location,
+  required String otherOrganization,
+  required String zonalRailwayFk,
+  required String otherOrgResponsiblePersonName,
+  required String otherOrgResponsiblePersonDesignation,
+  required String reportedBy,
+  required String assignedDate,
+  required String resolvedDate,
+  required String escalationDate,
+  String issueId = '',
+  String statusFk = '',
+  String responsiblePerson = '',
+  String escalatedTo = '',
+}) {
+  final Map<String, String> fields = <String, String>{
+    if (issueId.trim().isNotEmpty) 'issue_id': issueId.trim(),
+    if (statusFk.trim().isNotEmpty) 'status_fk': statusFk.trim(),
+    'contract_id_fk': contractIdFk,
+    'project_id_fk': projectIdFk,
+    'impacted_chainage_from': impactedChainageFrom,
+    'impacted_chainage_to': impactedChainageTo,
+    'category_fk': categoryFk,
+    'title': title,
+    'priority_fk': priorityFk,
+    'description': description,
+    'corrective_measure': correctiveMeasure,
+    'date': date,
+    'location': location,
+    'other_organization': otherOrganization,
+    'zonal_railway_fk': zonalRailwayFk,
+    'other_org_resposible_person_name': otherOrgResponsiblePersonName,
+    'other_org_resposible_person_designation':
+        otherOrgResponsiblePersonDesignation,
+    'reported_by': reportedBy,
+    'assigned_date': assignedDate,
+    'resolved_date': resolvedDate,
+    'escalation_date': escalationDate,
+  };
+  final String responsible = responsiblePerson.trim();
+  if (responsible.isNotEmpty) {
+    fields['responsible_person'] = responsible;
+  }
+  final String escalated = escalatedTo.trim();
+  if (escalated.isNotEmpty) {
+    fields['escalated_to'] = escalated;
+  }
+  return fields;
+}
+
 IssueFormMaster parseIssueFormMaster(dynamic data) {
   final Map<String, dynamic> root = _masterMap(data);
   final Set<String> used = <String>{};

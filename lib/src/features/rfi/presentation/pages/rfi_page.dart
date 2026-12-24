@@ -193,7 +193,20 @@ class _RfiPageState extends ConsumerState<RfiPage> {
     ref.read(rfiCurrentSectionProvider.notifier).select(id);
   }
 
-  void _openCard(RfiDashboardCardTarget target) {
+  void _openCard(
+    RfiDashboardCardTarget target, {
+    required bool hasValidationPageAccess,
+  }) {
+    if (target.accessKey == 'VALIDATION_PENDING') {
+      if (hasValidationPageAccess) {
+        ref
+            .read(rfiCurrentSectionProvider.notifier)
+            .select(RfiMenuId.validation);
+        return;
+      }
+      _showLog(target.filter);
+      return;
+    }
     if (target.section == RfiMenuId.log) {
       _showLog(target.filter);
       return;

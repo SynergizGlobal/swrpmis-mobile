@@ -114,10 +114,7 @@ class RfiServerImageThumbnail extends ConsumerWidget {
         ),
       ),
     );
-    return _withDeleteBadge(
-      thumbnail,
-      deleteLabel: 'Delete site image $index',
-    );
+    return _withDeleteBadge(thumbnail, deleteLabel: 'Delete site image $index');
   }
 
   Widget _videoTile(BuildContext context, ColorScheme scheme) {
@@ -143,9 +140,9 @@ class RfiServerImageThumbnail extends ConsumerWidget {
                 name.isEmpty ? 'Video' : name,
                 maxLines: 3,
                 overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: scheme.onSurface,
-                    ),
+                style: Theme.of(
+                  context,
+                ).textTheme.labelSmall?.copyWith(color: scheme.onSurface),
               ),
             ),
           ],

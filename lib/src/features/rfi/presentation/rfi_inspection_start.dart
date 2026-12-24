@@ -75,8 +75,9 @@ Future<bool> _openInspectionFlow({
     return false;
   }
 
-  final RfiInspectionFlowRemoteDataSource source =
-      ref.read(rfiInspectionFlowRemoteDataSourceProvider);
+  final RfiInspectionFlowRemoteDataSource source = ref.read(
+    rfiInspectionFlowRemoteDataSourceProvider,
+  );
 
   try {
     if (ref.read(offlineModeProvider)) {
@@ -146,8 +147,7 @@ Future<bool> _openInspectionFlow({
     }
 
     if (!viewOnly) {
-      final AuthSession? session =
-          ref.read(authControllerProvider).valueOrNull;
+      final AuthSession? session = ref.read(authControllerProvider).valueOrNull;
       final String userId = session?.userId.trim() ?? '';
       if (userId.isEmpty) {
         await AppDialog.show(
@@ -159,8 +159,9 @@ Future<bool> _openInspectionFlow({
         return false;
       }
 
-      final RfiUserSignature signature =
-          await source.checkUserSignature(userId);
+      final RfiUserSignature signature = await source.checkUserSignature(
+        userId,
+      );
       if (!context.mounted) {
         return false;
       }

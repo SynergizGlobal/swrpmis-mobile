@@ -1,12 +1,16 @@
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path/path.dart' as p;
 import 'package:swr_pmis_mobile/src/core/constants/api_constants.dart';
 import 'package:swr_pmis_mobile/src/core/network/dio_client.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_validation_catalog.dart';
+import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_validation_details.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_validation_filter.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_validation_report.dart';
+import 'package:swr_pmis_mobile/src/features/rfi/domain/rfi_validation_uploads.dart';
 
 final rfiValidationRemoteDataSourceProvider =
     Provider<RfiValidationRemoteDataSource>((ref) {
@@ -50,9 +54,12 @@ class RfiValidationRemoteDataSource {
     return rfiValidationSuccessMessage(response.data);
   }
 
-  Future<RfiValidationReport> fetchReportDetail(String longRfiId) async {
+  Future<RfiValidationReport> fetchReportDetail({
+    required String longRfiId,
+    required String validationId,
+  }) async {
     final Response<dynamic> response = await _dio.get<dynamic>(
-      ApiConstants.getRfiReportDetailPath(longRfiId),
+      ApiConstants.getRfiReportDetailPath(longRfiId, validationId),
     );
     final Object? data = response.data;
     if (data is Map) {
@@ -82,10 +89,7 @@ class RfiValidationRemoteDataSource {
   }) async {
     final Response<List<int>> response = await _dio.get<List<int>>(
       ApiConstants.rfiLogAttachmentFilePath,
-      queryParameters: <String, dynamic>{
-        'fileName': fileName,
-        'dir': dir,
-      },
+      queryParameters: <String, dynamic>{'fileName': fileName, 'dir': dir},
       options: Options(responseType: ResponseType.bytes),
     );
     final List<int>? data = response.data;
@@ -93,6 +97,140 @@ class RfiValidationRemoteDataSource {
       throw StateError('File is empty.');
     }
     return Uint8List.fromList(data);
+  }
+
+  Future<RfiValidationDetails> fetchDetails(String validationId) async {
+    final Response<dynamic> response = await _dio.get<dynamic>(
+      ApiConstants.validationGetDetailsPath,
+      queryParameters: <String, dynamic>{
+        rfiValidationMultipartValidationId: validationId,
+      },
+    );
+    return RfiValidationDetails.fromResponse(response.data);
+  }
+
+  Future<String> uploadSiteImages({
+    required String validationId,
+    required String rfiId,
+    required List<String> filePaths,
+    ProgressCallback? onSendProgress,
+  }) {
+    return _uploadFiles(
+      path: ApiConstants.validationUploadSiteImgPath,
+      validationId: validationId,
+      rfiId: rfiId,
+      filePaths: filePaths,
+      fallback: rfiValidationSiteImagesUploadedMessage,
+      onSendProgress: onSendProgress,
+    );
+  }
+
+  Future<String> uploadSupportFiles({
+    required String validationId,
+    required String rfiId,
+    required List<String> filePaths,
+    required String description,
+    ProgressCallback? onSendProgress,
+  }) {
+    return _uploadFiles(
+      path: ApiConstants.validationUploadFilePath,
+      validationId: validationId,
+      rfiId: rfiId,
+      filePaths: filePaths,
+      description: description,
+      fallback: rfiValidationFilesUploadedMessage,
+      onSendProgress: onSendProgress,
+    );
+  }
+
+  Future<Uint8List> viewSiteImage(String id) {
+    return _viewBytes(ApiConstants.validationViewSiteImagePath, id);
+  }
+
+  Future<Uint8List> viewFile(String id) {
+    return _viewBytes(ApiConstants.validationViewFilePath, id);
+  }
+
+  Future<String> deleteSiteImage(String id) {
+    return _deleteById(
+      ApiConstants.validationSiteImgDeletePath,
+      id,
+      fallback: rfiValidationSiteImageDeletedMessage,
+    );
+  }
+
+  Future<String> deleteSupportFile(String id) {
+    return _deleteById(
+      ApiConstants.validationFileDeletePath,
+      id,
+      fallback: rfiValidationFileDeletedMessage,
+    );
+  }
+
+  Future<String> _uploadFiles({
+    required String path,
+    required String validationId,
+    required String rfiId,
+    required List<String> filePaths,
+    String? description,
+    required String fallback,
+    ProgressCallback? onSendProgress,
+  }) async {
+    final List<MultipartFile> files = <MultipartFile>[];
+    for (final String filePath in filePaths) {
+      String filename = p.basename(filePath);
+      if (!rfiValidationAllowedSiteImageName(filename) &&
+          rfiValidationFileExtension(filename).isEmpty) {
+        final RandomAccessFile raf = await File(filePath).open();
+        try {
+          filename = rfiValidationSiteImageUploadName(
+            filename,
+            await raf.read(8),
+          );
+        } finally {
+          await raf.close();
+        }
+      }
+      files.add(await MultipartFile.fromFile(filePath, filename: filename));
+    }
+    final Response<dynamic> response = await _dio.post<dynamic>(
+      path,
+      data: rfiValidationUploadFormData(
+        validationId: validationId,
+        rfiId: rfiId,
+        files: files,
+        description: description,
+      ),
+      onSendProgress: onSendProgress,
+      options: Options(responseType: ResponseType.plain),
+    );
+    return rfiValidationMutationMessage(response.data, fallback: fallback);
+  }
+
+  Future<Uint8List> _viewBytes(String path, String id) async {
+    final Response<List<int>> response = await _dio.get<List<int>>(
+      path,
+      queryParameters: <String, dynamic>{'id': id},
+      options: Options(responseType: ResponseType.bytes),
+    );
+    final List<int>? data = response.data;
+    if (data == null || data.isEmpty) {
+      throw StateError('File is empty.');
+    }
+    return Uint8List.fromList(data);
+  }
+
+  Future<String> _deleteById(
+    String path,
+    String id, {
+    required String fallback,
+  }) async {
+    final Response<dynamic> response = await _dio.delete<dynamic>(
+      path,
+      queryParameters: <String, dynamic>{'id': id},
+      options: Options(responseType: ResponseType.plain),
+    );
+    return rfiValidationMutationMessage(response.data, fallback: fallback);
   }
 
   Future<dynamic> _projectTypes() async {

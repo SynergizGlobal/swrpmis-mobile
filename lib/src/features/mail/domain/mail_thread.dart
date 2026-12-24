@@ -38,6 +38,8 @@ class MailThreadMessage {
     required this.ccUserIds,
     required this.bccUserIds,
     required this.attachments,
+    this.toUserNames = const <String>[],
+    this.ccUserNames = const <String>[],
     this.projectId = '',
     this.projectName = '',
     this.contractId = '',
@@ -65,6 +67,8 @@ class MailThreadMessage {
   final List<String> toUserIds;
   final List<String> ccUserIds;
   final List<String> bccUserIds;
+  final List<String> toUserNames;
+  final List<String> ccUserNames;
   final List<MailThreadAttachment> attachments;
   final String projectId;
   final String projectName;
@@ -94,6 +98,13 @@ class MailThreadMessage {
     return 'Unknown';
   }
 
+  /// Prefer display names when API provides `*UserNames`; fall back to ids.
+  List<String> get toDisplayLabels =>
+      mailRecipientDisplayLabels(names: toUserNames, ids: toUserIds);
+
+  List<String> get ccDisplayLabels =>
+      mailRecipientDisplayLabels(names: ccUserNames, ids: ccUserIds);
+
   String get displaySubject =>
       subject.trim().isEmpty ? '(No Subject)' : subject.trim();
 
@@ -106,8 +117,9 @@ class MailThreadMessage {
   }
 
   String get avatarLetter {
-    final String source =
-        senderName.trim().isNotEmpty ? senderName.trim() : senderId.trim();
+    final String source = senderName.trim().isNotEmpty
+        ? senderName.trim()
+        : senderId.trim();
     if (source.isEmpty) {
       return '?';
     }
@@ -116,6 +128,13 @@ class MailThreadMessage {
 
   MailThreadMessage copyWith({
     List<MailThreadAttachment>? attachments,
+    List<String>? toUserIds,
+    List<String>? ccUserIds,
+    List<String>? toUserNames,
+    List<String>? ccUserNames,
+    String? referenceId,
+    String? correspondenceLetterNo,
+    String? senderName,
   }) {
     return MailThreadMessage(
       id: id,
@@ -123,22 +142,25 @@ class MailThreadMessage {
       threadId: threadId,
       parentMessageId: parentMessageId,
       senderId: senderId,
-      senderName: senderName,
+      senderName: senderName ?? this.senderName,
       subject: subject,
       body: body,
       action: action,
       sentAt: sentAt,
-      toUserIds: toUserIds,
-      ccUserIds: ccUserIds,
+      toUserIds: toUserIds ?? this.toUserIds,
+      ccUserIds: ccUserIds ?? this.ccUserIds,
       bccUserIds: bccUserIds,
+      toUserNames: toUserNames ?? this.toUserNames,
+      ccUserNames: ccUserNames ?? this.ccUserNames,
       attachments: attachments ?? this.attachments,
       projectId: projectId,
       projectName: projectName,
       contractId: contractId,
       contractShortName: contractShortName,
       contractName: contractName,
-      referenceId: referenceId,
-      correspondenceLetterNo: correspondenceLetterNo,
+      referenceId: referenceId ?? this.referenceId,
+      correspondenceLetterNo:
+          correspondenceLetterNo ?? this.correspondenceLetterNo,
       category: category,
       priority: priority,
       requiredResponse: requiredResponse,
@@ -146,6 +168,38 @@ class MailThreadMessage {
       tags: tags,
     );
   }
+}
+
+/// Prefer names when present; pair `Name (id)` when both lists align.
+List<String> mailRecipientDisplayLabels({
+  required List<String> names,
+  required List<String> ids,
+}) {
+  final List<String> cleanNames = names
+      .map((String s) => s.trim())
+      .where((String s) => s.isNotEmpty)
+      .toList(growable: false);
+  final List<String> cleanIds = ids
+      .map((String s) => s.trim())
+      .where((String s) => s.isNotEmpty)
+      .toList(growable: false);
+  if (cleanNames.isEmpty) {
+    return cleanIds;
+  }
+  if (cleanIds.isEmpty || cleanIds.length != cleanNames.length) {
+    return cleanNames;
+  }
+  final List<String> out = <String>[];
+  for (int i = 0; i < cleanNames.length; i++) {
+    final String name = cleanNames[i];
+    final String id = cleanIds[i];
+    if (name == id) {
+      out.add(name);
+    } else {
+      out.add('$name ($id)');
+    }
+  }
+  return out;
 }
 
 /// Header metadata for the thread view (from list item / compose fields).
@@ -207,8 +261,8 @@ class MailThreadHeaderMeta {
       to: message.to.isNotEmpty
           ? message.to
           : (message.recipientEmail.isEmpty
-              ? const <String>[]
-              : <String>[message.recipientEmail]),
+                ? const <String>[]
+                : <String>[message.recipientEmail]),
       cc: message.cc,
       projectId: message.projectId,
       projectName: message.projectName,
@@ -236,8 +290,9 @@ class MailThreadHeaderMeta {
   }
 
   String get avatarLetter {
-    final String source =
-        senderName.trim().isNotEmpty ? senderName.trim() : senderId.trim();
+    final String source = senderName.trim().isNotEmpty
+        ? senderName.trim()
+        : senderId.trim();
     if (source.isEmpty) {
       return '?';
     }

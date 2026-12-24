@@ -29,7 +29,8 @@ Future<void> openMailThreadPage(
   bool markAsRead = false,
   List<MailThreadMessage>? localMessages,
 }) {
-  final MailThreadHeaderMeta? header = meta ??
+  final MailThreadHeaderMeta? header =
+      meta ??
       (message == null ? null : MailThreadHeaderMeta.fromMessage(message));
   final int? id = mailId ?? message?.mailId;
   return Navigator.of(context).push<void>(
@@ -87,8 +88,7 @@ class _MailThreadPageState extends ConsumerState<MailThreadPage> {
     if (mailId == null || mailId <= 0) {
       return;
     }
-    final AuthSession? session =
-        ref.read(authControllerProvider).valueOrNull;
+    final AuthSession? session = ref.read(authControllerProvider).valueOrNull;
     final String userId = session?.userId.trim() ?? '';
     if (userId.isEmpty) {
       return;
@@ -107,7 +107,10 @@ class _MailThreadPageState extends ConsumerState<MailThreadPage> {
     if (local != null) {
       return _ThreadScaffold(
         meta: widget.meta,
-        messages: applyListMessageAttachmentsToThread(local, widget.listMessage),
+        messages: applyListMessageAttachmentsToThread(
+          local,
+          widget.listMessage,
+        ),
         loading: false,
         error: null,
         onRetry: null,
@@ -127,8 +130,9 @@ class _MailThreadPageState extends ConsumerState<MailThreadPage> {
       );
     }
 
-    final AsyncValue<List<MailThreadMessage>> thread =
-        ref.watch(mailThreadProvider(mailId));
+    final AsyncValue<List<MailThreadMessage>> thread = ref.watch(
+      mailThreadProvider(mailId),
+    );
 
     return thread.when(
       loading: () => _ThreadScaffold(
@@ -162,8 +166,7 @@ class _MailThreadPageState extends ConsumerState<MailThreadPage> {
           onReply: () => _openComposeForMode(MailComposeMode.reply, merged),
           onReplyAll: () =>
               _openComposeForMode(MailComposeMode.replyAll, merged),
-          onForward: () =>
-              _openComposeForMode(MailComposeMode.forward, merged),
+          onForward: () => _openComposeForMode(MailComposeMode.forward, merged),
         );
       },
     );
@@ -213,7 +216,8 @@ class _ThreadScaffold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final String subject = meta?.displaySubject ??
+    final String subject =
+        meta?.displaySubject ??
         (messages.isNotEmpty ? messages.last.displaySubject : 'Mail');
     final String referenceId = meta?.referenceId.trim() ?? '';
     final AppPalette palette = AppPalette.of(context);
@@ -237,56 +241,58 @@ class _ThreadScaffold extends StatelessWidget {
             child: loading
                 ? const AppFullscreenLoader()
                 : error != null
-                    ? _ThreadError(message: error!, onRetry: onRetry)
-                    : ListView(
-                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-                        children: <Widget>[
-                          Text(
-                            subject,
-                            style: TextStyle(
-                              fontSize: 20,
-                              fontWeight: FontWeight.w700,
-                              color: MailTheme.heading(context),
+                ? _ThreadError(message: error!, onRetry: onRetry)
+                : ListView(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                    children: <Widget>[
+                      Text(
+                        subject,
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w700,
+                          color: MailTheme.heading(context),
+                        ),
+                      ),
+                      if (referenceId.isNotEmpty) ...<Widget>[
+                        const SizedBox(height: 8),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: mailReferencePill(context, referenceId),
+                        ),
+                      ],
+                      const SizedBox(height: 12),
+                      if (meta != null)
+                        _HeaderMetaCard(
+                          meta: meta!,
+                          fallback: messages.isEmpty ? null : messages.last,
+                        ),
+                      if (messages.isEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 48),
+                          child: Center(
+                            child: Text(
+                              'No messages in this thread',
+                              style: MailTheme.mutedStyle(context),
                             ),
                           ),
-                          if (referenceId.isNotEmpty) ...<Widget>[
-                            const SizedBox(height: 8),
-                            Align(
-                              alignment: Alignment.centerLeft,
-                              child: mailReferencePill(context, referenceId),
+                        )
+                      else
+                        for (int i = 0; i < messages.length; i++) ...<Widget>[
+                          if (i > 0)
+                            Divider(
+                              height: 28,
+                              color: MailTheme.borderSubtle(context),
                             ),
-                          ],
-                          const SizedBox(height: 12),
-                          if (meta != null) _HeaderMetaCard(meta: meta!),
-                          if (messages.isEmpty)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 48),
-                              child: Center(
-                                child: Text(
-                                  'No messages in this thread',
-                                  style: MailTheme.mutedStyle(context),
-                                ),
-                              ),
-                            )
-                          else
-                            for (int i = 0; i < messages.length; i++) ...<Widget>[
-                              if (i > 0)
-                                Divider(
-                                  height: 28,
-                                  color: MailTheme.borderSubtle(context),
-                                ),
-                              _ThreadMessageCard(message: messages[i]),
-                            ],
+                          _ThreadMessageCard(message: messages[i]),
                         ],
-                      ),
+                    ],
+                  ),
           ),
           if (showActions && error == null && !loading)
             DecoratedBox(
               decoration: BoxDecoration(
                 color: Theme.of(context).scaffoldBackgroundColor,
-                border: Border(
-                  top: BorderSide(color: palette.borderSubtle),
-                ),
+                border: Border(top: BorderSide(color: palette.borderSubtle)),
               ),
               child: SafeArea(
                 top: false,
@@ -359,13 +365,20 @@ class _ThreadError extends StatelessWidget {
 }
 
 class _HeaderMetaCard extends StatelessWidget {
-  const _HeaderMetaCard({required this.meta});
+  const _HeaderMetaCard({required this.meta, this.fallback});
 
   final MailThreadHeaderMeta meta;
+  final MailThreadMessage? fallback;
 
   @override
   Widget build(BuildContext context) {
     final ColorScheme scheme = Theme.of(context).colorScheme;
+    final String referenceId = meta.referenceId.trim().isNotEmpty
+        ? meta.referenceId
+        : (fallback?.referenceId ?? '');
+    final String correspondence = meta.correspondenceLetterNo.trim().isNotEmpty
+        ? meta.correspondenceLetterNo
+        : (fallback?.correspondenceLetterNo ?? '');
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(12),
@@ -407,8 +420,11 @@ class _HeaderMetaCard extends StatelessWidget {
             spacing: 8,
             runSpacing: 8,
             children: <Widget>[
-              if (meta.referenceId.isNotEmpty)
-                _MetaChip(label: 'Reference', value: meta.referenceId),
+              _MetaChip(label: 'Reference ID', value: _metaOrDash(referenceId)),
+              _MetaChip(
+                label: 'Correspondence No.',
+                value: _metaOrDash(correspondence),
+              ),
               if (meta.category.isNotEmpty)
                 _MetaChip(label: 'Category', value: meta.category),
               if (meta.priority.isNotEmpty)
@@ -449,6 +465,11 @@ class _HeaderMetaCard extends StatelessWidget {
       ),
     );
   }
+}
+
+String _metaOrDash(String value) {
+  final String trimmed = value.trim();
+  return trimmed.isEmpty ? '-' : trimmed;
 }
 
 class _ThreadMessageCard extends StatelessWidget {
@@ -503,20 +524,20 @@ class _ThreadMessageCard extends StatelessWidget {
             _ActionBadge(action: message.actionLabel),
           ],
         ),
-        if (message.toUserIds.isNotEmpty ||
-            message.ccUserIds.isNotEmpty) ...<Widget>[
+        if (message.toDisplayLabels.isNotEmpty ||
+            message.ccDisplayLabels.isNotEmpty) ...<Widget>[
           const SizedBox(height: 8),
-          if (message.toUserIds.isNotEmpty)
+          if (message.toDisplayLabels.isNotEmpty)
             _RecipientBox(
               label: 'To',
-              values: message.toUserIds,
+              values: message.toDisplayLabels,
               background: scheme.surfaceContainerHighest.withValues(alpha: 0.4),
             ),
-          if (message.ccUserIds.isNotEmpty) ...<Widget>[
+          if (message.ccDisplayLabels.isNotEmpty) ...<Widget>[
             const SizedBox(height: 6),
             _RecipientBox(
               label: 'CC',
-              values: message.ccUserIds,
+              values: message.ccDisplayLabels,
               background: scheme.surfaceContainerHighest.withValues(alpha: 0.4),
             ),
           ],
@@ -625,10 +646,7 @@ class _MetaChip extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Text(
-            label,
-            style: MailTheme.mutedStyle(context, fontSize: 10),
-          ),
+          Text(label, style: MailTheme.mutedStyle(context, fontSize: 10)),
           const SizedBox(height: 2),
           Text(
             value,

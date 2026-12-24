@@ -78,10 +78,7 @@ List<MailRecipient> parseMailRecipients(dynamic data) {
       json['email_id'] ?? json['emailId'] ?? json['email'],
     );
     final String username = _display(
-      json['user_name'] ??
-          json['username'] ??
-          json['userName'] ??
-          json['name'],
+      json['user_name'] ?? json['username'] ?? json['userName'] ?? json['name'],
     );
     if (userId.isEmpty && email.isEmpty) {
       continue;
@@ -145,9 +142,7 @@ List<MailComposeContract> parseMailComposeContracts(dynamic data) {
     final String shortName = _display(
       json['contract_short_name'] ?? json['contractShortName'],
     );
-    final String name = _display(
-      json['contract_name'] ?? json['contractName'],
-    );
+    final String name = _display(json['contract_name'] ?? json['contractName']);
     final String projectId = _display(
       json['project_id_fk'] ?? json['project_id'] ?? json['projectId'],
     );
@@ -207,10 +202,7 @@ String? resolveComposeProjectId({
   // Infer from contractId (e.g. "P03CN01" -> "P03") or referenceId prefix
   // (e.g. "P03CN01/KRC/CONHQ/00006" -> "P03"), preferring the longest match.
   final String refHead = _referenceContractPrefix(referenceId);
-  for (final String probe in <String>[
-    (contractId ?? '').trim(),
-    refHead,
-  ]) {
+  for (final String probe in <String>[(contractId ?? '').trim(), refHead]) {
     if (probe.isEmpty) {
       continue;
     }
@@ -309,8 +301,9 @@ List<String> reconcileRecipientTokens({
   required List<MailRecipient> recipients,
   Set<String> excludeIds = const <String>{},
 }) {
-  final Set<String> excludedLower =
-      excludeIds.map((String e) => e.trim().toLowerCase()).toSet();
+  final Set<String> excludedLower = excludeIds
+      .map((String e) => e.trim().toLowerCase())
+      .toSet();
   final Map<String, String> byId = <String, String>{};
   final Map<String, String> byEmail = <String, String>{};
   final Map<String, String> byName = <String, String>{};
@@ -354,7 +347,8 @@ List<String> reconcileRecipientTokens({
 int? parseMailDraftId(dynamic data) {
   if (data is Map) {
     final dynamic nested = data['data'];
-    final dynamic raw = data['id'] ??
+    final dynamic raw =
+        data['id'] ??
         data['mailId'] ??
         data['draftId'] ??
         (nested is Map
@@ -371,7 +365,10 @@ String parseMailReference(dynamic data) {
   }
   if (data is Map) {
     final String fromKeys = _display(
-      data['referenceId'] ?? data['reference'] ?? data['data'] ?? data['message'],
+      data['referenceId'] ??
+          data['reference'] ??
+          data['data'] ??
+          data['message'],
     );
     if (fromKeys.isNotEmpty) {
       return fromKeys;
@@ -394,7 +391,9 @@ DateTime? parseMailDateTime(dynamic value) {
     final int hour = value.length > 3 ? (_int(value[3]) ?? 0) : 0;
     final int minute = value.length > 4 ? (_int(value[4]) ?? 0) : 0;
     final int second = value.length > 5 ? (_int(value[5]) ?? 0) : 0;
-    final int millis = value.length > 6 ? ((_int(value[6]) ?? 0) ~/ 1000000) : 0;
+    final int millis = value.length > 6
+        ? ((_int(value[6]) ?? 0) ~/ 1000000)
+        : 0;
     return DateTime(year, month, day, hour, minute, second, millis);
   }
   return null;
@@ -449,6 +448,79 @@ List<MailThreadMessage> parseMailThread(dynamic data) {
   return out;
 }
 
+/// Parses `GET /api/mail/{id}` (single object or `{ data: {...} }`).
+MailThreadMessage? parseMailDetail(dynamic data) {
+  final Map<String, dynamic>? json = _singleMailMap(data);
+  if (json == null) {
+    return null;
+  }
+  return _threadMessage(json);
+}
+
+/// Merges attachments / recipient names from mail detail into the thread.
+///
+/// Thread endpoints often omit `attachments` and `*UserNames`; detail has them.
+List<MailThreadMessage> mergeMailDetailIntoThread(
+  List<MailThreadMessage> messages,
+  MailThreadMessage? detail,
+) {
+  if (detail == null) {
+    return messages;
+  }
+  if (messages.isEmpty) {
+    return <MailThreadMessage>[detail];
+  }
+
+  int matchIndex = -1;
+  for (int i = 0; i < messages.length; i++) {
+    final MailThreadMessage message = messages[i];
+    if (message.mailId == detail.mailId ||
+        message.id == detail.mailId ||
+        message.id == detail.id ||
+        message.mailId == detail.id) {
+      matchIndex = i;
+      break;
+    }
+  }
+  if (matchIndex < 0 && messages.length == 1) {
+    matchIndex = 0;
+  } else if (matchIndex < 0) {
+    matchIndex = messages.length - 1;
+  }
+
+  final MailThreadMessage target = messages[matchIndex];
+  final MailThreadMessage updated = target.copyWith(
+    attachments: _mergeThreadAttachments(
+      target.attachments,
+      detail.attachments,
+    ),
+    toUserIds: target.toUserIds.isNotEmpty ? null : detail.toUserIds,
+    ccUserIds: target.ccUserIds.isNotEmpty ? null : detail.ccUserIds,
+    toUserNames: target.toUserNames.isNotEmpty ? null : detail.toUserNames,
+    ccUserNames: target.ccUserNames.isNotEmpty ? null : detail.ccUserNames,
+    senderName: target.senderName.trim().isNotEmpty ? null : detail.senderName,
+    referenceId: target.referenceId.trim().isNotEmpty
+        ? null
+        : detail.referenceId,
+    correspondenceLetterNo: target.correspondenceLetterNo.trim().isNotEmpty
+        ? null
+        : detail.correspondenceLetterNo,
+  );
+  if (_sameAttachments(target.attachments, updated.attachments) &&
+      _sameStringLists(target.toUserNames, updated.toUserNames) &&
+      _sameStringLists(target.ccUserNames, updated.ccUserNames) &&
+      _sameStringLists(target.toUserIds, updated.toUserIds) &&
+      _sameStringLists(target.ccUserIds, updated.ccUserIds) &&
+      updated.senderName == target.senderName &&
+      updated.referenceId == target.referenceId &&
+      updated.correspondenceLetterNo == target.correspondenceLetterNo) {
+    return messages;
+  }
+  final List<MailThreadMessage> out = List<MailThreadMessage>.from(messages);
+  out[matchIndex] = updated;
+  return out;
+}
+
 MailThreadMessage? _threadMessage(Map<String, dynamic> json) {
   final int id = _int(json['id']) ?? _int(json['mailId']) ?? 0;
   final String subject = _display(json['subject']);
@@ -478,16 +550,20 @@ MailThreadMessage? _threadMessage(Map<String, dynamic> json) {
         ? 'ORIGINAL'
         : _display(json['action']),
     sentAt: parseMailDateTime(json['sentAt']),
-    toUserIds: _stringList(json['toUserIds'] ?? json['to']),
-    ccUserIds: _stringList(json['ccUserIds'] ?? json['cc']),
-    bccUserIds: _stringList(json['bccUserIds'] ?? json['bcc']),
-    attachments: _threadAttachments(_attachmentListFromMessage(json)),
+    toUserIds: _recipientIds(json, primaryKey: 'toUserIds', fallbackKey: 'to'),
+    ccUserIds: _recipientIds(json, primaryKey: 'ccUserIds', fallbackKey: 'cc'),
+    bccUserIds: _recipientIds(
+      json,
+      primaryKey: 'bccUserIds',
+      fallbackKey: 'bcc',
+    ),
+    toUserNames: _stringList(json['toUserNames'] ?? json['toNames']),
+    ccUserNames: _stringList(json['ccUserNames'] ?? json['ccNames']),
+    attachments: _allThreadAttachments(json, nestedMail),
     projectId: _display(
       field(const <String>['projectId', 'project_id_fk', 'project_id']),
     ),
-    projectName: _display(
-      field(const <String>['projectName', 'project_name']),
-    ),
+    projectName: _display(field(const <String>['projectName', 'project_name'])),
     contractId: _display(
       field(const <String>['contractId', 'contract_id_fk', 'contract_id']),
     ),
@@ -497,9 +573,7 @@ MailThreadMessage? _threadMessage(Map<String, dynamic> json) {
     contractName: _display(
       field(const <String>['contractName', 'contract_name']),
     ),
-    referenceId: _display(
-      field(const <String>['referenceId', 'reference_id']),
-    ),
+    referenceId: _display(field(const <String>['referenceId', 'reference_id'])),
     correspondenceLetterNo: _display(
       field(const <String>[
         'correspondenceLetterNo',
@@ -550,6 +624,99 @@ dynamic _attachmentListFromMessage(Map<String, dynamic> json) {
       (nested is Map ? nested['attachments'] : null);
 }
 
+List<MailThreadAttachment> _allThreadAttachments(
+  Map<String, dynamic> json,
+  Map<String, dynamic>? nestedMail,
+) {
+  final List<MailThreadAttachment> primary = _parseMailAttachmentItems(
+    _attachmentListFromMessage(json),
+  );
+  final List<MailThreadAttachment> fromNested = nestedMail == null
+      ? const <MailThreadAttachment>[]
+      : _parseMailAttachmentItems(_attachmentListFromMessage(nestedMail));
+  final List<MailThreadAttachment> fromRepo = _parseMailAttachmentItems(
+    json['repositoryDocuments'] ?? nestedMail?['repositoryDocuments'],
+    forceRepository: true,
+  );
+  final List<MailThreadAttachment> fromLinked = _parseMailAttachmentItems(
+    json['linkedDocuments'] ?? nestedMail?['linkedDocuments'],
+    forceRepository: true,
+  );
+  return _dedupeThreadAttachments(<MailThreadAttachment>[
+    ...primary,
+    ...fromNested,
+    ...fromRepo,
+    ...fromLinked,
+  ]);
+}
+
+List<MailThreadAttachment> _dedupeThreadAttachments(
+  List<MailThreadAttachment> items,
+) {
+  if (items.length <= 1) {
+    return items;
+  }
+  final Set<String> seen = <String>{};
+  final List<MailThreadAttachment> out = <MailThreadAttachment>[];
+  for (final MailThreadAttachment item in items) {
+    final String key =
+        '${item.id ?? 0}|${item.repositoryDocumentId ?? 0}|${item.name.toLowerCase()}';
+    if (!seen.add(key)) {
+      continue;
+    }
+    out.add(item);
+  }
+  return out;
+}
+
+Map<String, dynamic>? _singleMailMap(dynamic data) {
+  dynamic normalized = data;
+  if (normalized is String) {
+    final String trimmed = normalized.trim();
+    if (trimmed.startsWith('{')) {
+      try {
+        normalized = jsonDecode(trimmed);
+      } on Object {
+        return null;
+      }
+    }
+  }
+  if (normalized is! Map) {
+    return null;
+  }
+  final Map<String, dynamic> root = Map<String, dynamic>.from(normalized);
+  final dynamic nested = root['data'] ?? root['mail'] ?? root['item'];
+  if (nested is Map) {
+    final Map<String, dynamic> mail = Map<String, dynamic>.from(nested);
+    // Prefer the nested object when it looks like a mail payload.
+    if (mail.containsKey('id') ||
+        mail.containsKey('mailId') ||
+        mail.containsKey('subject') ||
+        mail.containsKey('attachments')) {
+      return mail;
+    }
+  }
+  if (root.containsKey('id') ||
+      root.containsKey('mailId') ||
+      root.containsKey('subject') ||
+      root.containsKey('attachments')) {
+    return root;
+  }
+  return null;
+}
+
+bool _sameStringLists(List<String> a, List<String> b) {
+  if (a.length != b.length) {
+    return false;
+  }
+  for (int i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) {
+      return false;
+    }
+  }
+  return true;
+}
+
 List<MailThreadMessage> applyListMessageAttachmentsToThread(
   List<MailThreadMessage> messages,
   MailMessage? listMessage,
@@ -590,8 +757,10 @@ List<MailThreadMessage> applyListMessageAttachmentsToThread(
   }
 
   final MailThreadMessage target = messages[matchIndex];
-  final List<MailThreadAttachment> merged =
-      _mergeThreadAttachments(target.attachments, fromInbox);
+  final List<MailThreadAttachment> merged = _mergeThreadAttachments(
+    target.attachments,
+    fromInbox,
+  );
   if (_sameAttachments(target.attachments, merged)) {
     return messages;
   }
@@ -610,16 +779,18 @@ List<MailThreadAttachment> _mergeThreadAttachments(
   if (fromInbox.isEmpty) {
     return fromThread;
   }
-  final Map<String, MailThreadAttachment> inboxByName = <String, MailThreadAttachment>{
-    for (final MailThreadAttachment file in fromInbox)
-      file.name.toLowerCase(): file,
-  };
+  final Map<String, MailThreadAttachment> inboxByName =
+      <String, MailThreadAttachment>{
+        for (final MailThreadAttachment file in fromInbox)
+          file.name.toLowerCase(): file,
+      };
   final List<MailThreadAttachment> enriched = fromThread
       .map((MailThreadAttachment file) {
         if (file.canPreviewOrDownload) {
           return file;
         }
-        final MailThreadAttachment? match = inboxByName[file.name.toLowerCase()];
+        final MailThreadAttachment? match =
+            inboxByName[file.name.toLowerCase()];
         if (match == null) {
           return file;
         }
@@ -654,11 +825,10 @@ bool _sameAttachments(
   return true;
 }
 
-List<MailThreadAttachment> _threadAttachments(dynamic listValue) {
-  return _parseMailAttachmentItems(listValue);
-}
-
-List<MailThreadAttachment> _parseMailAttachmentItems(dynamic listValue) {
+List<MailThreadAttachment> _parseMailAttachmentItems(
+  dynamic listValue, {
+  bool forceRepository = false,
+}) {
   if (listValue is! List || listValue.isEmpty) {
     return const <MailThreadAttachment>[];
   }
@@ -666,20 +836,44 @@ List<MailThreadAttachment> _parseMailAttachmentItems(dynamic listValue) {
   for (final dynamic item in listValue) {
     if (item is Map) {
       final String name = _display(
-        item['name'] ?? item['fileName'] ?? item['title'],
+        item['name'] ??
+            item['fileName'] ??
+            item['storageFileName'] ??
+            item['title'],
       );
       if (name.isEmpty) {
         continue;
       }
-      out.add(
-        MailThreadAttachment(
-          name: name,
-          id: _int(item['id']) ??
-              _int(item['attachmentId']) ??
-              _int(item['attachment_id']),
-          repositoryDocumentId: _repositoryDocIdFromAttachment(item),
-        ),
-      );
+      final String type = _display(
+        item['attachmentType'] ?? item['type'],
+      ).toUpperCase();
+      final int? rawId =
+          _int(item['id']) ??
+          _int(item['attachmentId']) ??
+          _int(item['attachment_id']);
+      final int? repoId = _repositoryDocIdFromAttachment(item);
+      final bool asRepository =
+          forceRepository ||
+          type == 'REPOSITORY' ||
+          type == 'DOCUMENT' ||
+          type == 'REPO';
+      if (asRepository) {
+        out.add(
+          MailThreadAttachment(
+            name: name,
+            repositoryDocumentId: repoId ?? rawId,
+          ),
+        );
+      } else {
+        // LOCAL (and unknown) mail attachments download via attachment id.
+        out.add(
+          MailThreadAttachment(
+            name: name,
+            id: rawId,
+            repositoryDocumentId: repoId,
+          ),
+        );
+      }
     } else {
       final String name = item.toString().trim();
       if (name.isNotEmpty) {
@@ -691,15 +885,13 @@ List<MailThreadAttachment> _parseMailAttachmentItems(dynamic listValue) {
 }
 
 int? _repositoryDocIdFromAttachment(Map<dynamic, dynamic> item) {
-  final int? direct = _int(item['repositoryDocumentId']) ??
+  final int? direct =
+      _int(item['repositoryDocumentId']) ??
       _int(item['repository_document_id']);
   if (direct != null) {
     return direct;
   }
-  for (final String key in <String>[
-    'repositoryDocuments',
-    'linkedDocuments',
-  ]) {
+  for (final String key in <String>['repositoryDocuments', 'linkedDocuments']) {
     final dynamic docs = item[key];
     if (docs is List && docs.isNotEmpty) {
       final dynamic first = docs.first;
@@ -757,10 +949,12 @@ MailMessage? _inboxMessage(Map<String, dynamic> json) {
     ),
     tags: _stringList(json['tags']),
     attachments: _attachments(json['attachments'], json['attachment']),
-    to: _stringList(json['to']),
-    cc: _stringList(json['cc']),
-    bcc: _stringList(json['bcc']),
-    status: _display(json['status']).isEmpty ? 'Open' : _display(json['status']),
+    to: _recipientIds(json, primaryKey: 'toUserIds', fallbackKey: 'to'),
+    cc: _recipientIds(json, primaryKey: 'ccUserIds', fallbackKey: 'cc'),
+    bcc: _recipientIds(json, primaryKey: 'bccUserIds', fallbackKey: 'bcc'),
+    status: _display(json['status']).isEmpty
+        ? 'Open'
+        : _display(json['status']),
     createdAt: parseMailDateTime(json['createdAt']),
     sentAt: parseMailDateTime(json['sentAt']),
     threadId: _int(json['threadId']),
@@ -810,10 +1004,12 @@ MailMessage? _draftMessage(Map<String, dynamic> json) {
     ),
     tags: _stringList(json['tags']),
     attachments: _attachments(json['attachments'], json['attachment']),
-    to: _stringList(json['to']),
-    cc: _stringList(json['cc']),
-    bcc: _stringList(json['bcc']),
-    status: _display(json['status']).isEmpty ? 'DRAFT' : _display(json['status']),
+    to: _recipientIds(json, primaryKey: 'toUserIds', fallbackKey: 'to'),
+    cc: _recipientIds(json, primaryKey: 'ccUserIds', fallbackKey: 'cc'),
+    bcc: _recipientIds(json, primaryKey: 'bccUserIds', fallbackKey: 'bcc'),
+    status: _display(json['status']).isEmpty
+        ? 'DRAFT'
+        : _display(json['status']),
     createdAt: parseMailDateTime(json['createdAt']),
     sentAt: parseMailDateTime(json['sentAt']),
     threadId: _int(json['threadId']),
@@ -863,10 +1059,12 @@ MailMessage? _sentMessage(Map<String, dynamic> json) {
     ),
     tags: _stringList(json['tags']),
     attachments: _attachments(json['attachments'], json['attachment']),
-    to: _stringList(json['to']),
-    cc: _stringList(json['cc']),
-    bcc: _stringList(json['bcc']),
-    status: _display(json['status']).isEmpty ? 'SENT' : _display(json['status']),
+    to: _recipientIds(json, primaryKey: 'toUserIds', fallbackKey: 'to'),
+    cc: _recipientIds(json, primaryKey: 'ccUserIds', fallbackKey: 'cc'),
+    bcc: _recipientIds(json, primaryKey: 'bccUserIds', fallbackKey: 'bcc'),
+    status: _display(json['status']).isEmpty
+        ? 'SENT'
+        : _display(json['status']),
     createdAt: parseMailDateTime(json['createdAt']),
     sentAt: parseMailDateTime(json['sentAt'] ?? json['createdAt']),
     threadId: _int(json['threadId']),
@@ -909,14 +1107,20 @@ MailMessage? _trashMessage(Map<String, dynamic> json) {
     category: base.category,
     priority: base.priority,
     requiredResponse: base.requiredResponse,
-    targetResponseDate: parseMailDateTime(
-      json['targetResponseDate'] ?? json['responseDate'],
-    ) ?? base.targetResponseDate,
+    targetResponseDate:
+        parseMailDateTime(json['targetResponseDate'] ?? json['responseDate']) ??
+        base.targetResponseDate,
     tags: base.tags,
     attachments: base.attachments,
-    to: base.to.isNotEmpty ? base.to : _stringList(json['to']),
-    cc: base.cc.isNotEmpty ? base.cc : _stringList(json['cc']),
-    bcc: base.bcc.isNotEmpty ? base.bcc : _stringList(json['bcc']),
+    to: base.to.isNotEmpty
+        ? base.to
+        : _recipientIds(json, primaryKey: 'toUserIds', fallbackKey: 'to'),
+    cc: base.cc.isNotEmpty
+        ? base.cc
+        : _recipientIds(json, primaryKey: 'ccUserIds', fallbackKey: 'cc'),
+    bcc: base.bcc.isNotEmpty
+        ? base.bcc
+        : _recipientIds(json, primaryKey: 'bccUserIds', fallbackKey: 'bcc'),
     status: base.status,
     createdAt: base.createdAt,
     sentAt: base.sentAt,
@@ -944,7 +1148,9 @@ MailMessage? _starredMessage(Map<String, dynamic> json) {
 }
 
 List<MailAttachmentRef> _attachments(dynamic listValue, dynamic flag) {
-  final List<MailThreadAttachment> parsed = _parseMailAttachmentItems(listValue);
+  final List<MailThreadAttachment> parsed = _parseMailAttachmentItems(
+    listValue,
+  );
   if (parsed.isNotEmpty) {
     return parsed
         .map(
@@ -962,15 +1168,36 @@ List<MailAttachmentRef> _attachments(dynamic listValue, dynamic flag) {
   return const <MailAttachmentRef>[];
 }
 
+/// Prefer `toUserIds`/`ccUserIds`/`bccUserIds` (compose save keys), fall back
+/// to `to`/`cc`/`bcc`. Supports plain strings and recipient map objects.
+List<String> _recipientIds(
+  Map<String, dynamic> json, {
+  required String primaryKey,
+  required String fallbackKey,
+}) {
+  final List<String> primary = _stringList(json[primaryKey]);
+  if (primary.isNotEmpty) {
+    return primary;
+  }
+  return _stringList(json[fallbackKey]);
+}
+
 List<String> _stringList(dynamic value) {
   if (value == null) {
     return const <String>[];
   }
   if (value is List) {
     return value
-        .map((dynamic e) => e.toString().trim())
+        .map(_recipientToken)
         .where((String s) => s.isNotEmpty)
         .toList(growable: false);
+  }
+  if (value is Map) {
+    final String fromMap = _recipientToken(value);
+    if (fromMap.isNotEmpty) {
+      return <String>[fromMap];
+    }
+    return const <String>[];
   }
   final String single = value.toString().trim();
   if (single.isEmpty) {
@@ -981,6 +1208,28 @@ List<String> _stringList(dynamic value) {
       .map((String s) => s.trim())
       .where((String s) => s.isNotEmpty)
       .toList(growable: false);
+}
+
+String _recipientToken(dynamic value) {
+  if (value == null) {
+    return '';
+  }
+  if (value is Map) {
+    final Map<Object?, Object?> map = value;
+    final dynamic raw =
+        map['userId'] ??
+        map['user_id'] ??
+        map['id'] ??
+        map['emailId'] ??
+        map['email_id'] ??
+        map['email'] ??
+        map['username'] ??
+        map['user_name'] ??
+        map['userName'] ??
+        map['name'];
+    return raw == null ? '' : raw.toString().trim();
+  }
+  return value.toString().trim();
 }
 
 bool _bool(dynamic value) {
@@ -1011,15 +1260,16 @@ Iterable<Map<String, dynamic>> _maps(dynamic data) sync* {
   }
   dynamic list = normalized is Map
       ? (normalized['items'] ??
-          normalized['data'] ??
-          normalized['mails'] ??
-          normalized['aaData'] ??
-          normalized['content'] ??
-          normalized)
+            normalized['data'] ??
+            normalized['mails'] ??
+            normalized['aaData'] ??
+            normalized['content'] ??
+            normalized)
       : normalized;
   if (list is Map) {
     final Map<dynamic, dynamic> map = list;
-    list = map['messages'] ??
+    list =
+        map['messages'] ??
         map['items'] ??
         map['mails'] ??
         map['content'] ??
@@ -1115,33 +1365,198 @@ MailDashboardData parseMailDashboard(dynamic data) {
 List<RepositoryItem> parseRepositoryItems(dynamic data) {
   final List<RepositoryItem> out = <RepositoryItem>[];
   for (final Map<String, dynamic> json in _maps(data)) {
-    final int id = _int(json['id']) ?? 0;
+    final RepositoryItem? item = _repositoryItemFromMap(json);
+    if (item != null) {
+      out.add(item);
+    }
+  }
+  return out;
+}
+
+/// Mail attachment rows from `/api/documents/repository/mail/{direction}`.
+///
+/// The API returns a **flat** file list. Web groups by `mailId` + `createdAt`
+/// date into nested folders; use [groupRepositoryMailAttachments] /
+/// [filterRepositoryMailAttachments] for that UI.
+List<RepositoryItem> parseRepositoryMailAttachments(
+  dynamic data, {
+  required String direction,
+}) {
+  final List<RepositoryItem> out = <RepositoryItem>[];
+  for (final Map<String, dynamic> json in _maps(data)) {
+    final int id =
+        _int(json['id']) ??
+        _int(json['attachmentId']) ??
+        _int(json['attachment_id']) ??
+        0;
     if (id == 0) {
       continue;
     }
+    final String fileName = _display(
+      json['fileName'] ?? json['file_name'] ?? json['documentName'],
+    );
+    final int? mailId = _int(json['mailId'] ?? json['mail_id']);
+    final String? referenceId = _nullableText(
+      json['referenceId'] ?? json['reference_id'],
+    );
+    final String mailDate = mailAttachmentDateLabel(
+      json['createdAt'] ?? json['created_at'],
+    );
     out.add(
       RepositoryItem(
         id: id,
-        documentName: _display(json['documentName']),
-        fileName: _nullableText(json['fileName']),
-        filePath: _nullableText(json['filePath']),
-        category: _display(json['category']),
-        parentId: _int(json['parentId']),
-        isFolder: _bool(json['isFolder']),
-        fileSize: _int(json['fileSize']),
-        mimeType: _nullableText(json['mimeType']),
+        documentName: fileName.isEmpty ? 'Attachment $id' : fileName,
+        fileName: _nullableText(json['fileName'] ?? json['file_name']),
+        filePath: _nullableText(json['filePath'] ?? json['file_path']),
+        category: _display(json['category']).isEmpty
+            ? 'Mail Attachments'
+            : _display(json['category']),
+        parentId: _int(json['parentId'] ?? json['parent_id']),
+        isFolder: false,
+        fileSize: _int(json['fileSize'] ?? json['file_size']),
+        mimeType: _nullableText(
+          json['mimeType'] ?? json['mime_type'] ?? json['fileType'],
+        ),
+        isMailAttachment: true,
+        mailDirection: direction,
+        mailId: mailId,
+        mailDate: mailDate,
+        referenceId: referenceId,
       ),
     );
   }
   return out;
 }
 
+/// Formats attachment `createdAt` the same way as web My Repository (`fe`).
+String mailAttachmentDateLabel(dynamic createdAt) {
+  if (createdAt == null) {
+    return 'unknown-date';
+  }
+  if (createdAt is List && createdAt.length >= 3) {
+    final String y = createdAt[0].toString();
+    final String m = createdAt[1].toString().padLeft(2, '0');
+    final String d = createdAt[2].toString().padLeft(2, '0');
+    return '$y-$m-$d';
+  }
+  final Match? match = RegExp(
+    r'^(\d{4})-(\d{2})-(\d{2})',
+  ).firstMatch(createdAt.toString());
+  if (match != null) {
+    return '${match.group(1)}-${match.group(2)}-${match.group(3)}';
+  }
+  return 'unknown-date';
+}
+
+String mailAttachmentGroupFolderName({
+  required int? mailId,
+  required String? referenceId,
+  required String mailDate,
+}) {
+  final String ref = (referenceId ?? '').trim();
+  final String base = ref.isNotEmpty
+      ? ref
+      : 'Mail-${mailId == null || mailId == 0 ? '0' : mailId}';
+  return '${base}_$mailDate';
+}
+
+/// Client-side folders under Incoming/Outgoing — matches web grouping.
+List<RepositoryItem> groupRepositoryMailAttachments(
+  List<RepositoryItem> files,
+) {
+  final Map<String, RepositoryItem> groups = <String, RepositoryItem>{};
+  for (final RepositoryItem file in files) {
+    final int mailId = file.mailId ?? 0;
+    if (mailId == 0) {
+      continue;
+    }
+    final String mailDate = (file.mailDate ?? 'unknown-date').trim().isEmpty
+        ? 'unknown-date'
+        : file.mailDate!.trim();
+    final String key = '${mailId}_$mailDate';
+    if (groups.containsKey(key)) {
+      continue;
+    }
+    final String? referenceId = file.referenceId;
+    groups[key] = RepositoryItem(
+      id: 0,
+      documentName: mailAttachmentGroupFolderName(
+        mailId: mailId,
+        referenceId: referenceId,
+        mailDate: mailDate,
+      ),
+      fileName: null,
+      filePath: null,
+      category: 'Mail Attachments',
+      parentId: null,
+      isFolder: true,
+      fileSize: null,
+      mimeType: null,
+      virtualKey: RepositoryItem.mailGroupKey,
+      mailDirection: file.mailDirection,
+      mailId: mailId,
+      mailDate: mailDate,
+      referenceId: referenceId,
+    );
+  }
+  return groups.values.toList(growable: false);
+}
+
+/// Files inside one web-style mail group folder.
+List<RepositoryItem> filterRepositoryMailAttachments(
+  List<RepositoryItem> files, {
+  required int mailId,
+  required String mailDate,
+}) {
+  final String date = mailDate.trim().isEmpty
+      ? 'unknown-date'
+      : mailDate.trim();
+  return files
+      .where(
+        (RepositoryItem file) =>
+            file.mailId == mailId && (file.mailDate ?? 'unknown-date') == date,
+      )
+      .toList(growable: false);
+}
+
 RepositoryItem? parseRepositoryItem(dynamic data) {
-  if (data is! Map) {
+  if (data is Map<String, dynamic>) {
+    return _repositoryItemFromMap(data);
+  }
+  if (data is Map) {
+    return _repositoryItemFromMap(Map<String, dynamic>.from(data));
+  }
+  return null;
+}
+
+RepositoryItem? _repositoryItemFromMap(Map<String, dynamic> json) {
+  final dynamic nested = json['data'];
+  final Map<String, dynamic> source = nested is Map<String, dynamic>
+      ? nested
+      : nested is Map
+      ? Map<String, dynamic>.from(nested)
+      : json;
+  final int id =
+      _int(source['id']) ??
+      _int(source['documentId']) ??
+      _int(source['document_id']) ??
+      0;
+  if (id == 0) {
     return null;
   }
-  final List<RepositoryItem> items = parseRepositoryItems(<dynamic>[data]);
-  return items.isEmpty ? null : items.first;
+  return RepositoryItem(
+    id: id,
+    documentName: _display(
+      source['documentName'] ?? source['document_name'] ?? source['name'],
+    ),
+    fileName: _nullableText(source['fileName'] ?? source['file_name']),
+    filePath: _nullableText(source['filePath'] ?? source['file_path']),
+    category: _display(source['category']),
+    parentId: _int(source['parentId'] ?? source['parent_id']),
+    isFolder: _bool(source['isFolder'] ?? source['is_folder']),
+    fileSize: _int(source['fileSize'] ?? source['file_size']),
+    mimeType: _nullableText(source['mimeType'] ?? source['mime_type']),
+  );
 }
 
 String _dash(String value) {

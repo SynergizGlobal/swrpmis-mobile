@@ -62,15 +62,18 @@ void main() {
   });
 
   group('work row actions', () {
-    test('Edit only while CREATED/UPDATED/RESCHEDULED/REASSIGNED, like web', () {
-      expect(rfiWorkRowEditable('CREATED'), isTrue);
-      expect(rfiWorkRowEditable('RESCHEDULED'), isTrue);
-      expect(rfiWorkRowEditable('UPDATED'), isTrue);
-      expect(rfiWorkRowEditable('REASSIGNED'), isTrue);
-      expect(rfiWorkRowEditable('CON_INSP_ONGOING'), isFalse);
-      expect(rfiWorkRowEditable('INSPECTION_DONE'), isFalse);
-      expect(rfiWorkRowEditable('AE_INSP_PENDING'), isFalse);
-    });
+    test(
+      'Edit only while CREATED/UPDATED/RESCHEDULED/REASSIGNED, like web',
+      () {
+        expect(rfiWorkRowEditable('CREATED'), isTrue);
+        expect(rfiWorkRowEditable('RESCHEDULED'), isTrue);
+        expect(rfiWorkRowEditable('UPDATED'), isTrue);
+        expect(rfiWorkRowEditable('REASSIGNED'), isTrue);
+        expect(rfiWorkRowEditable('CON_INSP_ONGOING'), isFalse);
+        expect(rfiWorkRowEditable('INSPECTION_DONE'), isFalse);
+        expect(rfiWorkRowEditable('AE_INSP_PENDING'), isFalse);
+      },
+    );
   });
 
   test('status tones follow the web badges', () {
@@ -102,5 +105,17 @@ void main() {
     expect(rfiCloseMessage(<String, dynamic>{'message': 'Done'}), 'Done');
     expect(rfiCloseMessage(null), rfiCloseDefaultMessage);
     expect(rfiCloseMessage(''), rfiCloseDefaultMessage);
+  });
+
+  test('reopen path and plain-text message', () {
+    expect(ApiConstants.rfiReopenPath(8063), '/rfi/reopen/8063');
+    expect(ApiConstants.rfiHomeAccessPath, '/rfi/home-access');
+    expect(
+      rfiReopenMessage('RFI reopened successfully'),
+      'RFI reopened successfully',
+    );
+    expect(rfiReopenMessage(<String, dynamic>{'message': 'Done'}), 'Done');
+    expect(rfiReopenMessage(null), rfiReopenDefaultMessage);
+    expect(rfiReopenMessage(''), rfiReopenDefaultMessage);
   });
 }

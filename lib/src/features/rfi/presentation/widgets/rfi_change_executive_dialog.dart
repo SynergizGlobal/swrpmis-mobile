@@ -177,10 +177,7 @@ class _RfiChangeExecutiveDialogState
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
                   if (_error != null) ...<Widget>[
-                    Text(
-                      _error!,
-                      style: TextStyle(color: scheme.error),
-                    ),
+                    Text(_error!, style: TextStyle(color: scheme.error)),
                     const SizedBox(height: 12),
                     Align(
                       alignment: Alignment.centerLeft,
@@ -232,7 +229,9 @@ class _RfiChangeExecutiveDialogState
                   backgroundColor: scheme.primary,
                   foregroundColor: scheme.onPrimary,
                 ),
-                onPressed: _busy ? null : () => Navigator.of(context).pop(false),
+                onPressed: _busy
+                    ? null
+                    : () => Navigator.of(context).pop(false),
                 child: const Text('Cancel'),
               ),
             ),

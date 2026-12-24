@@ -62,7 +62,8 @@ class RfiAssignStructureOption {
 
   @override
   bool operator ==(Object other) {
-    return other is RfiAssignStructureOption && other.structureId == structureId;
+    return other is RfiAssignStructureOption &&
+        other.structureId == structureId;
   }
 
   @override
@@ -73,9 +74,7 @@ class RfiAssignStructureOption {
       structureId: _int(json['structureId']) ?? 0,
       structure: _text(json['structure']),
       contractId: _text(json['contractId']),
-      structureType: _text(
-        json['structureType'] ?? json['structureTypeFk'],
-      ),
+      structureType: _text(json['structureType'] ?? json['structureTypeFk']),
     );
   }
 }
@@ -223,9 +222,7 @@ List<RfiAssignExecutiveOption> parseRfiAssignExecutives(dynamic data) {
   return _dedupe(
     _maps(data, _isExecutive)
         .map(RfiAssignExecutiveOption.fromJson)
-        .where(
-          (RfiAssignExecutiveOption item) => item.userId.isNotEmpty,
-        )
+        .where((RfiAssignExecutiveOption item) => item.userId.isNotEmpty)
         .toList(growable: false),
     (RfiAssignExecutiveOption item) => item.userId,
   );

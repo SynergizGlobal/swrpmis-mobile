@@ -128,17 +128,16 @@ class WorkRfiRemoteDataSource {
     if (components.isEmpty) {
       return const <WorkRfiElementOption>[];
     }
-    final List<List<WorkRfiElementOption>> batches = await Future.wait(
-      <Future<List<WorkRfiElementOption>>>[
-        for (final WorkRfiOption component in components)
-          _fetchElementsForComponent(
-            contractId: contractId,
-            structureId: structureId,
-            structureType: structureType,
-            component: component,
-          ),
-      ],
-    );
+    final List<List<WorkRfiElementOption>> batches =
+        await Future.wait(<Future<List<WorkRfiElementOption>>>[
+          for (final WorkRfiOption component in components)
+            _fetchElementsForComponent(
+              contractId: contractId,
+              structureId: structureId,
+              structureType: structureType,
+              component: component,
+            ),
+        ]);
     final List<WorkRfiElementOption> merged = <WorkRfiElementOption>[];
     final Set<String> seen = <String>{};
     for (final List<WorkRfiElementOption> batch in batches) {
@@ -209,10 +208,7 @@ class WorkRfiRemoteDataSource {
     }
     final Response<dynamic> response = await _dio.get<dynamic>(
       ApiConstants.rfiTypeDescriptionsPath,
-      queryParameters: <String, dynamic>{
-        'activity': names,
-        'rfitype': 'WORK',
-      },
+      queryParameters: <String, dynamic>{'activity': names, 'rfitype': 'WORK'},
     );
     return parseWorkRfiDescriptions(response.data);
   }

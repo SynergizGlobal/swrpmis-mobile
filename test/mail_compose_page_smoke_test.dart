@@ -30,26 +30,24 @@ class _FakeMailDs extends MailRemoteDataSource {
   @override
   Future<List<MailComposeContract>> fetchComposeContracts(
     String projectId,
-  ) async =>
-      const <MailComposeContract>[
-        MailComposeContract(
-          contractId: 'P03CN01',
-          contractShortName: 'BGK-KUD New Line: Yadwad–Jamkhandi',
-          contractName: 'Construction of New Broad Gauge Railway Line',
-        ),
-      ];
+  ) async => const <MailComposeContract>[
+    MailComposeContract(
+      contractId: 'P03CN01',
+      contractShortName: 'BGK-KUD New Line: Yadwad–Jamkhandi',
+      contractName: 'Construction of New Broad Gauge Railway Line',
+    ),
+  ];
 
   @override
   Future<List<MailRecipient>> fetchRecipientsByContract(
     String contractShortName,
-  ) async =>
-      const <MailRecipient>[
-        MailRecipient(
-          emailId: 'saltaf.h@synergizglobal.com',
-          userId: 'PMIS_CO_036',
-          username: 'altaf con',
-        ),
-      ];
+  ) async => const <MailRecipient>[
+    MailRecipient(
+      emailId: 'saltaf.h@synergizglobal.com',
+      userId: 'PMIS_CO_036',
+      username: 'altaf con',
+    ),
+  ];
 
   @override
   Future<List<MailRecipient>> searchRecipients(String query) async {
@@ -83,25 +81,24 @@ class _FakeMailDs extends MailRemoteDataSource {
   Future<MailDraftSaveResult> saveDraft({
     required MailComposePayload payload,
     List<MailComposeAttachment> files = const <MailComposeAttachment>[],
-  }) async =>
-      const MailDraftSaveResult(
-        draftId: 99,
-        message: 'Draft saved successfully',
-      );
+    int? draftId,
+  }) async => const MailDraftSaveResult(
+    draftId: 99,
+    message: 'Draft saved successfully',
+  );
 
   @override
-  Future<MailDashboardData> fetchDashboard() async =>
-      const MailDashboardData(
-        summary: MailDashboardSummary(
-          totalMail: 0,
-          replyRequired: 0,
-          replied: 0,
-          pendingToReply: 0,
-          pendingWithOthers: 0,
-          overdueMails: 0,
-        ),
-        rows: <MailCorrespondenceRow>[],
-      );
+  Future<MailDashboardData> fetchDashboard() async => const MailDashboardData(
+    summary: MailDashboardSummary(
+      totalMail: 0,
+      replyRequired: 0,
+      replied: 0,
+      pendingToReply: 0,
+      pendingWithOthers: 0,
+      overdueMails: 0,
+    ),
+    rows: <MailCorrespondenceRow>[],
+  );
 
   @override
   Future<List<MailMessage>> fetchInbox() async => const <MailMessage>[];
@@ -151,8 +148,8 @@ void main() {
     expect(
       errors.where(
         (FlutterErrorDetails e) => e.exceptionAsString().contains(
-              'BoxConstraints forces an infinite width',
-            ),
+          'BoxConstraints forces an infinite width',
+        ),
       ),
       isEmpty,
       reason: 'FilledButton in Row must hug width under AppTheme',
@@ -247,18 +244,13 @@ void main() {
     await tester.ensureVisible(contractDropdown);
     await tester.tap(contractDropdown);
     await tester.pumpAndSettle();
-    await tester.tap(
-      find.text('BGK-KUD New Line: Yadwad–Jamkhandi').last,
-    );
+    await tester.tap(find.text('BGK-KUD New Line: Yadwad–Jamkhandi').last);
     await tester.pumpAndSettle();
 
-    final Finder toField = find
-        .byWidgetPredicate((Widget w) {
-          return w is TextField &&
-              (w.decoration?.hintText?.contains('Enter name or email') ??
-                  false);
-        })
-        .first;
+    final Finder toField = find.byWidgetPredicate((Widget w) {
+      return w is TextField &&
+          (w.decoration?.hintText?.contains('Enter name or email') ?? false);
+    }).first;
     await tester.ensureVisible(toField);
     await tester.tap(toField);
     await tester.pumpAndSettle();

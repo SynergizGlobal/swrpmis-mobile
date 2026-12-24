@@ -25,10 +25,15 @@ Future<RfiValidationReportPdfResult> buildRfiValidationReportPdfBytes({
   required RfiLogRemoteDataSource logSource,
   required String baseUrl,
   required String longRfiId,
+  required String validationId,
   RfiValidationReport? report,
 }) async {
   final RfiValidationReport resolved =
-      report ?? await validationSource.fetchReportDetail(longRfiId);
+      report ??
+      await validationSource.fetchReportDetail(
+        longRfiId: longRfiId,
+        validationId: validationId,
+      );
   final Uint8List? logo = await logSource.loadLogo(baseUrl);
 
   final Map<String, Uint8List> images = <String, Uint8List>{};
@@ -143,6 +148,7 @@ Future<void> downloadRfiValidationReportPdf({
   required RfiLogRemoteDataSource logSource,
   required String baseUrl,
   required String longRfiId,
+  required String validationId,
   RfiValidationReport? report,
   Rect? sharePositionOrigin,
 }) async {
@@ -152,6 +158,7 @@ Future<void> downloadRfiValidationReportPdf({
         logSource: logSource,
         baseUrl: baseUrl,
         longRfiId: longRfiId,
+        validationId: validationId,
         report: report,
       );
   await shareRfiLogFile(

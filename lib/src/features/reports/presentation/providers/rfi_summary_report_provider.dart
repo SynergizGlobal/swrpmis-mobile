@@ -67,7 +67,15 @@ class RfiSummaryReportState {
 
   ContractDetailOption? get selectedProject => _find(projects, projectId);
   ContractDetailOption? get selectedContract => _find(contracts, contractId);
-  ContractDetailOption? get selectedCategory => _find(categories, categoryId);
+  ContractDetailOption? get selectedCategory {
+    if (isRfiSummaryAllCategories(categoryId)) {
+      return const ContractDetailOption(
+        id: rfiSummaryAllCategoriesId,
+        label: rfiSummaryAllCategoriesLabel,
+      );
+    }
+    return _find(categories, categoryId);
+  }
 
   String? get fromDateLabel =>
       fromDate == null ? null : displayDateFormat.format(fromDate!);
@@ -77,9 +85,13 @@ class RfiSummaryReportState {
   bool get canDownload =>
       projectId.trim().isNotEmpty &&
       contractId.trim().isNotEmpty &&
-      categoryId.trim().isNotEmpty;
+      !loadingCategories &&
+      !loadingDateRange;
 
-  bool get showSingleCategoryNote => categories.length == 1;
+  List<ContractDetailOption> get categoriesForPicker =>
+      rfiSummaryCategoriesWithAll(categories);
+
+  bool get showDateFilters => contractId.trim().isNotEmpty;
 
   String get dateRangeHint => dateRange?.hintLabel ?? '';
 
@@ -233,28 +245,15 @@ class RfiSummaryReportController extends StateNotifier<RfiSummaryReportState> {
     if (next.isEmpty || state.projectId.isEmpty) {
       return;
     }
-    await _loadCategories(projectId: state.projectId, contractId: next);
+    await _loadCategoriesAndDateRange(
+      projectId: state.projectId,
+      contractId: next,
+    );
   }
 
   Future<void> setCategory(String? id) async {
-    final String next = id?.trim() ?? '';
-    _dateRangeRequestId++;
-    state = state.copyWith(
-      categoryId: next,
-      clearFromDate: true,
-      clearToDate: true,
-      clearDateRange: true,
-      loadingDateRange: false,
-      clearError: true,
-    );
-    if (next.isEmpty || state.projectId.isEmpty || state.contractId.isEmpty) {
-      return;
-    }
-    await _loadDateRange(
-      projectId: state.projectId,
-      contractId: state.contractId,
-      rfiCategory: next,
-    );
+    final String next = id?.trim() ?? rfiSummaryAllCategoriesId;
+    state = state.copyWith(categoryId: next, clearError: true);
   }
 
   void setFromDate(DateTime? date) {
@@ -282,9 +281,41 @@ class RfiSummaryReportController extends StateNotifier<RfiSummaryReportState> {
   }
 
   Future<({Uint8List bytes, String fileName})> downloadExcel() async {
+    return _downloadReport(
+      (RfiSummaryReportRemoteDataSource source, _ReportDownloadArgs args) =>
+          source.downloadExcel(
+            projectId: args.projectId,
+            contractId: args.contractId,
+            categoryId: args.categoryId,
+            dateFrom: args.dateFrom,
+            dateTo: args.dateTo,
+          ),
+    );
+  }
+
+  Future<({Uint8List bytes, String fileName})> downloadPdf() async {
+    return _downloadReport(
+      (RfiSummaryReportRemoteDataSource source, _ReportDownloadArgs args) =>
+          source.downloadPdf(
+            projectId: args.projectId,
+            contractId: args.contractId,
+            categoryId: args.categoryId,
+            dateFrom: args.dateFrom,
+            dateTo: args.dateTo,
+          ),
+    );
+  }
+
+  Future<({Uint8List bytes, String fileName})> _downloadReport(
+    Future<({Uint8List bytes, String fileName})> Function(
+      RfiSummaryReportRemoteDataSource source,
+      _ReportDownloadArgs args,
+    )
+    fetch,
+  ) async {
     if (!state.canDownload) {
       throw StateError(
-        'Please select Project, Contract, and RFI Category before downloading.',
+        'Please select Project and Contract before downloading.',
       );
     }
     final String? rangeError = state.dateRangeError;
@@ -293,18 +324,23 @@ class RfiSummaryReportController extends StateNotifier<RfiSummaryReportState> {
     }
     state = state.copyWith(downloading: true, clearError: true);
     try {
-      final ({Uint8List bytes, String fileName}) file = await _source
-          .downloadExcel(
-            projectId: state.projectId,
-            contractId: state.contractId,
-            rfiCategory: state.categoryId,
-            from: state.fromDate == null
-                ? null
-                : RfiSummaryReportState.apiDateFormat.format(state.fromDate!),
-            to: state.toDate == null
-                ? null
-                : RfiSummaryReportState.apiDateFormat.format(state.toDate!),
-          );
+      final _ReportDownloadArgs args = _ReportDownloadArgs(
+        projectId: state.projectId,
+        contractId: state.contractId,
+        categoryId: state.categoryId.isEmpty
+            ? rfiSummaryAllCategoriesId
+            : state.categoryId,
+        dateFrom: state.fromDate == null
+            ? null
+            : RfiSummaryReportState.apiDateFormat.format(state.fromDate!),
+        dateTo: state.toDate == null
+            ? null
+            : RfiSummaryReportState.apiDateFormat.format(state.toDate!),
+      );
+      final ({Uint8List bytes, String fileName}) file = await fetch(
+        _source,
+        args,
+      );
       state = state.copyWith(downloading: false, clearError: true);
       return file;
     } on Object catch (error) {
@@ -340,65 +376,65 @@ class RfiSummaryReportController extends StateNotifier<RfiSummaryReportState> {
     }
   }
 
-  Future<void> _loadCategories({
+  Future<void> _loadCategoriesAndDateRange({
     required String projectId,
     required String contractId,
   }) async {
-    final int requestId = ++_categoriesRequestId;
-    state = state.copyWith(loadingCategories: true, clearError: true);
+    final int categoriesRequestId = ++_categoriesRequestId;
+    final int dateRangeRequestId = ++_dateRangeRequestId;
+    state = state.copyWith(
+      loadingCategories: true,
+      loadingDateRange: true,
+      clearError: true,
+    );
     try {
-      final List<ContractDetailOption> categories = await _source
-          .fetchCategories(projectId: projectId, contractId: contractId);
-      if (requestId != _categoriesRequestId) {
+      final List<Object> results = await Future.wait<Object>(
+        <Future<Object>>[
+          _source.fetchCategories(projectId: projectId, contractId: contractId),
+          _source.fetchDateRange(projectId: projectId, contractId: contractId),
+        ],
+      );
+      if (categoriesRequestId != _categoriesRequestId ||
+          dateRangeRequestId != _dateRangeRequestId) {
         return;
       }
       state = state.copyWith(
-        categories: categories,
+        categories: results[0] as List<ContractDetailOption>,
+        categoryId: rfiSummaryAllCategoriesId,
+        dateRange: results[1] as RfiSummaryDateRange,
         loadingCategories: false,
+        loadingDateRange: false,
         clearError: true,
       );
     } on Object catch (error) {
-      if (requestId != _categoriesRequestId) {
+      if (categoriesRequestId != _categoriesRequestId ||
+          dateRangeRequestId != _dateRangeRequestId) {
         return;
       }
       state = state.copyWith(
         categories: const <ContractDetailOption>[],
-        loadingCategories: false,
-        error: error,
-      );
-    }
-  }
-
-  Future<void> _loadDateRange({
-    required String projectId,
-    required String contractId,
-    required String rfiCategory,
-  }) async {
-    final int requestId = ++_dateRangeRequestId;
-    state = state.copyWith(loadingDateRange: true, clearError: true);
-    try {
-      final RfiSummaryDateRange range = await _source.fetchDateRange(
-        projectId: projectId,
-        contractId: contractId,
-        rfiCategory: rfiCategory,
-      );
-      if (requestId != _dateRangeRequestId) {
-        return;
-      }
-      state = state.copyWith(
-        dateRange: range,
-        loadingDateRange: false,
-        clearError: true,
-      );
-    } on Object catch (error) {
-      if (requestId != _dateRangeRequestId) {
-        return;
-      }
-      state = state.copyWith(
+        categoryId: '',
         clearDateRange: true,
+        loadingCategories: false,
         loadingDateRange: false,
         error: error,
       );
     }
   }
+}
+
+class _ReportDownloadArgs {
+  const _ReportDownloadArgs({
+    required this.projectId,
+    required this.contractId,
+    required this.categoryId,
+    this.dateFrom,
+    this.dateTo,
+  });
+
+  final String projectId;
+  final String contractId;
+  final String categoryId;
+  final String? dateFrom;
+  final String? dateTo;
 }

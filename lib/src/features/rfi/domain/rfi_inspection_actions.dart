@@ -11,6 +11,7 @@ enum RfiInspectionAction {
   submit('Submit', 'Submit'),
   sendForValidation('Send for Validation', 'Validation'),
   closeRfi('Close RFI', 'Close RFI'),
+  reopenRfi('Reopen RFI', 'Reopen RFI'),
   deleteRfi('Delete RFI', 'Delete RFI'),
   changeExecutive('Change Executive', 'Change executive');
 
@@ -35,8 +36,7 @@ List<RfiInspectionAction> rfiInspectionActions({
   final bool allowStart = !alreadyInspectedByAe;
   if (allowStart &&
       role.canStartInspection(status) &&
-      (!engineerSide ||
-          rfiEngineerInspectionStatuses.contains(normalized)) &&
+      (!engineerSide || rfiEngineerInspectionStatuses.contains(normalized)) &&
       inspectionStartEnabled(role: role, row: row, now: clock)) {
     actions
       ..add(RfiInspectionAction.startOnline)
@@ -61,6 +61,13 @@ List<RfiInspectionAction> rfiInspectionActions({
   }
   if (role.canRejectOrClose(status)) {
     actions.add(RfiInspectionAction.closeRfi);
+  }
+  if (role.canReopenRfi(
+    status: status,
+    rfiCategory: row.rfiCategory,
+    isRfiRequired: row.isRfiRequired,
+  )) {
+    actions.add(RfiInspectionAction.reopenRfi);
   }
   if (role.canDeleteRfi(status)) {
     actions.add(RfiInspectionAction.deleteRfi);

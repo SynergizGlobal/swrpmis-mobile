@@ -32,6 +32,9 @@ const Map<String, String> _updateFormAliases = <String, String>{
   'p6newdata': 'forms-p6',
   'p6-new-data': 'forms-p6',
   'p6': 'forms-p6',
+  'activityregister': 'forms-activity-register',
+  'activity-register': 'forms-activity-register',
+  'activityregistermobile': 'forms-activity-register',
   'materialreceipts': 'forms-quality',
   'material-receipts': 'forms-quality',
 };
@@ -92,8 +95,7 @@ String? updateFormRouteName(FormMenuNode node) {
     )) {
       return module.routeName;
     }
-    if (name.isNotEmpty &&
-        (name == title || compactName == compactTitle)) {
+    if (name.isNotEmpty && (name == title || compactName == compactTitle)) {
       return module.routeName;
     }
   }

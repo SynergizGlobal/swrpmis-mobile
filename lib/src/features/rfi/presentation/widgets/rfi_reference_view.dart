@@ -1185,9 +1185,7 @@ class _RfiReferenceViewState extends ConsumerState<RfiReferenceView> {
           value: categoryChosen && _enclosureIds.isNotEmpty
               ? _enclosureSummary()
               : null,
-          placeholder: categoryChosen
-              ? 'Select'
-              : 'Select category first',
+          placeholder: categoryChosen ? 'Select' : 'Select category first',
           enabled: !_busy && namesReady,
           onTap: _pickDescriptionEnclosures,
         ),

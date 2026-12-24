@@ -69,6 +69,27 @@ class RfiRemoteDataSource {
     return rfiCloseMessage(response.data);
   }
 
+  /// Reopens a closed RFI. Empty POST to `/rfi/reopen/{id}`; returns the
+  /// server's plain-text / JSON message, or a default when it sends none.
+  Future<String> reopenRfi({required int id}) async {
+    final Response<dynamic> response = await _dio.post<dynamic>(
+      ApiConstants.rfiReopenPath(id),
+    );
+    return rfiReopenMessage(response.data);
+  }
+
+  /// GET `/rfi/reopen-access` → `{canReopen: true}`. False on any other shape.
+  Future<bool> fetchCanReopen() async {
+    try {
+      final Response<dynamic> response = await _dio.get<dynamic>(
+        ApiConstants.rfiReopenAccessPath,
+      );
+      return rfiCanReopenAccess(response.data);
+    } on Object {
+      return false;
+    }
+  }
+
   /// People available for Change Executive on an RFI.
   Future<List<RfiAssignPersonOption>> fetchEngineerNames({
     required String rfiCategory,
@@ -137,6 +158,7 @@ class RfiRemoteDataSource {
 
 const String rfiDeleteDefaultMessage = 'RFI marked as deleted successfully!';
 const String rfiCloseDefaultMessage = 'RFI closed successfully';
+const String rfiReopenDefaultMessage = 'RFI reopened successfully';
 const String rfiAssignClientPersonDefaultMessage =
     'Executive assigned successfully.';
 
@@ -168,6 +190,47 @@ String rfiCloseMessage(dynamic data) {
     }
   }
   return rfiCloseDefaultMessage;
+}
+
+/// The reopen endpoint answers with plain text; a JSON `message` is also
+/// accepted in case the server wraps it later.
+/// Web log Reopen is shown only when `canReopen` is true.
+bool rfiCanReopenAccess(dynamic data) {
+  Object? current = data;
+  if (current is Map) {
+    final Map<String, dynamic> map = Map<String, dynamic>.from(current);
+    final Object? nested = map['data'] ?? map['result'];
+    if (nested is Map && !map.containsKey('canReopen')) {
+      current = nested;
+    }
+  }
+  if (current is Map) {
+    final Object? value = Map<String, dynamic>.from(current)['canReopen'];
+    if (value is bool) {
+      return value;
+    }
+    if (value is num) {
+      return value != 0;
+    }
+    if (value is String) {
+      final String text = value.trim().toLowerCase();
+      return text == 'true' || text == '1' || text == 'yes';
+    }
+  }
+  return false;
+}
+
+String rfiReopenMessage(dynamic data) {
+  if (data is String && data.trim().isNotEmpty) {
+    return data.trim();
+  }
+  if (data is Map) {
+    final Object? message = data['message'] ?? data['msg'];
+    if (message is String && message.trim().isNotEmpty) {
+      return message.trim();
+    }
+  }
+  return rfiReopenDefaultMessage;
 }
 
 String rfiAssignClientPersonMessage(dynamic data) {

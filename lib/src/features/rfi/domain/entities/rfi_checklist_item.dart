@@ -215,8 +215,9 @@ String rfiEnclosureStep2IncompleteMessage({
   required String enclosureName,
   required RfiEnclosureStep2Gap gap,
 }) {
-  final String name =
-      enclosureName.trim().isEmpty ? 'enclosure' : enclosureName.trim();
+  final String name = enclosureName.trim().isEmpty
+      ? 'enclosure'
+      : enclosureName.trim();
   switch (gap) {
     case RfiEnclosureStep2Gap.needsUpload:
       return 'Upload a PDF/file for "$name" before submitting '

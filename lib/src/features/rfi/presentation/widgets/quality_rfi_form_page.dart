@@ -78,16 +78,13 @@ class _QualityRfiFormPageState extends ConsumerState<QualityRfiFormPage> {
   bool get _hierarchyLocked => _locked || _editing;
   bool get _typeLocked => _locked || _editing;
   bool get _representativeLocked =>
-      _locked ||
-      (_editing && !qualityRfiActionUnlocksRepresentative(_action));
+      _locked || (_editing && !qualityRfiActionUnlocksRepresentative(_action));
   bool get _scheduleLocked =>
       _locked || (_editing && !qualityRfiActionUnlocksSchedule(_action));
   bool get _descriptionsLocked =>
-      _locked ||
-      (_editing && !qualityRfiActionUnlocksDescriptions(_action));
+      _locked || (_editing && !qualityRfiActionUnlocksDescriptions(_action));
   bool get _descriptionTextLocked =>
-      _locked ||
-      (_editing && !qualityRfiActionUnlocksDescriptionText(_action));
+      _locked || (_editing && !qualityRfiActionUnlocksDescriptionText(_action));
 
   bool get _busy =>
       !_ready ||
@@ -280,8 +277,8 @@ class _QualityRfiFormPageState extends ConsumerState<QualityRfiFormPage> {
   }
 
   void _ensureStructureOption(QualityRfiDetail detail) {
-    final String label = detail.structure.isNotEmpty &&
-            detail.structure != _structureId
+    final String label =
+        detail.structure.isNotEmpty && detail.structure != _structureId
         ? detail.structure
         : _structureId;
     _structures = _ensureOption(_structures, _structureId, label);
@@ -312,8 +309,9 @@ class _QualityRfiFormPageState extends ConsumerState<QualityRfiFormPage> {
       _loadingContracts = true;
     });
     try {
-      final List<QualityRfiOption> contracts =
-          await _source.fetchContracts(projectId);
+      final List<QualityRfiOption> contracts = await _source.fetchContracts(
+        projectId,
+      );
       if (!mounted || ticket != _contractTicket || projectId != _projectId) {
         return;
       }
@@ -418,8 +416,9 @@ class _QualityRfiFormPageState extends ConsumerState<QualityRfiFormPage> {
 
   Future<void> _onDescriptionsChanged(List<QualityRfiOption> selected) async {
     setState(() {
-      _selectedDescriptionIds =
-          selected.map((QualityRfiOption o) => o.id).toList();
+      _selectedDescriptionIds = selected
+          .map((QualityRfiOption o) => o.id)
+          .toList();
       _selectedEnclosureIds = <String>[];
       _enclosures = const <QualityRfiOption>[];
     });
@@ -441,9 +440,7 @@ class _QualityRfiFormPageState extends ConsumerState<QualityRfiFormPage> {
     setState(() => _loadingEnclosures = true);
     try {
       final List<String> labels = _rfiDescriptions
-          .where(
-            (QualityRfiOption o) => _selectedDescriptionIds.contains(o.id),
-          )
+          .where((QualityRfiOption o) => _selectedDescriptionIds.contains(o.id))
           .map((QualityRfiOption o) => o.label)
           .toList();
       final List<QualityRfiOption> enc = await _source.fetchEnclosures(labels);
@@ -454,9 +451,7 @@ class _QualityRfiFormPageState extends ConsumerState<QualityRfiFormPage> {
         _enclosures = enc;
         if (keepSelection) {
           _selectedEnclosureIds = _selectedEnclosureIds
-              .where(
-                (String id) => enc.any((QualityRfiOption o) => o.id == id),
-              )
+              .where((String id) => enc.any((QualityRfiOption o) => o.id == id))
               .toList();
         } else {
           _selectedEnclosureIds = <String>[];
@@ -918,9 +913,7 @@ class _QualityRfiFormPageState extends ConsumerState<QualityRfiFormPage> {
             const SizedBox(height: 16),
             FilledButton(
               onPressed: () => unawaited(_bootstrap()),
-              style: FilledButton.styleFrom(
-                minimumSize: const Size(120, 40),
-              ),
+              style: FilledButton.styleFrom(minimumSize: const Size(120, 40)),
               child: const Text('Retry'),
             ),
             const SizedBox(height: 8),
@@ -1032,10 +1025,9 @@ class _QualityRfiFormPageState extends ConsumerState<QualityRfiFormPage> {
           style: TextStyle(
             color: value != null
                 ? Theme.of(context).colorScheme.onSurface
-                : Theme.of(context)
-                    .colorScheme
-                    .onSurface
-                    .withValues(alpha: 0.5),
+                : Theme.of(
+                    context,
+                  ).colorScheme.onSurface.withValues(alpha: 0.5),
           ),
         ),
       ),
@@ -1060,10 +1052,9 @@ class _QualityRfiFormPageState extends ConsumerState<QualityRfiFormPage> {
           style: TextStyle(
             color: value != null
                 ? Theme.of(context).colorScheme.onSurface
-                : Theme.of(context)
-                    .colorScheme
-                    .onSurface
-                    .withValues(alpha: 0.5),
+                : Theme.of(
+                    context,
+                  ).colorScheme.onSurface.withValues(alpha: 0.5),
           ),
         ),
       ),
@@ -1085,14 +1076,14 @@ class _QualityRfiFormPageState extends ConsumerState<QualityRfiFormPage> {
           : () async {
               final List<QualityRfiOption> result =
                   await showDialog<List<QualityRfiOption>>(
-                        context: context,
-                        builder: (BuildContext ctx) {
-                          return _QualityMultiSelectDialog(
-                            options: options,
-                            selected: List<QualityRfiOption>.from(selected),
-                          );
-                        },
-                      ) ??
+                    context: context,
+                    builder: (BuildContext ctx) {
+                      return _QualityMultiSelectDialog(
+                        options: options,
+                        selected: List<QualityRfiOption>.from(selected),
+                      );
+                    },
+                  ) ??
                   selected;
               onChanged(result);
             },
@@ -1106,10 +1097,9 @@ class _QualityRfiFormPageState extends ConsumerState<QualityRfiFormPage> {
             ? Text(
                 hint,
                 style: TextStyle(
-                  color: Theme.of(context)
-                      .colorScheme
-                      .onSurface
-                      .withValues(alpha: 0.5),
+                  color: Theme.of(
+                    context,
+                  ).colorScheme.onSurface.withValues(alpha: 0.5),
                 ),
               )
             : Wrap(
@@ -1198,15 +1188,18 @@ class _QualityMultiSelectDialogState extends State<_QualityMultiSelectDialog> {
           itemCount: widget.options.length,
           itemBuilder: (BuildContext context, int index) {
             final QualityRfiOption item = widget.options[index];
-            final bool checked =
-                _selected.any((QualityRfiOption o) => o.id == item.id);
+            final bool checked = _selected.any(
+              (QualityRfiOption o) => o.id == item.id,
+            );
             return CheckboxListTile(
               value: checked,
               title: Text(item.label),
               onChanged: (bool? value) {
                 setState(() {
                   if (value == true) {
-                    if (!_selected.any((QualityRfiOption o) => o.id == item.id)) {
+                    if (!_selected.any(
+                      (QualityRfiOption o) => o.id == item.id,
+                    )) {
                       _selected.add(item);
                     }
                   } else {

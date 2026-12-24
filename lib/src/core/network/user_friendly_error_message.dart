@@ -1,5 +1,22 @@
 import 'package:dio/dio.dart';
+import 'package:swr_pmis_mobile/src/core/network/activity_register_api_path.dart';
 import 'package:swr_pmis_mobile/src/core/network/api_response_reader.dart';
+
+/// Activity Register dialogs keep the backend `message`, including on 500.
+/// 401 still uses the session-expired copy.
+String activityRegisterDialogMessage(Object error) {
+  if (error is! DioException) {
+    return error.toString();
+  }
+  final int? code = error.response?.statusCode;
+  if (code != 401) {
+    final String? fromBody = messageFromDioErrorBody(error);
+    if (fromBody != null && fromBody.isNotEmpty) {
+      return fromBody;
+    }
+  }
+  return userFriendlyErrorMessage(error);
+}
 
 String userFriendlyErrorMessage(DioException error) {
   switch (error.type) {
@@ -11,7 +28,24 @@ String userFriendlyErrorMessage(DioException error) {
       return 'No internet connection. Please check your network.';
     case DioExceptionType.badResponse:
       final int? code = error.response?.statusCode;
-      if (code == 401 || code == 403) {
+      if (code == 401) {
+        return 'Session expired. Please sign in again.';
+      }
+      if (code == 403) {
+        // Activity Register: keep backend message; other modules keep logout copy.
+        if (isActivityRegisterApiPath(error.requestOptions.path)) {
+          final String? fromBody = messageFromDioErrorBody(error);
+          if (fromBody != null && fromBody.isNotEmpty) {
+            return fromBody;
+          }
+          final dynamic data = error.response?.data;
+          if (data is Map && data['message'] != null) {
+            final String text = data['message'].toString().trim();
+            if (text.isNotEmpty) {
+              return text;
+            }
+          }
+        }
         return 'Session expired. Please sign in again.';
       }
       if (code != null && code >= 500) {

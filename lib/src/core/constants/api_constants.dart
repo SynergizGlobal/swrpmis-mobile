@@ -395,6 +395,7 @@ class ApiConstants {
   static const String rfiSummaryDateRangePath = '/api/rfi-summary/date-range';
   static const String rfiSummaryReportExcelPath =
       '/api/rfi-summary/report/excel';
+  static const String rfiSummaryReportPdfPath = '/api/rfi-summary/report/pdf';
 
   /// Reports → Issues → Pending Issues Report (formId 296 / issues-report).
   static const String pendingIssuesHodListPath =
@@ -455,6 +456,12 @@ class ApiConstants {
   /// POST (no body). Closes an RFI; server replies "RFI closed successfully".
   static String rfiClosePath(int id) => '/rfi/close/rfi/$id';
 
+  /// POST (no body). Reopens a closed RFI (`INSPECTION_DONE`).
+  static String rfiReopenPath(int id) => '/rfi/reopen/$id';
+
+  /// GET → `{ "canReopen": true|false }` — gates Reopen on the RFI log.
+  static const String rfiReopenAccessPath = '/rfi/reopen-access';
+
   /// GET `?rfiCategory=&contractId=` → people for Change Executive.
   static const String rfiEngineerNamesPath = '/rfi/engineer-names';
 
@@ -506,6 +513,34 @@ class ApiConstants {
       '/ajax/getStructureTypesInActivitiesUpdate';
   static const String activitiesUpdateStructuresPath =
       '/ajax/getNewActivitiesUpdateStructures';
+
+  /// Update Forms → Execution & Monitoring → Activity Register.
+  static const String activityRegisterPermissionsPath =
+      '/api/activity-register/permissions';
+  static const String activityRegisterContractsPath =
+      '/api/activity-register/contracts';
+  static const String activityRegisterActivitiesPath =
+      '/api/activity-register/activities';
+  static const String activityRegisterUnitsPath =
+      '/api/activity-register/units';
+
+  static String activityRegisterActivityPath(int id) =>
+      '/api/activity-register/activities/$id';
+
+  static String activityRegisterActivityRfisPath(int id) =>
+      '/api/activity-register/activities/$id/rfis';
+
+  static String activityRegisterActivityRevisionsPath(int id) =>
+      '/api/activity-register/activities/$id/revisions';
+
+  static String activityRegisterDeletePath(int id) =>
+      '/api/activity-register/activities/$id/delete';
+
+  static String activityRegisterClearableRfisPath(int id) =>
+      '/api/activity-register/activities/$id/clearable-rfis';
+
+  static String activityRegisterClearActualsPath(int id) =>
+      '/api/activity-register/activities/$id/clear-actuals';
 
   /// Legacy ajax POST used by older Work RFI / Quality lookups.
   static const String activitiesUpdateComponentsPath =
@@ -602,12 +637,39 @@ class ApiConstants {
       '/api/validation/filter-contract';
   static const String validationListPath = '/api/validation/getRfiValidations';
   static const String validationValidatePath = '/api/validation/validate';
+
+  /// GET `?validationId=` — RFI header + existing validation site images/files.
+  static const String validationGetDetailsPath = '/api/validation/get-details';
+
+  /// POST multipart: `validationId`, `rfiId`, repeated `files`.
+  static const String validationUploadSiteImgPath =
+      '/api/validation/upload-site-img';
+
+  /// POST multipart: `validationId`, `rfiId`, repeated `files`, `description`.
+  static const String validationUploadFilePath = '/api/validation/upload-file';
+
+  /// GET `?id=` → site image bytes.
+  static const String validationViewSiteImagePath =
+      '/api/validation/view-site-image';
+
+  /// GET `?id=` → supporting file bytes.
+  static const String validationViewFilePath = '/api/validation/view-file';
+
+  /// DELETE `?id=`
+  static const String validationSiteImgDeletePath =
+      '/api/validation/site-img-delete';
+
+  /// DELETE `?id=`
+  static const String validationFileDeletePath = '/api/validation/file-delete';
+
   static const String getRfiReportDetail = '/api/validation/getRfiReportDetail';
 
-  /// GET `/api/validation/getRfiReportDetail/{longRfiId}` — validation preview + PDF.
-  static String getRfiReportDetailPath(String longRfiId) {
+  /// GET `/api/validation/getRfiReportDetail/{longRfiId}/{validationId}` —
+  /// validation preview + PDF for the selected validation row.
+  static String getRfiReportDetailPath(String longRfiId, String validationId) {
     final String id = longRfiId.trim();
-    return '$getRfiReportDetail/${Uri.encodeComponent(id)}';
+    final String validation = validationId.trim();
+    return '$getRfiReportDetail/${Uri.encodeComponent(id)}/${Uri.encodeComponent(validation)}';
   }
 
   /// GET `?fileName=&dir=attachment` — attached documents for RFI report preview.
@@ -616,6 +678,9 @@ class ApiConstants {
 
   static const String rfiInspectionCountPath = '/rfi/inspection-count';
   static const String rfiStatusCountsPath = '/rfi/status-counts';
+
+  /// GET → `engineer`, `hasValidationPageAccess`, `cardAccess` for RFI Home.
+  static const String rfiHomeAccessPath = '/rfi/home-access';
   static const String rfiProjectNamesPath = '/rfi/projectNames';
   static const String rfiContractNamesPath = '/rfi/contractNames';
 
@@ -736,6 +801,12 @@ class ApiConstants {
       '/api/mail/generate-reference';
   static const String mailDraftPath = '/api/mail/draft';
 
+  /// Update an existing draft: `PUT /api/mail/draft/{id}`.
+  static String mailDraftUpdatePath(int draftId) => '/api/mail/draft/$draftId';
+
+  /// Send a new mail (no draft): `POST /api/mail/send`.
+  static const String mailSendPath = '/api/mail/send';
+
   /// Send a previously saved draft: `POST /api/mail/draft/{id}/send`.
   static String mailDraftSendPath(int draftId) =>
       '/api/mail/draft/$draftId/send';
@@ -760,6 +831,9 @@ class ApiConstants {
   /// Thread messages for preview: `GET /api/mail/{mailId}/thread`.
   static String mailThreadPath(int mailId) => '/api/mail/$mailId/thread';
 
+  /// Single mail detail (attachments, recipient names): `GET /api/mail/{mailId}`.
+  static String mailDetailPath(int mailId) => '/api/mail/$mailId';
+
   /// Mail attachment bytes for preview: `GET /api/mail/attachment/{attachmentId}`.
   static String mailAttachmentPath(int attachmentId) =>
       '/api/mail/attachment/$attachmentId';
@@ -770,6 +844,10 @@ class ApiConstants {
 
   static String documentsRepositoryFolderPath(int folderId) =>
       '/api/documents/repository/folder/$folderId';
+
+  /// Mail-linked repository attachments: `GET .../mail/incoming|outgoing`.
+  static String documentsRepositoryMailPath(String direction) =>
+      '/api/documents/repository/mail/${Uri.encodeComponent(direction.trim())}';
 
   static const String documentsRepositoryCreateFolderPath =
       '/api/documents/repository/folder';

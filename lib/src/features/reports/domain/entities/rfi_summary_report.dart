@@ -22,6 +22,73 @@ bool isRfiSummaryReport({
   return name.contains('rfi') && name.contains('summary');
 }
 
+/// Sentinel id for the web **All Categories** option (omits `rfiCategory` on download).
+const String rfiSummaryAllCategoriesId = '';
+
+const String rfiSummaryAllCategoriesLabel = 'All Categories';
+
+bool isRfiSummaryAllCategories(String? categoryId) {
+  final String id = categoryId?.trim() ?? '';
+  return id.isEmpty || id.toUpperCase() == 'ALL';
+}
+
+/// API categories plus the web **All Categories** row.
+List<ContractDetailOption> rfiSummaryCategoriesWithAll(
+  List<ContractDetailOption> fromApi,
+) {
+  final List<ContractDetailOption> api = fromApi
+      .where(
+        (ContractDetailOption o) =>
+            o.id.trim().isNotEmpty && !isRfiSummaryAllCategories(o.id),
+      )
+      .toList(growable: false);
+  return <ContractDetailOption>[
+    const ContractDetailOption(
+      id: rfiSummaryAllCategoriesId,
+      label: rfiSummaryAllCategoriesLabel,
+    ),
+    ...api,
+  ];
+}
+
+/// Query params for RFI Summary Excel/PDF download (matches web).
+Map<String, dynamic> buildRfiSummaryReportQueryParameters({
+  required String projectId,
+  required String contractId,
+  required String categoryId,
+  String? dateFrom,
+  String? dateTo,
+  int? cacheBusterMs,
+}) {
+  final Map<String, dynamic> params = <String, dynamic>{
+    'projectId': projectId.trim(),
+    'contractId': contractId.trim(),
+  };
+  if (!isRfiSummaryAllCategories(categoryId)) {
+    params['rfiCategory'] = categoryId.trim();
+  }
+  final String? from = _optionalQueryDate(dateFrom);
+  final String? to = _optionalQueryDate(dateTo);
+  if (from != null) {
+    params['dateFrom'] = from;
+  }
+  if (to != null) {
+    params['dateTo'] = to;
+  }
+  if (cacheBusterMs != null) {
+    params['_t'] = cacheBusterMs;
+  }
+  return params;
+}
+
+String? _optionalQueryDate(String? raw) {
+  final String text = raw?.trim() ?? '';
+  if (text.isEmpty) {
+    return null;
+  }
+  return text;
+}
+
 /// Options from RFI Summary dropdown APIs (`{value,label}`).
 /// Accepts a bare list, a single object, or a common data envelope.
 List<ContractDetailOption> parseRfiSummaryOptions(Object? data) {

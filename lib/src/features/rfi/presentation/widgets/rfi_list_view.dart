@@ -20,6 +20,7 @@ import 'package:swr_pmis_mobile/src/features/rfi/domain/rfi_list_actions.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/rfi_list_kind.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/rfi_permissions.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/rfi_user_role.dart';
+import 'package:swr_pmis_mobile/src/features/rfi/presentation/providers/rfi_dashboard_provider.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/presentation/providers/rfi_providers.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/presentation/rfi_inspection_start.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/presentation/widgets/rfi_change_executive_dialog.dart';
@@ -144,6 +145,8 @@ class _RfiListViewState extends ConsumerState<RfiListView> {
         await _startInspection(item, offline: false);
       case RfiListRowAction.closeRfi:
         await _onClose(item);
+      case RfiListRowAction.reopenRfi:
+        await _onReopen(item);
       case RfiListRowAction.uploadAttachments:
       case RfiListRowAction.uploadTestResults:
         await AppDialog.show(
@@ -197,7 +200,10 @@ class _RfiListViewState extends ConsumerState<RfiListView> {
     _reload();
   }
 
-  Future<void> _startInspection(RfiListItem item, {required bool offline}) async {
+  Future<void> _startInspection(
+    RfiListItem item, {
+    required bool offline,
+  }) async {
     final RfiListItem withCategory = item.rfiCategory.trim().isEmpty
         ? RfiListItem(
             id: item.id,
@@ -449,9 +455,7 @@ class _RfiListViewState extends ConsumerState<RfiListView> {
     final bool confirmed = await AppDialog.confirm(
       context,
       title: 'Close RFI',
-      message: code.isEmpty
-          ? 'Close this RFI?'
-          : 'Close RFI $code?',
+      message: code.isEmpty ? 'Close this RFI?' : 'Close RFI $code?',
       primaryLabel: 'Confirm',
     );
     if (!confirmed || !mounted) {
@@ -466,6 +470,7 @@ class _RfiListViewState extends ConsumerState<RfiListView> {
         return;
       }
       ref.invalidate(rfiListProvider(widget.kind));
+      ref.invalidate(rfiDashboardProvider);
       await AppDialog.show(
         context,
         variant: AppDialogVariant.success,
@@ -480,6 +485,66 @@ class _RfiListViewState extends ConsumerState<RfiListView> {
         context,
         variant: AppDialogVariant.error,
         title: 'Close failed',
+        message: error is DioException
+            ? userFriendlyErrorMessage(error)
+            : error.toString(),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _closing = false);
+      }
+    }
+  }
+
+  /// Confirm, then `POST /rfi/reopen/{id}` (numeric [RfiListItem.id]).
+  Future<void> _onReopen(RfiListItem item) async {
+    final int? id = item.id;
+    if (id == null) {
+      await AppDialog.show(
+        context,
+        variant: AppDialogVariant.error,
+        title: 'Reopen RFI',
+        message: 'This RFI cannot be reopened.',
+      );
+      return;
+    }
+    if (_closing) {
+      return;
+    }
+    final String code = item.rfiId.trim();
+    final bool confirmed = await AppDialog.confirm(
+      context,
+      title: 'Reopen RFI',
+      message: code.isEmpty ? 'Reopen this RFI?' : 'Reopen RFI $code?',
+      primaryLabel: 'Confirm',
+    );
+    if (!confirmed || !mounted) {
+      return;
+    }
+    setState(() => _closing = true);
+    try {
+      final String message = await ref
+          .read(rfiRemoteDataSourceProvider)
+          .reopenRfi(id: id);
+      if (!mounted) {
+        return;
+      }
+      ref.invalidate(rfiListProvider(widget.kind));
+      ref.invalidate(rfiDashboardProvider);
+      await AppDialog.show(
+        context,
+        variant: AppDialogVariant.success,
+        title: 'Reopened',
+        message: message,
+      );
+    } on Object catch (error) {
+      if (!mounted) {
+        return;
+      }
+      await AppDialog.show(
+        context,
+        variant: AppDialogVariant.error,
+        title: 'Reopen failed',
         message: error is DioException
             ? userFriendlyErrorMessage(error)
             : error.toString(),

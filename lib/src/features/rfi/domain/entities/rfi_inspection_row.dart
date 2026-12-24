@@ -23,6 +23,7 @@ class RfiInspectionRow {
     required this.status,
     required this.inspectionStatus,
     required this.action,
+    this.isRfiRequired = '',
   });
 
   final int? id;
@@ -46,6 +47,7 @@ class RfiInspectionRow {
   final String status;
   final String inspectionStatus;
   final String action;
+  final String isRfiRequired;
 
   bool get hasQty => totalQty != null;
 
@@ -96,6 +98,7 @@ class RfiInspectionRow {
       rfiDescription: description,
       measurementType: measurementType,
       inspectionQty: qtyText,
+      isRfiRequired: isRfiRequired,
     );
   }
 
@@ -123,6 +126,9 @@ class RfiInspectionRow {
       status: _text(json['status']),
       inspectionStatus: _text(json['inspectionStatus']),
       action: _text(json['action']),
+      isRfiRequired: _text(
+        json['isRfiRequired'] ?? json['rfiRequired'] ?? json['is_rfi_required'],
+      ),
     );
   }
 }

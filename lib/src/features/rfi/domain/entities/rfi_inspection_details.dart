@@ -23,9 +23,9 @@ class RfiInspectionDetails {
     final Map<String, dynamic> rfiJson = _map(json['rfi']) ?? json;
     return RfiInspectionDetails(
       rfi: RfiInspectionDetailRfi.fromJson(rfiJson),
-      enclosures: _listMaps(json['enclosures'])
-          .map(RfiInspectionEnclosure.fromJson)
-          .toList(growable: false),
+      enclosures: _listMaps(
+        json['enclosures'],
+      ).map(RfiInspectionEnclosure.fromJson).toList(growable: false),
       measurements: _parseMeasurements(json['measurements']),
       attachments: _listMaps(json['attachments']),
       materialDetails: _listMaps(json['materialDetails']),
@@ -194,8 +194,7 @@ class RfiInspectionEnclosure {
   final int? enclosureUploadedFileId;
   final String enclosureUploadedFile;
 
-  bool get hasUploadAction =>
-      action.toLowerCase().contains('upload');
+  bool get hasUploadAction => action.toLowerCase().contains('upload');
 
   bool get hasOpenAction => action.toLowerCase().contains('open');
 
@@ -312,8 +311,9 @@ List<RfiInspectionMeasurement> _parseMeasurements(Object? value) {
     return value
         .whereType<Map>()
         .map(
-          (Map<dynamic, dynamic> item) =>
-              RfiInspectionMeasurement.fromJson(Map<String, dynamic>.from(item)),
+          (Map<dynamic, dynamic> item) => RfiInspectionMeasurement.fromJson(
+            Map<String, dynamic>.from(item),
+          ),
         )
         .toList(growable: false);
   }
@@ -332,7 +332,9 @@ List<RfiSupportingDocument> _supportingDocs(Object? value) {
         .split(',')
         .map((String part) => part.trim())
         .where((String part) => part.isNotEmpty)
-        .map((String path) => RfiSupportingDocument(path: path, description: ''))
+        .map(
+          (String path) => RfiSupportingDocument(path: path, description: ''),
+        )
         .toList(growable: false);
   }
   if (value is! List) {

@@ -10,8 +10,7 @@ class RfiStoredFile {
     if (lower.startsWith('http://') || lower.startsWith('https://')) {
       return false;
     }
-    return value.contains(':\\') ||
-        RegExp(r'^[A-Za-z]:[\\/]').hasMatch(value);
+    return value.contains(':\\') || RegExp(r'^[A-Za-z]:[\\/]').hasMatch(value);
   }
 
   static bool isHttpUrl(String? raw) {

@@ -3,12 +3,7 @@ import 'package:intl/intl.dart';
 import 'package:swr_pmis_mobile/src/features/mail/domain/mail_list.dart';
 import 'package:swr_pmis_mobile/src/features/mail/domain/mail_thread.dart';
 
-enum MailComposeMode {
-  compose,
-  reply,
-  replyAll,
-  forward,
-}
+enum MailComposeMode { compose, reply, replyAll, forward }
 
 @immutable
 class MailComposeProject {
@@ -97,11 +92,7 @@ class MailRecipient {
 
 @immutable
 class MailComposeAttachment {
-  const MailComposeAttachment({
-    required this.name,
-    this.path,
-    this.bytes,
-  });
+  const MailComposeAttachment({required this.name, this.path, this.bytes});
 
   final String name;
   final String? path;
@@ -110,10 +101,7 @@ class MailComposeAttachment {
 
 @immutable
 class MailDraftSaveResult {
-  const MailDraftSaveResult({
-    required this.message,
-    this.draftId,
-  });
+  const MailDraftSaveResult({required this.message, this.draftId});
 
   final int? draftId;
   final String message;
@@ -240,6 +228,74 @@ class MailComposeInitialData {
   final List<String> tags;
 }
 
+/// Pairs recipient user ids with parallel display-name lists from mail detail.
+List<MailRecipient> mailRecipientsFromIdsAndNames({
+  required List<String> ids,
+  List<String> names = const <String>[],
+}) {
+  final List<MailRecipient> out = <MailRecipient>[];
+  final Set<String> seen = <String>{};
+  for (int i = 0; i < ids.length; i++) {
+    final String id = ids[i].trim();
+    if (id.isEmpty || !seen.add(id.toLowerCase())) {
+      continue;
+    }
+    final String name = i < names.length ? names[i].trim() : '';
+    out.add(
+      MailRecipient(
+        userId: id,
+        username: name.isNotEmpty ? name : id,
+        emailId: '',
+      ),
+    );
+  }
+  return out;
+}
+
+/// Prefill for editing an existing draft from `GET /api/mail/{id}` detail.
+MailComposeInitialData buildMailDraftComposeInitialData(
+  MailThreadMessage detail,
+) {
+  final List<MailRecipient> known = <MailRecipient>[
+    ...mailRecipientsFromIdsAndNames(
+      ids: detail.toUserIds,
+      names: detail.toUserNames,
+    ),
+    ...mailRecipientsFromIdsAndNames(
+      ids: detail.ccUserIds,
+      names: detail.ccUserNames,
+    ),
+    ...mailRecipientsFromIdsAndNames(ids: detail.bccUserIds),
+  ];
+  final Map<String, MailRecipient> byId = <String, MailRecipient>{};
+  for (final MailRecipient recipient in known) {
+    byId.putIfAbsent(recipient.userId.toLowerCase(), () => recipient);
+  }
+
+  return MailComposeInitialData(
+    mode: MailComposeMode.compose,
+    threadId: detail.threadId ?? detail.mailId,
+    projectId: detail.projectId,
+    projectName: detail.projectName,
+    contractId: detail.contractId,
+    contractShortName: detail.contractShortName,
+    contractName: detail.contractName,
+    toUserIds: List<String>.from(detail.toUserIds),
+    ccUserIds: List<String>.from(detail.ccUserIds),
+    bccUserIds: List<String>.from(detail.bccUserIds),
+    knownRecipients: byId.values.toList(growable: false),
+    subject: detail.subject,
+    body: detail.body,
+    referenceId: detail.referenceId,
+    correspondenceLetterNo: detail.correspondenceLetterNo,
+    category: detail.category,
+    requiredResponse: detail.requiredResponse,
+    targetResponseDate: detail.targetResponseDate,
+    priority: detail.priority,
+    tags: List<String>.from(detail.tags),
+  );
+}
+
 /// Builds prefilled compose state for Reply, Reply All, or Forward from a
 /// thread and its header/list metadata.
 MailComposeInitialData buildMailReplyForwardInitialData({
@@ -252,10 +308,12 @@ MailComposeInitialData buildMailReplyForwardInitialData({
   String currentUserEmail = '',
   String currentUserName = '',
 }) {
-  final MailThreadMessage? latest =
-      threadMessages.isNotEmpty ? threadMessages.last : null;
-  final MailThreadMessage? root =
-      threadMessages.isNotEmpty ? threadMessages.first : null;
+  final MailThreadMessage? latest = threadMessages.isNotEmpty
+      ? threadMessages.last
+      : null;
+  final MailThreadMessage? root = threadMessages.isNotEmpty
+      ? threadMessages.first
+      : null;
 
   String firstNonEmpty(Iterable<String?> candidates) {
     for (final String? raw in candidates) {
@@ -464,13 +522,13 @@ MailComposeInitialData buildMailReplyForwardInitialData({
   final List<String> origTo = latest != null && latest.toUserIds.isNotEmpty
       ? latest.toUserIds
       : (listMessage != null && listMessage.to.isNotEmpty
-          ? listMessage.to
-          : (meta?.to ?? const <String>[]));
+            ? listMessage.to
+            : (meta?.to ?? const <String>[]));
   final List<String> origCc = latest != null && latest.ccUserIds.isNotEmpty
       ? latest.ccUserIds
       : (listMessage != null && listMessage.cc.isNotEmpty
-          ? listMessage.cc
-          : (meta?.cc ?? const <String>[]));
+            ? listMessage.cc
+            : (meta?.cc ?? const <String>[]));
 
   List<String> toIds = const <String>[];
   List<String> ccIds = const <String>[];
@@ -495,11 +553,10 @@ MailComposeInitialData buildMailReplyForwardInitialData({
     );
     toIds = combinedTo.isNotEmpty
         ? combinedTo
-        : dedupe(<String>[
-            if (senderToken.isNotEmpty) senderToken,
-            ...origTo,
-          ]);
-    final Set<String> toLower = toIds.map((String e) => e.toLowerCase()).toSet();
+        : dedupe(<String>[if (senderToken.isNotEmpty) senderToken, ...origTo]);
+    final Set<String> toLower = toIds
+        .map((String e) => e.toLowerCase())
+        .toSet();
     ccIds = dedupe(
       origCc.where((String t) => !isSelf(t)),
       excludeLower: toLower,
@@ -509,7 +566,10 @@ MailComposeInitialData buildMailReplyForwardInitialData({
 
   final int? parentMailId = latest?.mailId ?? mailId ?? listMessage?.mailId;
   final int? threadId =
-      latest?.threadId ?? root?.threadId ?? listMessage?.threadId ?? parentMailId;
+      latest?.threadId ??
+      root?.threadId ??
+      listMessage?.threadId ??
+      parentMailId;
 
   return MailComposeInitialData(
     mode: mode,

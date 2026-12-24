@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:swr_pmis_mobile/src/core/constants/api_constants.dart';
+import 'package:swr_pmis_mobile/src/core/network/api_response_reader.dart';
 import 'package:swr_pmis_mobile/src/core/network/dio_client.dart';
 import 'package:swr_pmis_mobile/src/features/structures/domain/structure_form.dart';
 import 'package:swr_pmis_mobile/src/features/structures/domain/structure_list.dart';
@@ -99,14 +100,19 @@ class StructureRemoteDataSource {
       final Response<dynamic> response = await _dio.post<dynamic>(
         ApiConstants.structuresSaveOrUpdatePath,
         data: body,
-        options: Options(contentType: Headers.jsonContentType),
+        options: Options(
+          contentType: Headers.jsonContentType,
+          responseType: ResponseType.plain,
+        ),
       );
-      return parseStructureSaveMessage(
-        response.data,
-        fallback: 'Structure saved successfully',
+      return messageFromResponse(
+        response,
+        fallback: 'Structure saved successfully.',
       );
+    } on StateError {
+      rethrow;
     } on DioException catch (error) {
-      final String? message = structureApiMessage(error.response?.data);
+      final String? message = messageFromDioErrorBody(error);
       if (message != null && message.isNotEmpty) {
         throw StateError(message);
       }

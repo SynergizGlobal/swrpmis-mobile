@@ -164,10 +164,9 @@ class RfiFilterField extends StatelessWidget {
       isScrollControlled: true,
       builder: (BuildContext sheetContext) {
         final double maxHeight = MediaQuery.sizeOf(sheetContext).height * 0.6;
-        final TextStyle? titleStyle = Theme.of(sheetContext)
-            .textTheme
-            .titleMedium
-            ?.copyWith(fontWeight: FontWeight.w800);
+        final TextStyle? titleStyle = Theme.of(
+          sheetContext,
+        ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800);
         return SafeArea(
           child: options.isEmpty
               ? SizedBox(
@@ -255,17 +254,17 @@ class _EmptyOptionsPane extends StatelessWidget {
                       'No options available',
                       textAlign: TextAlign.center,
                       style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                            color: muted,
-                            fontWeight: FontWeight.w600,
-                          ),
+                        color: muted,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                     const SizedBox(height: 6),
                     Text(
                       'Nothing to choose here yet.',
                       textAlign: TextAlign.center,
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: muted.withValues(alpha: 0.9),
-                          ),
+                        color: muted.withValues(alpha: 0.9),
+                      ),
                     ),
                   ],
                 ),

@@ -30,26 +30,24 @@ class _FakeMailDs extends MailRemoteDataSource {
   @override
   Future<List<MailComposeContract>> fetchComposeContracts(
     String projectId,
-  ) async =>
-      const <MailComposeContract>[
-        MailComposeContract(
-          contractId: 'P03CN01',
-          contractShortName: 'BGK-KUD New Line: Yadwad–Jamkhandi',
-          contractName: 'Contract One',
-        ),
-      ];
+  ) async => const <MailComposeContract>[
+    MailComposeContract(
+      contractId: 'P03CN01',
+      contractShortName: 'BGK-KUD New Line: Yadwad–Jamkhandi',
+      contractName: 'Contract One',
+    ),
+  ];
 
   @override
   Future<List<MailRecipient>> fetchRecipientsByContract(
     String contractShortName,
-  ) async =>
-      const <MailRecipient>[
-        MailRecipient(
-          emailId: 'user1@gmail.com',
-          userId: 'PMIS_RU_001',
-          username: 'User One',
-        ),
-      ];
+  ) async => const <MailRecipient>[
+    MailRecipient(
+      emailId: 'user1@gmail.com',
+      userId: 'PMIS_RU_001',
+      username: 'User One',
+    ),
+  ];
 
   @override
   Future<List<MailRecipient>> searchRecipients(String query) async =>
@@ -74,18 +72,17 @@ class _FakeMailDs extends MailRemoteDataSource {
   Future<List<MailLabel>> fetchLabels() async => const <MailLabel>[];
 
   @override
-  Future<MailDashboardData> fetchDashboard() async =>
-      const MailDashboardData(
-        summary: MailDashboardSummary(
-          totalMail: 0,
-          replyRequired: 0,
-          replied: 0,
-          pendingToReply: 0,
-          pendingWithOthers: 0,
-          overdueMails: 0,
-        ),
-        rows: <MailCorrespondenceRow>[],
-      );
+  Future<MailDashboardData> fetchDashboard() async => const MailDashboardData(
+    summary: MailDashboardSummary(
+      totalMail: 0,
+      replyRequired: 0,
+      replied: 0,
+      pendingToReply: 0,
+      pendingWithOthers: 0,
+      overdueMails: 0,
+    ),
+    rows: <MailCorrespondenceRow>[],
+  );
 
   @override
   Future<String> sendMail({
@@ -103,12 +100,14 @@ class _FakeMailDs extends MailRemoteDataSource {
   Future<MailDraftSaveResult> saveDraft({
     required MailComposePayload payload,
     List<MailComposeAttachment> files = const <MailComposeAttachment>[],
-  }) async =>
-      const MailDraftSaveResult(draftId: 42, message: 'Draft saved');
+    int? draftId,
+  }) async => const MailDraftSaveResult(draftId: 42, message: 'Draft saved');
 }
 
 void main() {
-  testWidgets('contract recipient user id is sent in toUserIds', (tester) async {
+  testWidgets('contract recipient user id is sent in toUserIds', (
+    tester,
+  ) async {
     final _FakeMailDs fake = _FakeMailDs();
     final GoRouter router = GoRouter(
       initialLocation: MailComposePage.routePath,
@@ -117,8 +116,8 @@ void main() {
           path: MailModulePage.routePath,
           redirect: (_, GoRouterState state) =>
               state.uri.path == MailModulePage.routePath
-                  ? MailModulePage.folderPath(MailFolder.dashboard)
-                  : null,
+              ? MailModulePage.folderPath(MailFolder.dashboard)
+              : null,
           routes: <RouteBase>[
             GoRoute(
               path: 'compose',
@@ -165,18 +164,13 @@ void main() {
     await tester.ensureVisible(contractDropdown);
     await tester.tap(contractDropdown);
     await tester.pumpAndSettle();
-    await tester.tap(
-      find.text('BGK-KUD New Line: Yadwad–Jamkhandi').last,
-    );
+    await tester.tap(find.text('BGK-KUD New Line: Yadwad–Jamkhandi').last);
     await tester.pumpAndSettle();
 
-    final Finder toField = find
-        .byWidgetPredicate((Widget w) {
-          return w is TextField &&
-              (w.decoration?.hintText?.contains('Enter name or email') ??
-                  false);
-        })
-        .first;
+    final Finder toField = find.byWidgetPredicate((Widget w) {
+      return w is TextField &&
+          (w.decoration?.hintText?.contains('Enter name or email') ?? false);
+    }).first;
     await tester.ensureVisible(toField);
     await tester.tap(toField);
     await tester.pumpAndSettle();

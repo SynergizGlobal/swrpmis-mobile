@@ -1,3 +1,6 @@
+import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:swr_pmis_mobile/src/core/constants/api_constants.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/data/datasources/rfi_validation_remote_data_source.dart';
@@ -6,6 +9,19 @@ import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_validation_
 import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_validation_report.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_validation_row.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/rfi_validation_actions.dart';
+import 'package:swr_pmis_mobile/src/features/rfi/presentation/widgets/rfi_validation_preview_page.dart';
+
+class _FakeRfiValidationRemoteDataSource extends RfiValidationRemoteDataSource {
+  _FakeRfiValidationRemoteDataSource(this._report) : super(Dio());
+
+  final RfiValidationReport _report;
+
+  @override
+  Future<RfiValidationReport> fetchReportDetail({
+    required String longRfiId,
+    required String validationId,
+  }) async => _report;
+}
 
 void main() {
   const Map<String, dynamic> sample = <String, dynamic>{
@@ -55,29 +71,39 @@ void main() {
     expect(fromList.single.comment, 'Seen');
   });
 
-  test('parses latest QA pending row including longRfiId number and typo auth', () {
-    final RfiValidationRow row = RfiValidationRow.fromJson(pendingSample);
+  test(
+    'parses latest QA pending row including longRfiId number and typo auth',
+    () {
+      final RfiValidationRow row = RfiValidationRow.fromJson(pendingSample);
 
-    expect(row.rfiCategory, 'WORK');
-    expect(row.stringRfiId, 'RFI_W_MNB_56319_FOUN_OPNF_RNFSHT_0001');
-    expect(row.longRfiId, '105');
-    expect(row.longRfiValidateId, 42);
-    expect(row.status, isNull);
-    expect(row.remarks, isNull);
-    expect(row.comment, isNull);
-    expect(row.valdationAuth, isNull);
-    expect(row.projectName, 'P01');
-    expect(row.contractName, 'P01EN01');
-    expect(row.toListItem().rfiId, row.stringRfiId);
-    expect(row.toListItem().projectName, 'P01');
-    expect(row.toListItem().contractName, 'P01EN01');
-    expect(rfiValidationPendingOrValue(row.remarks), rfiValidationPendingLabel);
-    expect(rfiValidationPendingOrValue(row.comment), rfiValidationPendingLabel);
-  });
+      expect(row.rfiCategory, 'WORK');
+      expect(row.stringRfiId, 'RFI_W_MNB_56319_FOUN_OPNF_RNFSHT_0001');
+      expect(row.longRfiId, '105');
+      expect(row.longRfiValidateId, 42);
+      expect(row.status, isNull);
+      expect(row.remarks, isNull);
+      expect(row.comment, isNull);
+      expect(row.valdationAuth, isNull);
+      expect(row.projectName, 'P01');
+      expect(row.contractName, 'P01EN01');
+      expect(row.toListItem().rfiId, row.stringRfiId);
+      expect(row.toListItem().projectName, 'P01');
+      expect(row.toListItem().contractName, 'P01EN01');
+      expect(rfiValidationPendingOrValue(row.remarks), '-');
+      expect(rfiValidationPendingOrValue(row.comment), '-');
+      expect(rfiValidationPendingLabel, '-');
+    },
+  );
 
   test('getValidationAccess parser gates validator-only actions', () {
-    expect(parseRfiValidationAccess(<String, dynamic>{'validator': false}), isFalse);
-    expect(parseRfiValidationAccess(<String, dynamic>{'validator': true}), isTrue);
+    expect(
+      parseRfiValidationAccess(<String, dynamic>{'validator': false}),
+      isFalse,
+    );
+    expect(
+      parseRfiValidationAccess(<String, dynamic>{'validator': true}),
+      isTrue,
+    );
     expect(
       parseRfiValidationAccess(<String, dynamic>{
         'data': <String, dynamic>{'validator': true},
@@ -86,14 +112,8 @@ void main() {
     );
     expect(parseRfiValidationAccess(null), isFalse);
 
-    expect(
-      rfiValidationCanDecide(isValidator: false, status: null),
-      isFalse,
-    );
-    expect(
-      rfiValidationCanDecide(isValidator: true, status: null),
-      isTrue,
-    );
+    expect(rfiValidationCanDecide(isValidator: false, status: null), isFalse);
+    expect(rfiValidationCanDecide(isValidator: true, status: null), isTrue);
     expect(
       rfiValidationCanDecide(isValidator: true, status: 'APPROVED'),
       isFalse,
@@ -326,10 +346,14 @@ void main() {
     expect(catalog.isValidator, isFalse);
   });
 
-  test('getRfiReportDetail path encodes longRfiId', () {
+  test('getRfiReportDetail path encodes longRfiId and validationId', () {
     expect(
-      ApiConstants.getRfiReportDetailPath('105'),
-      '/api/validation/getRfiReportDetail/105',
+      ApiConstants.getRfiReportDetailPath('8118', '41'),
+      '/api/validation/getRfiReportDetail/8118/41',
+    );
+    expect(
+      ApiConstants.getRfiReportDetailPath('105', '13'),
+      '/api/validation/getRfiReportDetail/105/13',
     );
     expect(
       ApiConstants.rfiLogAttachmentFilePath,
@@ -338,115 +362,114 @@ void main() {
   });
 
   test('parses validation report detail sample including nested checklist', () {
-    final RfiValidationReport report = RfiValidationReport.fromJson(
-      <String, dynamic>{
-        'reportDetails': <String, dynamic>{
-          'project': 'Bengaluru Railway Projects',
-          'consultant': null,
-          'contract':
-              'New Broad gauge line Between KM 25.4 & KM 66.4 (41.0 KM) in Tumkur-Chitradurga-Davangere project',
-          'rfiCategory': 'WORK',
-          'contractor':
-              'M C SHEKHAR - M/s GIRIRAJ CIVIL DEVELOPERS LIMITED - MUMBAI',
-          'contractId': 'P01EN01',
-          'rfiId': 'RFI_W_MNB_56319_FOUN_OPNF_RNFSHT_0001',
-          'rfiStatus': 'VALIDATION_PENDING',
-          'conInspectedOn': '11-13-2026 12:47',
-          'enggInspectedOn': '11-13-2026 19:36',
-          'location': '1-',
-          'proposedInspectionDate': '11-13-2026',
-          'proposedInspectionTime': '11:06',
+    final RfiValidationReport
+    report = RfiValidationReport.fromJson(<String, dynamic>{
+      'reportDetails': <String, dynamic>{
+        'project': 'Bengaluru Railway Projects',
+        'consultant': null,
+        'contract':
+            'New Broad gauge line Between KM 25.4 & KM 66.4 (41.0 KM) in Tumkur-Chitradurga-Davangere project',
+        'rfiCategory': 'WORK',
+        'contractor':
+            'M C SHEKHAR - M/s GIRIRAJ CIVIL DEVELOPERS LIMITED - MUMBAI',
+        'contractId': 'P01EN01',
+        'rfiId': 'RFI_W_MNB_56319_FOUN_OPNF_RNFSHT_0001',
+        'rfiStatus': 'VALIDATION_PENDING',
+        'conInspectedOn': '11-13-2026 12:47',
+        'enggInspectedOn': '11-13-2026 19:36',
+        'location': '1-',
+        'proposedInspectionDate': '11-13-2026',
+        'proposedInspectionTime': '11:06',
+        'rfiDescription': 'Concreting',
+        'enclosures': 'RCC Works - Concrete',
+        'contractorRepresentative': 'KOUSTAV PAL',
+        'clientRepresentative': 'Rakesh Kumar Pandey',
+        'descriptionByContractor': 'Mobile QA test - please ignore',
+        'validationStatus': null,
+        'remarks': null,
+        'validationComments': null,
+        'selfieClient':
+            '/home/smt/git/swrpmis_qa/Rfi-Storage/uploads/siteImages/client.jpg',
+        'selfieContractor':
+            '/home/smt/git/swrpmis_qa/Rfi-Storage/uploads/siteImages/selfie.jpg',
+        'imagesUploadedByClient': null,
+        'imagesUploadedByContractor': '/a/one.jpg,/b/two.jpg',
+        'testType': 'VISUAL',
+        'testStatus': 'Accepted',
+        'attachmentData':
+            'RFI_105_attachments_1795005334019.pdf::local testing##',
+        'attachments': <Map<String, dynamic>>[
+          <String, dynamic>{
+            'fileName': 'RFI_105_attachments_1795005334019.pdf',
+            'description': 'local testing',
+          },
+        ],
+      },
+      'checklistItems': <Map<String, dynamic>>[
+        <String, dynamic>{
           'rfiDescription': 'Concreting',
-          'enclosures': 'RCC Works - Concrete',
-          'contractorRepresentative': 'KOUSTAV PAL',
-          'clientRepresentative': 'Rakesh Kumar Pandey',
-          'descriptionByContractor': 'Mobile QA test - please ignore',
-          'validationStatus': null,
-          'remarks': null,
-          'validationComments': null,
-          'selfieClient':
-              '/home/smt/git/swrpmis_qa/Rfi-Storage/uploads/siteImages/client.jpg',
-          'selfieContractor':
-              '/home/smt/git/swrpmis_qa/Rfi-Storage/uploads/siteImages/selfie.jpg',
-          'imagesUploadedByClient': null,
-          'imagesUploadedByContractor':
-              '/a/one.jpg,/b/two.jpg',
-          'testType': 'VISUAL',
-          'testStatus': 'Accepted',
-          'attachmentData': 'RFI_105_attachments_1795005334019.pdf::local testing##',
-          'attachments': <Map<String, dynamic>>[
+          'enclosureName': 'RCC Works - Concrete',
+          'gradeOfConcrete': '',
+          'checklist': <Map<String, dynamic>>[
             <String, dynamic>{
-              'fileName': 'RFI_105_attachments_1795005334019.pdf',
-              'description': 'local testing',
+              'checklistDescription': 'DRAWING APPROVED AND AVAILABLE',
+              'conStatus': 'YES',
+              'aeStatus': '',
+              'contractorRemark': 'testing',
+              'aeRemark': '',
+            },
+            <String, dynamic>{
+              'checklistDescription':
+                  'ACCESS AND WALKWAY FOR CHECKING IS AVAILABLE',
+              'conStatus': 'YES',
+              'aeStatus': '',
+              'contractorRemark': '',
+              'aeRemark': '',
             },
           ],
         },
-        'checklistItems': <Map<String, dynamic>>[
-          <String, dynamic>{
-            'rfiDescription': 'Concreting',
-            'enclosureName': 'RCC Works - Concrete',
-            'gradeOfConcrete': '',
-            'checklist': <Map<String, dynamic>>[
-              <String, dynamic>{
-                'checklistDescription': 'DRAWING APPROVED AND AVAILABLE',
-                'conStatus': 'YES',
-                'aeStatus': '',
-                'contractorRemark': 'testing',
-                'aeRemark': '',
-              },
-              <String, dynamic>{
-                'checklistDescription':
-                    'ACCESS AND WALKWAY FOR CHECKING IS AVAILABLE',
-                'conStatus': 'YES',
-                'aeStatus': '',
-                'contractorRemark': '',
-                'aeRemark': '',
-              },
-            ],
-          },
-        ],
-        'enclosures': <Map<String, dynamic>>[
-          <String, dynamic>{
-            'rfiDescription': 'Concreting',
-            'enclosureName': 'RCC Works - Concrete',
-            'file':
-                '/home/smt/git/swrpmis_qa/Rfi-Storage/Enclosures/rfi_105_5_1794553434187.pdf',
-          },
-        ],
-        'measurementDetails': <Map<String, dynamic>>[
-          <String, dynamic>{
-            'measurementType': 'Percent',
-            'weight': null,
-            'totalQty': 40.0,
-            'activityName': 'Reinforcement & Shuttering',
-            'description': '1',
-            'component': null,
-            'element': null,
-            'b': null,
-            'h': null,
-            'l': null,
-            'no': null,
-            'units': '%',
-          },
-          <String, dynamic>{
-            'measurementType': 'Number',
-            'totalQty': 3.0,
-            'activityName': 'Concreting',
-            'description': 'aa',
-            'no': 3,
-            'units': 'Nos',
-          },
-        ],
-        'materialDetails': null,
-        'workDetails': <dynamic>[],
-        'validationList': <dynamic>[],
-      },
-    );
+      ],
+      'enclosures': <Map<String, dynamic>>[
+        <String, dynamic>{
+          'rfiDescription': 'Concreting',
+          'enclosureName': 'RCC Works - Concrete',
+          'file':
+              '/home/smt/git/swrpmis_qa/Rfi-Storage/Enclosures/rfi_105_5_1794553434187.pdf',
+        },
+      ],
+      'measurementDetails': <Map<String, dynamic>>[
+        <String, dynamic>{
+          'measurementType': 'Percent',
+          'weight': null,
+          'totalQty': 40.0,
+          'activityName': 'Reinforcement & Shuttering',
+          'description': '1',
+          'component': null,
+          'element': null,
+          'b': null,
+          'h': null,
+          'l': null,
+          'no': null,
+          'units': '%',
+        },
+        <String, dynamic>{
+          'measurementType': 'Number',
+          'totalQty': 3.0,
+          'activityName': 'Concreting',
+          'description': 'aa',
+          'no': 3,
+          'units': 'Nos',
+        },
+      ],
+      'materialDetails': null,
+      'workDetails': <dynamic>[],
+      'validationList': <dynamic>[],
+    });
 
     expect(report.details.rfiId, 'RFI_W_MNB_56319_FOUN_OPNF_RNFSHT_0001');
     expect(report.details.displayStatus, 'Active');
-    expect(report.details.consultant, isEmpty);
-    expect(rfiValidationBlank(report.details.consultant), '---');
+    expect(report.details.engineerAuthority, isEmpty);
+    expect(rfiValidationBlank(report.details.engineerAuthority), '---');
     expect(report.details.contractorSiteImagePaths, <String>[
       '/a/one.jpg',
       '/b/two.jpg',
@@ -476,4 +499,283 @@ void main() {
       'RFI_W_MNB_56319_FOUN_OPNF_RNFSHT_0001_RfiReport.pdf',
     );
   });
+
+  test(
+    'validation report parses senderName, sentOn, cleared actuals fields, and REJECTED status',
+    () {
+      final RfiValidationReport report = RfiValidationReport.fromJson(
+        <String, dynamic>{
+          'reportDetails': <String, dynamic>{
+            'rfiId': 'RFI_W_MJB_26659_ABTP_A1_RNFSHT_0002',
+            'rfiStatus': 'REJECTED',
+            'clearActualsRejectedUserName': 'Nihal',
+            'clearActualsRejectedReason': 'testing partial rfi radio button',
+          },
+          'validationList': <Map<String, dynamic>>[
+            <String, dynamic>{
+              'validationType': 'SSE',
+              'senderName': 'DHARMENDRA KUMAR',
+              'validatorName': 'Abhay Singh',
+              'sentOn': '02-12-2026 09:36:04',
+              'validatedOn': '02-12-2026 09:38:08',
+              'remarks': 'NOR',
+              'comment': 'Upload some sup docs..',
+              'status': 'Returned_For_Clarification',
+            },
+          ],
+        },
+      );
+
+      expect(report.details.displayStatus, 'Rejected (Actuals Cleared)');
+      expect(report.details.clearActualsRejectedUserName, 'Nihal');
+      expect(
+        report.details.clearActualsRejectedReason,
+        'testing partial rfi radio button',
+      );
+      expect(report.validationList, hasLength(1));
+      expect(report.validationList.single.senderName, 'DHARMENDRA KUMAR');
+      expect(report.validationList.single.sentOn, '02-12-2026 09:36:04');
+      expect(rfiValidationHistoryHeaders, <String>[
+        'No',
+        'Validation Type',
+        'Sent By',
+        'Validated By',
+        'Sent On',
+        'Validated On',
+        'Remark',
+        'Comment',
+        'Site Images',
+        'File Attachments',
+        'Status',
+      ]);
+      expect(report.validationList.single.toTableCells(0), <String>[
+        '1',
+        'SSE',
+        'DHARMENDRA KUMAR',
+        'Abhay Singh',
+        '02-12-2026 09:36:04',
+        '02-12-2026 09:38:08',
+        'NOR',
+        'Upload some sup docs..',
+        '---',
+        '---',
+        'Returned For Clarification',
+      ]);
+
+      final RfiValidationReport reopened = RfiValidationReport.fromJson(
+        <String, dynamic>{
+          'reportDetails': <String, dynamic>{
+            'rfiStatus': 'REJECTED',
+            'isRfiReOpened': true,
+          },
+        },
+      );
+      expect(reopened.details.displayStatus, 'REOPENED');
+    },
+  );
+
+  testWidgets(
+    'RfiValidationPreviewPage renders Rejected (Actuals Cleared), cleared fields, and 11-column table',
+    (WidgetTester tester) async {
+      final RfiValidationReport report = RfiValidationReport.fromJson(
+        <String, dynamic>{
+          'reportDetails': <String, dynamic>{
+            'rfiId': 'RFI_W_MJB_26659_ABTP_A1_RNFSHT_0002',
+            'rfiStatus': 'REJECTED',
+            'clearActualsRejectedUserName': 'Nihal',
+            'clearActualsRejectedReason': 'testing partial rfi radio button',
+          },
+          'validationList': <Map<String, dynamic>>[
+            <String, dynamic>{
+              'validationType': 'SSE',
+              'senderName': 'DHARMENDRA KUMAR',
+              'validatorName': 'Abhay Singh',
+              'sentOn': '02-12-2026 09:36:04',
+              'validatedOn': '02-12-2026 09:38:08',
+              'remarks': 'NOR',
+              'comment': 'Upload some sup docs..',
+              'status': 'Returned_For_Clarification',
+            },
+          ],
+        },
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: <Override>[
+            rfiValidationRemoteDataSourceProvider.overrideWithValue(
+              _FakeRfiValidationRemoteDataSource(report),
+            ),
+          ],
+          child: const MaterialApp(
+            home: RfiValidationPreviewPage(
+              longRfiId: '105',
+              validationId: '42',
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final Text statusWidget = tester.widget<Text>(
+        find.text('Rejected (Actuals Cleared)'),
+      );
+      expect(statusWidget.style?.color, const Color(0xFFDC2626));
+
+      final Finder listScrollable = find
+          .descendant(
+            of: find.byType(ListView),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+
+      await tester.scrollUntilVisible(
+        find.text('Cleared from Activity By'),
+        300,
+        scrollable: listScrollable,
+      );
+      expect(
+        find.text('Reason for Clearing RFI from Activity'),
+        findsOneWidget,
+      );
+      expect(find.text('testing partial rfi radio button'), findsOneWidget);
+      expect(find.text('Cleared from Activity By'), findsOneWidget);
+      expect(find.text('Nihal'), findsOneWidget);
+
+      await tester.scrollUntilVisible(
+        find.byType(DataTable),
+        300,
+        scrollable: listScrollable,
+      );
+      final DataTable table = tester.widget<DataTable>(find.byType(DataTable));
+      final List<String> headers = table.columns
+          .map((DataColumn c) => (c.label as Text).data!)
+          .toList();
+      expect(headers, rfiValidationHistoryHeaders);
+      expect(find.text('DHARMENDRA KUMAR'), findsOneWidget);
+      expect(find.text('02-12-2026 09:36:04'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'RfiValidationPreviewPage hides cleared-actuals fields when null or blank',
+    (WidgetTester tester) async {
+      final RfiValidationReport report = RfiValidationReport.fromJson(
+        <String, dynamic>{
+          'reportDetails': <String, dynamic>{
+            'rfiId': 'RFI_1',
+            'rfiStatus': 'ACTIVE',
+            'clearActualsRejectedUserName': '',
+            'clearActualsRejectedReason': null,
+          },
+          'validationList': const <dynamic>[],
+        },
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: <Override>[
+            rfiValidationRemoteDataSourceProvider.overrideWithValue(
+              _FakeRfiValidationRemoteDataSource(report),
+            ),
+          ],
+          child: const MaterialApp(
+            home: RfiValidationPreviewPage(
+              longRfiId: '105',
+              validationId: '42',
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(
+        find.text('RFI Validation Details'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Reason for Clearing RFI from Activity'), findsNothing);
+      expect(find.text('Cleared from Activity By'), findsNothing);
+      expect(find.text('No validation history found.'), findsOneWidget);
+    },
+  );
+
+  test(
+    'validationList rows parse siteImages and files by originalFileName',
+    () {
+      final RfiValidationReport report = RfiValidationReport.fromJson(
+        <String, dynamic>{
+          'reportDetails': <String, dynamic>{
+            'rfiId': 'RFI_M_MATCODE_TODO_0004',
+            'rfiCategory': 'MATERIAL',
+            'engineerAuthority': 'KRC ALTIS JOINT VENTURE',
+            'isRfiReOpened': true,
+          },
+          'materialDetails': <Map<String, dynamic>>[
+            <String, dynamic>{
+              'material': 'Cement',
+              'inspectionQuantity': 34.000000,
+            },
+          ],
+          'validationList': <Map<String, dynamic>>[
+            <String, dynamic>{
+              'id': 41,
+              'validationType': 'DY_CE',
+              'senderName': '',
+              'validatorName': 'Nihal',
+              'status': 'APPROVED',
+              'sentOn': '18-12-2026 09:21:57',
+              'validatedOn': '22-12-2026 17:32:50',
+              'remarks': 'OTHERS',
+              'comment': 'internal testing',
+              'siteImages': <Map<String, dynamic>>[
+                <String, dynamic>{
+                  'id': 18,
+                  'originalFileName': '4p.png',
+                  'uploadedBy': 'Nihal',
+                  'imageFileName': '1af46c6e-e658-4aaa-8011-976c6ef6242a.png',
+                },
+              ],
+              'files': <Map<String, dynamic>>[
+                <String, dynamic>{
+                  'id': 16,
+                  'fileName': 'uuid.pdf',
+                  'description': 'testing developemnt',
+                  'originalFileName': '24223RDSO-B-1636-11.pdf',
+                  'uploadedBy': 'Nihal',
+                },
+              ],
+            },
+          ],
+        },
+      );
+
+      expect(report.details.displayStatus, 'REOPENED');
+      expect(report.details.engineerAuthority, 'KRC ALTIS JOINT VENTURE');
+      expect(report.materialDetails.single.material, 'Cement');
+      expect(report.validationList.single.id, '41');
+      expect(report.validationList.single.siteImages.single.id, '18');
+      expect(
+        report.validationList.single.siteImages.single.originalFileName,
+        '4p.png',
+      );
+      expect(
+        report.validationList.single.files.single.originalFileName,
+        '24223RDSO-B-1636-11.pdf',
+      );
+      expect(report.validationList.single.siteImagesText(), '4p.png');
+      expect(
+        report.validationList.single.filesText(),
+        '24223RDSO-B-1636-11.pdf',
+      );
+      expect(
+        report.validationList.single.toTableCells(1),
+        containsAll(<String>['4p.png', '24223RDSO-B-1636-11.pdf']),
+      );
+      expect(
+        report.validationList.single.toTableCells(1).join(' '),
+        isNot(contains('uuid.pdf')),
+      );
+    },
+  );
 }

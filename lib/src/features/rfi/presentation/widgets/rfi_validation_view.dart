@@ -1,19 +1,11 @@
-import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:image_picker/image_picker.dart';
-import 'package:uuid/uuid.dart';
 import 'package:swr_pmis_mobile/src/app/config/app_config_controller.dart';
 import 'package:swr_pmis_mobile/src/app/theme/app_theme.dart';
 import 'package:swr_pmis_mobile/src/core/network/user_friendly_error_message.dart';
-import 'package:swr_pmis_mobile/src/core/offline/offline_database.dart';
-import 'package:swr_pmis_mobile/src/core/offline/offline_modules.dart';
-import 'package:swr_pmis_mobile/src/core/offline/offline_store.dart';
-import 'package:swr_pmis_mobile/src/features/auth/presentation/controllers/auth_controller.dart';
-import 'package:swr_pmis_mobile/src/core/offline/offline_as_of.dart';
 import 'package:swr_pmis_mobile/src/core/paging/table_page.dart';
 import 'package:swr_pmis_mobile/src/core/widgets/app_dialog.dart';
 import 'package:swr_pmis_mobile/src/core/widgets/app_filter_section.dart';
@@ -27,11 +19,13 @@ import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_list_item.d
 import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_validation_filter.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_validation_row.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/rfi_validation_actions.dart';
+import 'package:swr_pmis_mobile/src/features/rfi/domain/rfi_validation_uploads.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/presentation/providers/rfi_validation_provider.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/presentation/widgets/rfi_content_loader.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/presentation/widgets/rfi_filter_clear_button.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/presentation/widgets/rfi_filter_field.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/presentation/widgets/rfi_table.dart';
+import 'package:swr_pmis_mobile/src/features/rfi/presentation/widgets/rfi_validation_details_page.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/presentation/widgets/rfi_validation_preview_page.dart';
 
 class RfiValidationView extends ConsumerStatefulWidget {
@@ -45,42 +39,15 @@ class RfiValidationView extends ConsumerStatefulWidget {
 
 class _RfiValidationViewState extends ConsumerState<RfiValidationView> {
   final TextEditingController _search = TextEditingController();
-  final Map<String, String> _remarks = <String, String>{};
-  final Map<String, List<String>> _photos = <String, List<String>>{};
-  final Map<String, String> _draftState = <String, String>{};
-  final Map<String, String> _comments = <String, String>{};
-  int _draftGeneration = -1;
   bool _busy = false;
-  String? _busyAction;
   String? _downloadingRfiId;
   int _pageSize = TablePage.compactDefaultPageSize;
   int _page = 1;
 
   @override
-  void initState() {
-    super.initState();
-    Future<void>.microtask(_loadDraftMarks);
-  }
-
-  @override
   void dispose() {
     _search.dispose();
     super.dispose();
-  }
-
-  void _syncDrafts(int generation, List<RfiValidationRow> rows) {
-    if (_draftGeneration == generation) {
-      return;
-    }
-    _draftGeneration = generation;
-    _remarks.clear();
-    _comments.clear();
-    for (int i = 0; i < rows.length; i++) {
-      final RfiValidationRow row = rows[i];
-      final String rowKey = rfiValidationRowKey(row, i);
-      _remarks[rowKey] = rfiValidationSelectedRemark(row.remarks);
-      _comments[rowKey] = clampRfiValidationComment(row.comment);
-    }
   }
 
   Future<void> _refresh() {
@@ -98,9 +65,20 @@ class _RfiValidationViewState extends ConsumerState<RfiValidationView> {
       );
       return;
     }
+    final String? validationId = rfiValidationUploadValidationId(row);
+    if (validationId == null) {
+      await AppDialog.show(
+        context,
+        variant: AppDialogVariant.info,
+        title: 'Preview',
+        message: 'This RFI does not have a validation id yet.',
+      );
+      return;
+    }
     await RfiValidationPreviewPage.open(
       context,
       longRfiId: longRfiId,
+      validationId: validationId,
       stringRfiId: row.stringRfiId,
     );
   }
@@ -118,6 +96,16 @@ class _RfiValidationViewState extends ConsumerState<RfiValidationView> {
       }
       return;
     }
+    final String? validationId = rfiValidationUploadValidationId(row);
+    if (validationId == null) {
+      await AppDialog.show(
+        context,
+        variant: AppDialogVariant.info,
+        title: 'Download',
+        message: 'This RFI does not have a validation id yet.',
+      );
+      return;
+    }
     setState(() => _downloadingRfiId = longRfiId);
     try {
       final Size size = MediaQuery.sizeOf(context);
@@ -126,6 +114,7 @@ class _RfiValidationViewState extends ConsumerState<RfiValidationView> {
         logSource: ref.read(rfiLogRemoteDataSourceProvider),
         baseUrl: ref.read(appConfigProvider).baseUrl,
         longRfiId: longRfiId,
+        validationId: validationId,
         sharePositionOrigin: Rect.fromCenter(
           center: Offset(size.width / 2, size.height / 2),
           width: 2,
@@ -149,242 +138,43 @@ class _RfiValidationViewState extends ConsumerState<RfiValidationView> {
     }
   }
 
-  Future<void> _loadDraftMarks() async {
-    final String userId =
-        ref.read(authControllerProvider).valueOrNull?.userId.trim() ?? '';
-    if (userId.isEmpty) {
-      return;
-    }
-    final OfflineStore store = await ref.read(offlineStoreProvider.future);
-    final List<Draft> drafts = await store.openDrafts(userId);
-    if (!mounted) {
-      return;
-    }
-    setState(() {
-      _draftState
-        ..clear()
-        ..addEntries(
-          drafts
-              .where((Draft row) => row.module == OfflineModules.draftValidation)
-              .map(
-                (Draft row) => MapEntry<String, String>(row.serverRfiId, row.state),
-              ),
-        );
-    });
-  }
-
-  Future<void> _addPhoto(String rowKey) async {
-    final XFile? shot = await ImagePicker().pickImage(source: ImageSource.camera);
-    if (shot == null || !mounted) {
-      return;
-    }
-    setState(() {
-      _photos.putIfAbsent(rowKey, () => <String>[]).add(shot.path);
-    });
-  }
-
-  Future<void> _saveValidationDraft(
-    RfiValidationRow row,
-    Map<String, String> fields, {
-    List<String> photos = const <String>[],
-    String state = 'draft',
-    String? message,
-  }) async {
-    final String userId =
-        ref.read(authControllerProvider).valueOrNull?.userId.trim() ?? '';
-    final String serverRfiId = row.longRfiId ?? '';
-    final OfflineStore store = await ref.read(offlineStoreProvider.future);
-    final Draft? existing = await store.openDraft(
-      userId: userId,
-      module: OfflineModules.draftValidation,
-      serverRfiId: serverRfiId,
-    );
-    final String clientUuid = existing?.clientUuid ?? const Uuid().v4();
-    final List<String> stored = <String>[];
-    if (existing != null) {
-      final Object? previous = jsonDecode(existing.payloadJson);
-      if (previous is Map && previous['photos'] is List) {
-        for (final dynamic path in previous['photos'] as List<dynamic>) {
-          stored.add('$path');
-        }
-      }
-    }
-    final List<String> fresh = <String>[];
-    for (final String path in photos) {
-      final String copied = await store.copyIntoDraft(
-        draftId: clientUuid,
-        sourcePath: path,
-        kind: 'photo',
-      );
-      if (stored.contains(copied)) {
-        continue;
-      }
-      stored.add(copied);
-      fresh.add(copied);
-    }
-    await store.upsertDraft(
-      clientUuid: clientUuid,
-      userId: userId,
-      module: OfflineModules.draftValidation,
-      serverRfiId: serverRfiId,
-      expectedStatus: row.status,
-      payloadJson: jsonEncode(<String, dynamic>{
-        'fields': fields,
-        'photos': stored,
-        'expectedStatus': row.status,
-      }),
-      state: state,
-      serverMessage: message,
-    );
-    for (final String path in fresh) {
-      await store.addFile(
-        draftId: clientUuid,
-        localPath: path,
-        fileName: path.split('/').last,
-        kind: 'photo',
-      );
-    }
-    ref.read(draftsRevisionProvider.notifier).state++;
-  }
-
-  Future<void> _markValidationSynced(RfiValidationRow row, String message) async {
-    final String userId =
-        ref.read(authControllerProvider).valueOrNull?.userId.trim() ?? '';
-    final String serverRfiId = row.longRfiId ?? '';
-    if (userId.isEmpty || serverRfiId.isEmpty) {
-      return;
-    }
-    final OfflineStore store = await ref.read(offlineStoreProvider.future);
-    final Draft? existing = await store.openDraft(
-      userId: userId,
-      module: OfflineModules.draftValidation,
-      serverRfiId: serverRfiId,
-    );
-    if (existing == null) {
-      return;
-    }
-    await store.upsertDraft(
-      clientUuid: existing.clientUuid,
-      userId: existing.userId,
-      module: existing.module,
-      serverRfiId: existing.serverRfiId,
-      payloadJson: existing.payloadJson,
-      state: 'synced',
-      expectedStatus: existing.expectedStatus,
-      serverMessage: message,
-      syncedAt: DateTime.now(),
-      serverId: serverRfiId,
-    );
-    ref.read(draftsRevisionProvider.notifier).state++;
-  }
-
-  Future<void> _decide(
-    RfiValidationRow row,
-    String rowKey,
-    RfiValidationDecision decision,
-  ) async {
+  Future<void> _validate(RfiValidationRow row) async {
     if (_busy) {
       return;
     }
     final bool canDecide = rfiValidationCanDecide(
-      isValidator: ref.read(rfiValidationControllerProvider).catalog.isValidator,
+      isValidator: ref
+          .read(rfiValidationControllerProvider)
+          .catalog
+          .isValidator,
       status: row.status,
     );
     if (!canDecide) {
       return;
     }
-    final String remarks =
-        _remarks[rowKey] ?? rfiValidationSelectedRemark(row.remarks);
-    final String comment =
-        _comments[rowKey] ?? clampRfiValidationComment(row.comment);
-    if (!rfiValidationRemarkChosen(remarks)) {
+    if (rfiValidationUploadValidationId(row) == null) {
       await AppDialog.show(
         context,
         variant: AppDialogVariant.info,
-        title: 'Remarks required',
-        message: 'Select remarks before you continue.',
+        title: 'Validate',
+        message: 'This RFI does not have a validation id yet.',
       );
       return;
     }
-    final Map<String, String>? fields = rfiValidationFormFields(
-      row: row,
-      remarks: remarks,
-      comment: comment,
-      decision: decision,
-    );
-    if (fields == null || !mounted) {
-      return;
-    }
-    final bool offline = ref.read(offlineModeProvider);
-    final bool confirmed = await AppDialog.confirm(
-      context,
-      title: offline ? 'Save draft' : decision.label,
-      message: offline
-          ? 'Save this decision on the phone? It is not validated until Sync to System.'
-          : switch (decision) {
-              RfiValidationDecision.approve => 'Approve this RFI?',
-              RfiValidationDecision.reject => 'Reject this RFI?',
-              RfiValidationDecision.rectify =>
-                'Send this RFI back for clarification?',
-            },
-      primaryLabel: decision.label,
-      destructive: decision == RfiValidationDecision.reject,
-    );
-    if (!confirmed || !mounted) {
-      return;
-    }
-    setState(() {
-      _busy = true;
-      _busyAction = '$rowKey|${decision.name}';
-    });
+    setState(() => _busy = true);
     try {
-      if (ref.read(offlineModeProvider)) {
-        await _saveValidationDraft(row, fields, photos: _photos[rowKey] ?? const <String>[]);
-        if (!mounted) {
-          return;
-        }
-        await AppDialog.show(
-          context,
-          variant: AppDialogVariant.success,
-          title: 'Draft',
-          message: 'Saved on this phone. This RFI is not validated yet.',
-        );
-        await _loadDraftMarks();
-        return;
-      }
-      final String message = await ref
-          .read(rfiValidationControllerProvider.notifier)
-          .submit(fields);
-      await _markValidationSynced(row, message);
-      if (!mounted) {
-        return;
-      }
-      await AppDialog.show(
+      final bool saved = await RfiValidationDetailsPage.open(
         context,
-        variant: AppDialogVariant.success,
-        title: 'Saved',
-        message: message,
+        row: row,
+        isValidator: true,
       );
-      if (!mounted) {
+      if (!mounted || !saved) {
         return;
       }
       await ref.read(rfiValidationControllerProvider.notifier).load();
-    } on Object catch (error) {
-      if (!mounted) {
-        return;
-      }
-      await AppDialog.show(
-        context,
-        variant: AppDialogVariant.error,
-        title: 'Validation failed',
-        message: validationFailureMessage(error),
-      );
     } finally {
       if (mounted) {
-        setState(() {
-          _busy = false;
-          _busyAction = null;
-        });
+        setState(() => _busy = false);
       }
     }
   }
@@ -394,18 +184,13 @@ class _RfiValidationViewState extends ConsumerState<RfiValidationView> {
     final RfiValidationState validation = ref.watch(
       rfiValidationControllerProvider,
     );
-    _syncDrafts(validation.generation, validation.catalog.rows);
     final List<RfiValidationRow> loaded = validation.catalog.rows;
     final List<_VisibleRow> visible = <_VisibleRow>[];
-    for (int i = 0; i < loaded.length; i++) {
-      final RfiValidationRow row = loaded[i];
-      final String rowKey = rfiValidationRowKey(row, i);
-      if (!_matches(row, rowKey, _search.text)) {
+    for (final RfiValidationRow row in loaded) {
+      if (!_matches(row, _search.text)) {
         continue;
       }
-      visible.add(
-        _VisibleRow(row: row, rowKey: rowKey, item: row.toListItem()),
-      );
+      visible.add(_VisibleRow(row: row, item: row.toListItem()));
     }
     final bool hasError = validation.error != null;
     final bool showSearch = !hasError;
@@ -437,7 +222,6 @@ class _RfiValidationViewState extends ConsumerState<RfiValidationView> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                const OfflineAsOfLine(module: 'rfi_validation'),
                 if (widget.showTitle)
                   Text(
                     'RFI VALIDATION',
@@ -562,11 +346,7 @@ class _RfiValidationViewState extends ConsumerState<RfiValidationView> {
       for (final _VisibleRow entry in visible) entry.item: entry,
     };
     return RfiTable(
-      columns: _columns(
-        validation.generation,
-        validation.catalog.isValidator,
-        lookup,
-      ),
+      columns: _columns(validation.catalog.isValidator, lookup),
       items: visible
           .map((_VisibleRow entry) => entry.item)
           .toList(growable: false),
@@ -591,7 +371,6 @@ class _RfiValidationViewState extends ConsumerState<RfiValidationView> {
   }
 
   List<RfiTableColumn> _columns(
-    int generation,
     bool isValidator,
     Map<RfiListItem, _VisibleRow> lookup,
   ) {
@@ -631,7 +410,8 @@ class _RfiValidationViewState extends ConsumerState<RfiValidationView> {
             return const Text('—');
           }
           final String? longRfiId = entry.row.longRfiId?.trim();
-          final bool downloading = longRfiId != null &&
+          final bool downloading =
+              longRfiId != null &&
               longRfiId.isNotEmpty &&
               _downloadingRfiId == longRfiId;
           final bool enabled =
@@ -666,60 +446,9 @@ class _RfiValidationViewState extends ConsumerState<RfiValidationView> {
           if (entry == null) {
             return const Text('—');
           }
-          final bool canDecide = rfiValidationCanDecide(
-            isValidator: isValidator,
-            status: entry.row.status,
-          );
-          if (!canDecide) {
-            return _PendingOrValueText(
-              value: entry.row.remarks,
-              pendingStyle: true,
-            );
-          }
-          final String selected =
-              _remarks[entry.rowKey] ?? rfiValidationRemarkPlaceholder;
-          final bool dark = Theme.of(context).brightness == Brightness.dark;
-          return DecoratedBox(
-            decoration: BoxDecoration(
-              color: dark ? const Color(0xFF122844) : AppTheme.surfaceLight,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: AppPalette.of(context).borderSubtle),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6),
-              child: DropdownButtonHideUnderline(
-                child: DropdownButton<String>(
-                  isExpanded: true,
-                  isDense: true,
-                  value: rfiValidationRemarkOptions.contains(selected)
-                      ? selected
-                      : rfiValidationRemarkPlaceholder,
-                  items: <DropdownMenuItem<String>>[
-                    for (final String option in rfiValidationRemarkOptions)
-                      DropdownMenuItem<String>(
-                        value: option,
-                        child: Text(
-                          option,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                  ],
-                  onChanged: _busy
-                      ? null
-                      : (String? value) {
-                          if (value == null) {
-                            return;
-                          }
-                          setState(() => _remarks[entry.rowKey] = value);
-                        },
-                ),
-              ),
-            ),
+          return _PendingOrValueText(
+            value: entry.row.remarks,
+            pendingStyle: true,
           );
         },
       ),
@@ -732,26 +461,15 @@ class _RfiValidationViewState extends ConsumerState<RfiValidationView> {
           if (entry == null) {
             return const Text('—');
           }
-          final bool canDecide = rfiValidationCanDecide(
-            isValidator: isValidator,
-            status: entry.row.status,
-          );
-          if (!canDecide) {
-            return _PendingOrValueText(
-              value: entry.row.comment,
-              pendingStyle: true,
-            );
-          }
-          return _CommentBox(
-            fieldKey: '$generation|${entry.rowKey}',
-            initial: _comments[entry.rowKey] ?? '',
-            onChanged: (String value) => _comments[entry.rowKey] = value,
+          return _PendingOrValueText(
+            value: entry.row.comment,
+            pendingStyle: true,
           );
         },
       ),
       RfiTableColumn(
         label: 'Action',
-        minWidth: 208,
+        minWidth: 112,
         read: _blank,
         buildCell: (BuildContext context, RfiListItem item) {
           final _VisibleRow? entry = lookup[item];
@@ -778,48 +496,24 @@ class _RfiValidationViewState extends ConsumerState<RfiValidationView> {
             status: entry.row.status,
           );
           if (!canDecide) {
-            return const _PendingOrValueText(
-              value: null,
-              pendingStyle: true,
-            );
+            return const _PendingOrValueText(value: null, pendingStyle: true);
           }
-          final bool enabled = !_busy;
-          final String? local = _draftState[entry.row.longRfiId ?? ''];
-          return Wrap(
-            spacing: 4,
-            runSpacing: 4,
+          final Widget button = _ActionButton(
+            label: 'Validate',
+            color: AppPalette.of(context).success,
+            busy: false,
+            onPressed: _busy ? null : () => _validate(entry.row),
+          );
+          if (!entry.row.isRfiReOpened) {
+            return button;
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              if (local != null)
-                Text(
-                  local == 'failed' ? 'Failed' : 'Draft',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 12,
-                  ),
-                ),
-              if (ref.watch(offlineModeProvider))
-                IconButton(
-                  tooltip: 'Photo',
-                  visualDensity: VisualDensity.compact,
-                  onPressed: enabled
-                      ? () => _addPhoto(entry.rowKey)
-                      : null,
-                  icon: Badge(
-                    isLabelVisible: (_photos[entry.rowKey] ?? const <String>[]).isNotEmpty,
-                    label: Text('${(_photos[entry.rowKey] ?? const <String>[]).length}'),
-                    child: const Icon(Icons.photo_camera_outlined, size: 18),
-                  ),
-                ),
-              for (final RfiValidationDecision decision
-                  in rfiValidationDecisions(entry.row.status))
-                _ActionButton(
-                  label: decision.label,
-                  color: _decisionColor(context, decision),
-                  busy: _busyAction == '${entry.rowKey}|${decision.name}',
-                  onPressed: enabled
-                      ? () => _decide(entry.row, entry.rowKey, decision)
-                      : null,
-                ),
+              const _RfiReopenedTag(),
+              const SizedBox(height: 4),
+              button,
             ],
           );
         },
@@ -827,18 +521,16 @@ class _RfiValidationViewState extends ConsumerState<RfiValidationView> {
     ];
   }
 
-  bool _matches(RfiValidationRow row, String rowKey, String query) {
+  bool _matches(RfiValidationRow row, String query) {
     final String needle = query.trim().toLowerCase();
     if (needle.isEmpty) {
       return true;
     }
-    final String remarks = _remarks[rowKey] ?? '';
-    final String comment = _comments[rowKey] ?? row.comment ?? '';
     final List<String> parts = <String>[
       row.rfiCategory ?? '',
       row.stringRfiId ?? '',
-      remarks == rfiValidationRemarkPlaceholder ? '' : remarks,
-      comment,
+      row.remarks ?? '',
+      row.comment ?? '',
       row.status ?? '',
       rfiValidationStatusText(row.status) ?? '',
     ];
@@ -847,22 +539,14 @@ class _RfiValidationViewState extends ConsumerState<RfiValidationView> {
 }
 
 class _VisibleRow {
-  const _VisibleRow({
-    required this.row,
-    required this.rowKey,
-    required this.item,
-  });
+  const _VisibleRow({required this.row, required this.item});
 
   final RfiValidationRow row;
-  final String rowKey;
   final RfiListItem item;
 }
 
 class _PendingOrValueText extends StatelessWidget {
-  const _PendingOrValueText({
-    required this.value,
-    required this.pendingStyle,
-  });
+  const _PendingOrValueText({required this.value, required this.pendingStyle});
 
   final String? value;
   final bool pendingStyle;
@@ -870,8 +554,8 @@ class _PendingOrValueText extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final String text = rfiValidationPendingOrValue(value);
-    final bool pending = text == rfiValidationPendingLabel;
-    final Color color = pending && pendingStyle
+    final bool empty = text == rfiValidationPendingLabel;
+    final Color color = empty && pendingStyle
         ? AppPalette.of(context).mutedText
         : (Theme.of(context).textTheme.bodyMedium?.color ??
               AppPalette.of(context).mutedText);
@@ -880,85 +564,46 @@ class _PendingOrValueText extends StatelessWidget {
       style: TextStyle(
         color: color,
         fontSize: 12,
-        fontWeight: pending ? FontWeight.w500 : FontWeight.w600,
-        fontStyle: pending ? FontStyle.italic : FontStyle.normal,
+        fontWeight: empty ? FontWeight.w500 : FontWeight.w600,
         height: 1.25,
       ),
     );
   }
 }
 
-class _CommentBox extends StatefulWidget {
-  const _CommentBox({
-    required this.fieldKey,
-    required this.initial,
-    required this.onChanged,
-  });
-
-  final String fieldKey;
-  final String initial;
-  final ValueChanged<String> onChanged;
-
-  @override
-  State<_CommentBox> createState() => _CommentBoxState();
-}
-
-class _CommentBoxState extends State<_CommentBox> {
-  late final TextEditingController _controller = TextEditingController(
-    text: widget.initial,
-  );
-
-  @override
-  void didUpdateWidget(covariant _CommentBox oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.fieldKey != oldWidget.fieldKey &&
-        _controller.text != widget.initial) {
-      _controller.value = TextEditingValue(
-        text: widget.initial,
-        selection: TextSelection.collapsed(offset: widget.initial.length),
-      );
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
+class _RfiReopenedTag extends StatelessWidget {
+  const _RfiReopenedTag();
 
   @override
   Widget build(BuildContext context) {
-    return TextField(
-      controller: _controller,
-      minLines: 2,
-      maxLines: 4,
-      maxLength: rfiValidationCommentMaxLength,
-      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-      onChanged: widget.onChanged,
-      decoration: InputDecoration(
-        hintText: 'Enter your comment',
-        isDense: true,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-        counterStyle: TextStyle(
-          fontSize: 10,
-          color: AppPalette.of(context).mutedText,
-        ),
+    final bool isDark = Theme.of(context).brightness == Brightness.dark;
+    final Color accent = isDark
+        ? const Color(0xFFFBBF24)
+        : const Color(0xFFB45309);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+      decoration: BoxDecoration(
+        color: accent.withValues(alpha: 0.10),
+        border: Border.all(color: accent.withValues(alpha: 0.28), width: 0.75),
+        borderRadius: BorderRadius.circular(4),
       ),
-      buildCounter:
-          (
-            BuildContext context, {
-            required int currentLength,
-            required bool isFocused,
-            required int? maxLength,
-          }) {
-            return Text(
-              '$currentLength/${maxLength ?? rfiValidationCommentMaxLength}',
-              style: TextStyle(
-                fontSize: 10,
-                color: AppPalette.of(context).mutedText,
-              ),
-            );
-          },
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Icon(Icons.replay_rounded, size: 11, color: accent),
+          const SizedBox(width: 3),
+          Text(
+            'RFI REOPENED',
+            style: TextStyle(
+              color: accent,
+              fontWeight: FontWeight.w700,
+              fontSize: 9.5,
+              height: 1.1,
+              letterSpacing: 0.35,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -1124,17 +769,6 @@ Color _outcomeColor(BuildContext context, RfiValidationOutcome outcome) {
     RfiValidationOutcome.returned =>
       dark ? const Color(0xFF93C5FD) : const Color(0xFF1D4ED8),
     RfiValidationOutcome.open => palette.mutedText,
-  };
-}
-
-Color _decisionColor(BuildContext context, RfiValidationDecision decision) {
-  final bool dark = Theme.of(context).brightness == Brightness.dark;
-  return switch (decision) {
-    RfiValidationDecision.approve => AppPalette.of(context).success,
-    RfiValidationDecision.reject =>
-      dark ? const Color(0xFFFF8A93) : AppTheme.railwayRed,
-    RfiValidationDecision.rectify =>
-      dark ? const Color(0xFF60A5FA) : const Color(0xFF1D4ED8),
   };
 }
 

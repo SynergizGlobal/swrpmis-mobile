@@ -37,6 +37,12 @@ import 'package:swr_pmis_mobile/src/features/material_receipts/presentation/page
 import 'package:swr_pmis_mobile/src/features/material_receipts/presentation/pages/material_receipts_page.dart';
 import 'package:swr_pmis_mobile/src/features/ncr_observations/presentation/pages/ncr_observation_detail_page.dart';
 import 'package:swr_pmis_mobile/src/features/ncr_observations/presentation/pages/ncr_observations_page.dart';
+import 'package:swr_pmis_mobile/src/features/activity_register/domain/activity_register_models.dart';
+import 'package:swr_pmis_mobile/src/features/activity_register/presentation/pages/activity_register_clear_actuals_page.dart';
+import 'package:swr_pmis_mobile/src/features/activity_register/presentation/pages/activity_register_edit_page.dart';
+import 'package:swr_pmis_mobile/src/features/activity_register/presentation/pages/activity_register_page.dart';
+import 'package:swr_pmis_mobile/src/features/activity_register/presentation/pages/activity_register_revisions_page.dart';
+import 'package:swr_pmis_mobile/src/features/activity_register/presentation/pages/activity_register_view_page.dart';
 import 'package:swr_pmis_mobile/src/features/quality_test_register/presentation/pages/quality_test_register_detail_page.dart';
 import 'package:swr_pmis_mobile/src/features/quality_test_register/presentation/pages/quality_test_register_page.dart';
 import 'package:swr_pmis_mobile/src/features/quality_test_register/presentation/pages/quality_test_register_traceability_page.dart';
@@ -950,6 +956,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                     ? const MaterialReceiptsPage()
                     : module.routeName == QualityTestRegisterPage.routeName
                     ? const QualityTestRegisterPage()
+                    : module.routeName == ActivityRegisterPage.routeName
+                    ? const ActivityRegisterPage()
                     : module.routeName == NcrObservationsPage.routeName
                     ? const NcrObservationsPage()
                     : module.routeName == RdsoRevisionMonitorPage.routeName
@@ -1050,6 +1058,90 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                                     key: state.pageKey,
                                     child: QualityTestRegisterTraceabilityPage(
                                       obligationId: obligationId,
+                                    ),
+                                  );
+                                },
+                          ),
+                        ],
+                      ),
+                    ]
+                  : module.routeName == ActivityRegisterPage.routeName
+                  ? <RouteBase>[
+                      GoRoute(
+                        path: 'activity/:activityId',
+                        name: ActivityRegisterViewPage.routeName,
+                        pageBuilder:
+                            (BuildContext context, GoRouterState state) {
+                              final int activityId =
+                                  int.tryParse(
+                                    state.pathParameters['activityId'] ?? '',
+                                  ) ??
+                                  0;
+                              return fadeSlidePage(
+                                key: state.pageKey,
+                                child: ActivityRegisterViewPage(
+                                  activityId: activityId,
+                                ),
+                              );
+                            },
+                        routes: <RouteBase>[
+                          GoRoute(
+                            path: 'revisions',
+                            name: ActivityRegisterRevisionsPage.routeName,
+                            pageBuilder:
+                                (BuildContext context, GoRouterState state) {
+                                  final int activityId =
+                                      int.tryParse(
+                                        state.pathParameters['activityId'] ??
+                                            '',
+                                      ) ??
+                                      0;
+                                  return fadeSlidePage(
+                                    key: state.pageKey,
+                                    child: ActivityRegisterRevisionsPage(
+                                      activityId: activityId,
+                                    ),
+                                  );
+                                },
+                          ),
+                          GoRoute(
+                            path: 'edit',
+                            name: ActivityRegisterEditPage.routeName,
+                            pageBuilder:
+                                (BuildContext context, GoRouterState state) {
+                                  final int activityId =
+                                      int.tryParse(
+                                        state.pathParameters['activityId'] ??
+                                            '',
+                                      ) ??
+                                      0;
+                                  final Object? extra = state.extra;
+                                  return fadeSlidePage(
+                                    key: state.pageKey,
+                                    child: ActivityRegisterEditPage(
+                                      activityId: activityId,
+                                      initial: extra is ActivityRow
+                                          ? extra
+                                          : null,
+                                    ),
+                                  );
+                                },
+                          ),
+                          GoRoute(
+                            path: 'clear-actuals',
+                            name: ActivityRegisterClearActualsPage.routeName,
+                            pageBuilder:
+                                (BuildContext context, GoRouterState state) {
+                                  final int activityId =
+                                      int.tryParse(
+                                        state.pathParameters['activityId'] ??
+                                            '',
+                                      ) ??
+                                      0;
+                                  return fadeSlidePage(
+                                    key: state.pageKey,
+                                    child: ActivityRegisterClearActualsPage(
+                                      activityId: activityId,
                                     ),
                                   );
                                 },

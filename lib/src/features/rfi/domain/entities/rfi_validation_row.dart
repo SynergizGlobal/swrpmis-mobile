@@ -12,6 +12,7 @@ class RfiValidationRow {
     required this.valdationAuth,
     required this.projectName,
     required this.contractName,
+    this.isRfiReOpened = false,
   });
 
   final String? rfiCategory;
@@ -26,6 +27,7 @@ class RfiValidationRow {
   final String? valdationAuth;
   final String? projectName;
   final String? contractName;
+  final bool isRfiReOpened;
 
   factory RfiValidationRow.fromJson(Map<String, dynamic> json) {
     return RfiValidationRow(
@@ -39,6 +41,7 @@ class RfiValidationRow {
       valdationAuth: _text(json['valdationAuth']),
       projectName: _text(json['projectName']),
       contractName: _text(json['contractName']),
+      isRfiReOpened: _bool(json['isRfiReOpened'] ?? json['isRfiReopened']),
     );
   }
 
@@ -157,4 +160,18 @@ int? _int(Object? value) {
     return int.tryParse(text);
   }
   return null;
+}
+
+bool _bool(Object? value) {
+  if (value is bool) {
+    return value;
+  }
+  if (value is num) {
+    return value != 0;
+  }
+  if (value is String) {
+    final String text = value.trim().toLowerCase();
+    return text == 'true' || text == '1' || text == 'yes';
+  }
+  return false;
 }

@@ -98,6 +98,51 @@ void main() {
     expect(fromEnvelope.single.label, 'Contract One');
   });
 
+  test('prepends All Categories and builds download query params', () {
+    final List<ContractDetailOption> withAll = rfiSummaryCategoriesWithAll(
+      <ContractDetailOption>[
+        const ContractDetailOption(id: 'WORK', label: 'Work'),
+        const ContractDetailOption(id: 'MATERIAL', label: 'Material'),
+      ],
+    );
+    expect(withAll.first.id, rfiSummaryAllCategoriesId);
+    expect(withAll.first.label, rfiSummaryAllCategoriesLabel);
+    expect(withAll, hasLength(3));
+
+    expect(
+      buildRfiSummaryReportQueryParameters(
+        projectId: 'P01',
+        contractId: 'P01EN01',
+        categoryId: rfiSummaryAllCategoriesId,
+        dateFrom: '2026-12-02',
+        dateTo: '2026-12-09',
+      ),
+      <String, dynamic>{
+        'projectId': 'P01',
+        'contractId': 'P01EN01',
+        'dateFrom': '2026-12-02',
+        'dateTo': '2026-12-09',
+      },
+    );
+
+    expect(
+      buildRfiSummaryReportQueryParameters(
+        projectId: 'P01',
+        contractId: 'P01EN01',
+        categoryId: 'WORK',
+      ),
+      <String, dynamic>{
+        'projectId': 'P01',
+        'contractId': 'P01EN01',
+        'rfiCategory': 'WORK',
+      },
+    );
+
+    expect(isRfiSummaryAllCategories('ALL'), isTrue);
+    expect(isRfiSummaryAllCategories(''), isTrue);
+    expect(isRfiSummaryAllCategories('WORK'), isFalse);
+  });
+
   test('parses date-range minDate/maxDate and builds hint', () {
     final RfiSummaryDateRange range = RfiSummaryDateRange.fromJson(
       <String, dynamic>{

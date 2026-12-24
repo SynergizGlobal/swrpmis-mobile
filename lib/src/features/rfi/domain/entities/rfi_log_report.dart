@@ -1,3 +1,7 @@
+import 'dart:convert';
+
+import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_validation_details.dart';
+import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_validation_report.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/rfi_log_links.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/rfi_stored_file.dart';
 
@@ -9,6 +13,12 @@ class RfiLogReport {
     required this.checklistItems,
     required this.enclosurePaths,
     required this.attachmentPaths,
+    this.enclosures = const <RfiValidationEnclosureFile>[],
+    this.attachments = const <RfiValidationAttachment>[],
+    this.materialDetails = const <RfiValidationMaterialDetail>[],
+    this.validationList = const <RfiValidationHistoryRow>[],
+    this.validationSiteImages = const <RfiValidationSiteImage>[],
+    this.validationSupportFiles = const <RfiValidationSupportFile>[],
   });
 
   final RfiLogReportDetails details;
@@ -17,26 +27,64 @@ class RfiLogReport {
   final List<RfiLogChecklistItem> checklistItems;
   final List<String> enclosurePaths;
   final List<String> attachmentPaths;
+  final List<RfiValidationEnclosureFile> enclosures;
+  final List<RfiValidationAttachment> attachments;
+  final List<RfiValidationMaterialDetail> materialDetails;
+  final List<RfiValidationHistoryRow> validationList;
+  final List<RfiValidationSiteImage> validationSiteImages;
+  final List<RfiValidationSupportFile> validationSupportFiles;
+
+  bool get lacksValidationAttachments => validationList.every(
+    (RfiValidationHistoryRow row) => !row.hasAttachments,
+  );
+
+  RfiLogReport copyWith({
+    List<RfiValidationMaterialDetail>? materialDetails,
+    List<RfiValidationHistoryRow>? validationList,
+  }) {
+    return RfiLogReport(
+      details: details,
+      workDetails: workDetails,
+      measurements: measurements,
+      checklistItems: checklistItems,
+      enclosurePaths: enclosurePaths,
+      attachmentPaths: attachmentPaths,
+      enclosures: enclosures,
+      attachments: attachments,
+      materialDetails: materialDetails ?? this.materialDetails,
+      validationList: validationList ?? this.validationList,
+      validationSiteImages: validationSiteImages,
+      validationSupportFiles: validationSupportFiles,
+    );
+  }
 
   bool get hasEnclosures =>
-      enclosurePaths.isNotEmpty || attachmentPaths.isNotEmpty;
+      enclosures.isNotEmpty ||
+      attachments.isNotEmpty ||
+      enclosurePaths.isNotEmpty ||
+      attachmentPaths.isNotEmpty;
 
   List<RfiLogChecklistGroup> get checklistGroups {
     final Map<String, List<RfiLogChecklistItem>> grouped =
         <String, List<RfiLogChecklistItem>>{};
     for (final RfiLogChecklistItem item in checklistItems) {
       grouped
-          .putIfAbsent(item.enclosureName, () => <RfiLogChecklistItem>[])
+          .putIfAbsent(
+            '${item.enclosureName}\u0000${item.rfiDescription}\u0000${item.gradeOfConcrete}',
+            () => <RfiLogChecklistItem>[],
+          )
           .add(item);
     }
     return grouped.entries
-        .map(
-          (MapEntry<String, List<RfiLogChecklistItem>> entry) =>
-              RfiLogChecklistGroup(
-                enclosureName: entry.key,
-                items: entry.value,
-              ),
-        )
+        .map((MapEntry<String, List<RfiLogChecklistItem>> entry) {
+          final RfiLogChecklistItem first = entry.value.first;
+          return RfiLogChecklistGroup(
+            enclosureName: first.enclosureName,
+            rfiDescription: first.rfiDescription,
+            gradeOfConcrete: first.gradeOfConcrete,
+            items: entry.value,
+          );
+        })
         .toList(growable: false);
   }
 
@@ -57,17 +105,35 @@ class RfiLogReport {
       measurements: _measurements(
         root['measurementDetails'] ?? details['measurementDetails'],
       ),
-      checklistItems:
-          _asList(root['checklistItems'] ?? details['checklistItems'])
-              .whereType<Map>()
-              .map(
-                (Map item) => RfiLogChecklistItem.fromJson(
-                  Map<String, dynamic>.from(item),
-                ),
-              )
-              .toList(growable: false),
+      checklistItems: _checklistItems(
+        root['checklistItems'] ?? details['checklistItems'],
+      ),
       enclosurePaths: _paths(root['enclosures'] ?? details['enclosures']),
-      attachmentPaths: _paths(details['attachments'] ?? root['attachments']),
+      attachmentPaths: _attachmentPaths(
+        details['attachments'] ?? root['attachments'],
+      ),
+      enclosures: _enclosures(root['enclosures'] ?? details['enclosures']),
+      attachments: _attachments(details['attachments'] ?? root['attachments']),
+      materialDetails: _materialDetails(
+        root['materialDetails'] ?? details['materialDetails'],
+      ),
+      validationList: _validationHistory(
+        root['validationList'] ??
+            details['validationList'] ??
+            root['rfiValidationList'] ??
+            details['rfiValidationList'] ??
+            root['validations'] ??
+            details['validations'],
+      ),
+      validationSiteImages: parseRfiValidationSiteImages(
+        root['siteImages'] ?? details['siteImages'],
+      ),
+      validationSupportFiles: parseRfiValidationSupportFiles(
+        root['files'] ??
+            root['validationFiles'] ??
+            details['files'] ??
+            details['validationFiles'],
+      ),
     );
   }
 }
@@ -76,9 +142,13 @@ class RfiLogChecklistGroup {
   const RfiLogChecklistGroup({
     required this.enclosureName,
     required this.items,
+    this.rfiDescription = '',
+    this.gradeOfConcrete = '',
   });
 
   final String enclosureName;
+  final String rfiDescription;
+  final String gradeOfConcrete;
   final List<RfiLogChecklistItem> items;
 
   String titleFor(String rfiDescription) {
@@ -97,7 +167,7 @@ class RfiLogChecklistGroup {
 class RfiLogReportDetails {
   const RfiLogReportDetails({
     required this.rfiStatus,
-    required this.consultant,
+    required this.engineerAuthority,
     required this.rfiId,
     required this.dateOfCreation,
     required this.project,
@@ -136,10 +206,28 @@ class RfiLogReportDetails {
     required this.selfieContractor,
     required this.selfieClient,
     required this.testSiteDocumentsContractor,
+    this.fddTestPitNos = '',
+    this.fieldCompactionPercentage = '',
+    this.manpowerDeployment = '',
+    this.mpDeploymentDetails = '',
+    this.clearActualsRejectedUserName = '',
+    this.clearActualsRejectedReason = '',
+    this.isRfiReOpened = false,
+    this.rfiRaisedBy = '',
+    this.rfiInspectedBy = '',
+    this.rfiVerifiedBy = '',
+    this.conInspComment = '',
+    this.enggInspComment = '',
+    this.imagesUploadedByClient = const <String>[],
+    this.imagesUploadedByContractor = const <String>[],
+    this.conSupportFiles = const <RfiValidationAttachment>[],
+    this.enggSupportFiles = const <RfiValidationAttachment>[],
   });
 
   final String rfiStatus;
-  final String consultant;
+
+  /// Authority Engineer (replaces former Consultant on log report APIs).
+  final String engineerAuthority;
   final String rfiId;
   final String dateOfCreation;
   final String project;
@@ -180,10 +268,57 @@ class RfiLogReportDetails {
   final String selfieContractor;
   final String selfieClient;
   final String testSiteDocumentsContractor;
+  final String fddTestPitNos;
+  final String fieldCompactionPercentage;
+  final String manpowerDeployment;
+  final String mpDeploymentDetails;
+  final String clearActualsRejectedUserName;
+  final String clearActualsRejectedReason;
+  final bool isRfiReOpened;
+  final String rfiRaisedBy;
+  final String rfiInspectedBy;
+  final String rfiVerifiedBy;
+  final String conInspComment;
+  final String enggInspComment;
+  final List<String> imagesUploadedByClient;
+  final List<String> imagesUploadedByContractor;
+  final List<RfiValidationAttachment> conSupportFiles;
+  final List<RfiValidationAttachment> enggSupportFiles;
+
+  List<String> get contractorSelfiePaths =>
+      splitRfiValidationPaths(selfieContractor);
+  List<String> get clientSelfiePaths => splitRfiValidationPaths(selfieClient);
+
+  /// Non-empty earthwork/blanketing inspection detail pairs for preview/PDF.
+  List<(String, String)> get earthworkDetailPairs {
+    final List<(String, String)> pairs = <(String, String)>[];
+    void add(String label, String value) {
+      final String text = value.trim();
+      if (text.isNotEmpty) {
+        pairs.add((label, text));
+      }
+    }
+
+    add('FDD Test Pit Nos', fddTestPitNos);
+    add('Field Compaction (%)', fieldCompactionPercentage);
+    add('Manpower Deployment', manpowerDeployment);
+    add('M&P Deployment Details', mpDeploymentDetails);
+    return pairs;
+  }
 
   String get statusText {
+    if (isRfiReOpened) {
+      return 'REOPENED';
+    }
     if (rfiStatus.isEmpty) {
       return '';
+    }
+    final String upper = rfiStatus.trim().toUpperCase();
+    if (upper == 'REOPENED') {
+      return 'REOPENED';
+    }
+    if (upper == 'REJECTED') {
+      return 'Rejected (Actuals Cleared)';
     }
     return rfiStatus.replaceAll('_', ' ');
   }
@@ -219,9 +354,11 @@ class RfiLogReportDetails {
     if (category != 'WORK' && category.isNotEmpty) {
       return '';
     }
-    final String key =
-        structureType.replaceAll(RegExp(r'\s+'), '').toLowerCase();
-    final bool withChainage = key == 'earthwork' ||
+    final String key = structureType
+        .replaceAll(RegExp(r'\s+'), '')
+        .toLowerCase();
+    final bool withChainage =
+        key == 'earthwork' ||
         key == 'blanketing' ||
         key == 'tunnel' ||
         key == 'trackwork';
@@ -274,7 +411,11 @@ class RfiLogReportDetails {
   factory RfiLogReportDetails.fromJson(Map<String, dynamic> json) {
     return RfiLogReportDetails(
       rfiStatus: _text(json['rfiStatus']),
-      consultant: _text(json['consultant']),
+      engineerAuthority: _firstText(json, const <String>[
+        'engineerAuthority',
+        'authorityEngineer',
+        'consultant',
+      ]),
       rfiId: _text(json['rfiId']),
       dateOfCreation: _text(json['dateOfCreation']),
       project: _text(json['project']),
@@ -323,8 +464,54 @@ class RfiLogReportDetails {
       selfieContractor: _text(json['selfieContractor']),
       selfieClient: _text(json['selfieClient']),
       testSiteDocumentsContractor: _text(json['testSiteDocumentsContractor']),
+      fddTestPitNos: _text(json['fddTestPitNos']),
+      fieldCompactionPercentage: _text(json['fieldCompactionPercentage']),
+      manpowerDeployment: _text(json['manpowerDeployment']),
+      mpDeploymentDetails: _text(json['mpDeploymentDetails']),
+      clearActualsRejectedUserName: _text(json['clearActualsRejectedUserName']),
+      clearActualsRejectedReason: _text(json['clearActualsRejectedReason']),
+      isRfiReOpened: _bool(json['isRfiReOpened'] ?? json['isRfiReopened']),
+      rfiRaisedBy: _firstText(json, const <String>[
+        'rfiRaisedByName',
+        'rfiRaisedBy',
+        'raisedBy',
+        'rfiCreatedBy',
+        'createdBy',
+      ]),
+      rfiInspectedBy: _firstText(json, const <String>[
+        'inspectedByName',
+        'rfiInspectedBy',
+        'inspectedBy',
+      ]),
+      rfiVerifiedBy: _firstText(json, const <String>[
+        'verifiedByName',
+        'rfiVerifiedBy',
+        'verifiedBy',
+      ]),
+      conInspComment: _text(json['conInspComment']),
+      enggInspComment: _text(json['enggInspComment']),
+      imagesUploadedByClient: _imagePaths(json['imagesUploadedByClient']),
+      imagesUploadedByContractor: _imagePaths(
+        json['imagesUploadedByContractor'],
+      ),
+      conSupportFiles: _supportDocs(json['conSupportFilePaths']),
+      enggSupportFiles: _supportDocs(json['enggSupportFilePaths']),
     );
   }
+}
+
+bool _bool(Object? value) {
+  if (value is bool) {
+    return value;
+  }
+  if (value is num) {
+    return value != 0;
+  }
+  if (value is String) {
+    final String text = value.trim().toLowerCase();
+    return text == 'true' || text == '1' || text == 'yes';
+  }
+  return false;
 }
 
 class RfiLogWorkDetail {
@@ -398,7 +585,9 @@ class RfiLogMeasurement {
       breadth: rfiLogQuantityText(json['b'] ?? json['breadth']),
       height: rfiLogQuantityText(json['h'] ?? json['height']),
       weight: rfiLogQuantityText(json['weight']),
-      count: rfiLogQuantityText(json['no'] ?? json['count'] ?? json['noOfItems']),
+      count: rfiLogQuantityText(
+        json['no'] ?? json['count'] ?? json['noOfItems'],
+      ),
       totalQty: rfiLogQuantityText(json['totalQty'] ?? json['totalQuantity']),
     );
   }
@@ -412,9 +601,13 @@ class RfiLogChecklistItem {
     required this.aeStatus,
     required this.contractorRemark,
     required this.aeRemark,
+    this.rfiDescription = '',
+    this.gradeOfConcrete = '',
   });
 
   final String enclosureName;
+  final String rfiDescription;
+  final String gradeOfConcrete;
   final String checklistDescription;
   final String conStatus;
   final String aeStatus;
@@ -424,6 +617,8 @@ class RfiLogChecklistItem {
   factory RfiLogChecklistItem.fromJson(Map<String, dynamic> json) {
     return RfiLogChecklistItem(
       enclosureName: _text(json['enclosureName']),
+      rfiDescription: _text(json['rfiDescription']),
+      gradeOfConcrete: _text(json['gradeOfConcrete']),
       checklistDescription: _text(
         json['checklistDescription'] ?? json['description'],
       ),
@@ -510,6 +705,27 @@ List<dynamic> _asList(Object? value) {
   return const <dynamic>[];
 }
 
+List<RfiValidationMaterialDetail> _materialDetails(Object? value) {
+  return _asList(value)
+      .whereType<Map>()
+      .map(
+        (Map item) => RfiValidationMaterialDetail.fromJson(
+          Map<String, dynamic>.from(item),
+        ),
+      )
+      .toList(growable: false);
+}
+
+List<RfiValidationHistoryRow> _validationHistory(Object? value) {
+  return _asList(value)
+      .whereType<Map>()
+      .map(
+        (Map item) =>
+            RfiValidationHistoryRow.fromJson(Map<String, dynamic>.from(item)),
+      )
+      .toList(growable: false);
+}
+
 List<RfiLogMeasurement> _measurements(Object? value) {
   final List<RfiLogMeasurement> rows = <RfiLogMeasurement>[];
   for (final Object? item in _asList(value)) {
@@ -518,6 +734,146 @@ List<RfiLogMeasurement> _measurements(Object? value) {
     }
   }
   return rows;
+}
+
+List<RfiLogChecklistItem> _checklistItems(Object? value) {
+  final List<RfiLogChecklistItem> items = <RfiLogChecklistItem>[];
+  for (final Object? item in _asList(value)) {
+    if (item is! Map) {
+      continue;
+    }
+    final Map<String, dynamic> map = Map<String, dynamic>.from(item);
+    final Object? nested = map['checklist'];
+    if (nested is List) {
+      for (final Object? row in nested) {
+        if (row is! Map) {
+          continue;
+        }
+        final Map<String, dynamic> rowMap = Map<String, dynamic>.from(row);
+        items.add(
+          RfiLogChecklistItem.fromJson(<String, dynamic>{
+            ...rowMap,
+            'enclosureName': map['enclosureName'] ?? rowMap['enclosureName'],
+            'rfiDescription': map['rfiDescription'] ?? rowMap['rfiDescription'],
+            'gradeOfConcrete': _text(map['gradeOfConcrete']).isEmpty
+                ? rowMap['gradeOfConcrete']
+                : map['gradeOfConcrete'],
+          }),
+        );
+      }
+      continue;
+    }
+    items.add(RfiLogChecklistItem.fromJson(map));
+  }
+  return items;
+}
+
+List<RfiValidationEnclosureFile> _enclosures(Object? value) {
+  return _asList(value)
+      .whereType<Map>()
+      .map(
+        (Map item) => RfiValidationEnclosureFile.fromJson(
+          Map<String, dynamic>.from(item),
+        ),
+      )
+      .where(
+        (RfiValidationEnclosureFile enclosure) => enclosure.file.isNotEmpty,
+      )
+      .toList(growable: false);
+}
+
+List<RfiValidationAttachment> _attachments(Object? value) {
+  final List<RfiValidationAttachment> out = <RfiValidationAttachment>[];
+  for (final Object? item in _asList(value)) {
+    if (item is Map) {
+      final Map<String, dynamic> map = Map<String, dynamic>.from(item);
+      final String fileName = _text(
+        map['fileName'] ?? map['file'] ?? map['filePath'] ?? map['name'],
+      );
+      if (fileName.isEmpty) {
+        continue;
+      }
+      out.add(
+        RfiValidationAttachment(
+          fileName: fileName,
+          description: _text(map['description'] ?? map['desc']),
+        ),
+      );
+      continue;
+    }
+    final String fileName = _text(item);
+    if (fileName.isNotEmpty) {
+      out.add(RfiValidationAttachment(fileName: fileName, description: ''));
+    }
+  }
+  return out;
+}
+
+List<String> _attachmentPaths(Object? value) {
+  final List<String> names = _attachments(value)
+      .map((RfiValidationAttachment item) => item.fileName)
+      .where((String name) => name.isNotEmpty)
+      .toList(growable: false);
+  if (names.isNotEmpty) {
+    return names;
+  }
+  return _paths(value);
+}
+
+List<String> _imagePaths(Object? value) {
+  if (value is List) {
+    return _paths(value);
+  }
+  return splitRfiValidationPaths(_text(value));
+}
+
+/// `conSupportFilePaths` / `enggSupportFilePaths`: a JSON array of
+/// `{filePath, documentsDescription}`, or a comma-separated path list.
+List<RfiValidationAttachment> _supportDocs(Object? value) {
+  Object? raw = value;
+  if (raw is String) {
+    final String text = _text(raw);
+    if (text.isEmpty) {
+      return const <RfiValidationAttachment>[];
+    }
+    if (text.startsWith('[') || text.startsWith('{')) {
+      try {
+        raw = jsonDecode(text);
+      } on Object {
+        return const <RfiValidationAttachment>[];
+      }
+    } else {
+      raw = splitRfiValidationPaths(text);
+    }
+  }
+  final List<RfiValidationAttachment> out = <RfiValidationAttachment>[];
+  for (final Object? item in _asList(raw)) {
+    if (item is Map) {
+      final Map<String, dynamic> map = Map<String, dynamic>.from(item);
+      final String fileName = _text(
+        map['filePath'] ?? map['file'] ?? map['fileName'] ?? map['path'],
+      );
+      if (fileName.isEmpty) {
+        continue;
+      }
+      out.add(
+        RfiValidationAttachment(
+          fileName: fileName,
+          description: _text(
+            map['documentsDescription'] ??
+                map['description'] ??
+                map['documentDescription'],
+          ),
+        ),
+      );
+      continue;
+    }
+    final String fileName = _text(item);
+    if (fileName.isNotEmpty) {
+      out.add(RfiValidationAttachment(fileName: fileName, description: ''));
+    }
+  }
+  return out;
 }
 
 List<String> _paths(Object? value) {

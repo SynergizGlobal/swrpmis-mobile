@@ -15,6 +15,30 @@ final mailRemoteDataSourceProvider = Provider<MailRemoteDataSource>((ref) {
   return MailRemoteDataSource(ref.watch(dioProvider));
 });
 
+/// Web compose multipart: one `mailData` JSON field and N `files` parts.
+Future<FormData> buildMailComposeFormData({
+  required MailComposePayload payload,
+  List<MailComposeAttachment> files = const <MailComposeAttachment>[],
+}) async {
+  final FormData formData = FormData();
+  formData.fields.add(
+    MapEntry<String, String>('mailData', jsonEncode(payload.toJson())),
+  );
+  for (final MailComposeAttachment file in files) {
+    final List<int>? bytes = file.bytes;
+    if (bytes == null || bytes.isEmpty) {
+      continue;
+    }
+    formData.files.add(
+      MapEntry<String, MultipartFile>(
+        'files',
+        MultipartFile.fromBytes(bytes, filename: file.name),
+      ),
+    );
+  }
+  return formData;
+}
+
 class MailRemoteDataSource {
   MailRemoteDataSource(this._dio);
 
@@ -102,11 +126,27 @@ class MailRemoteDataSource {
     return mailApiMessage(response.data) ?? 'Mail marked as read';
   }
 
-  Future<List<MailThreadMessage>> fetchThread(int mailId) async {
+  /// Full mail payload from `GET /api/mail/{id}` (draft edit source of truth).
+  Future<MailThreadMessage?> fetchMailDetail(int mailId) async {
     final Response<dynamic> response = await _dio.get<dynamic>(
+      ApiConstants.mailDetailPath(mailId),
+    );
+    return parseMailDetail(response.data);
+  }
+
+  Future<List<MailThreadMessage>> fetchThread(int mailId) async {
+    final Response<dynamic> threadResponse = await _dio.get<dynamic>(
       ApiConstants.mailThreadPath(mailId),
     );
-    return parseMailThread(response.data);
+    final List<MailThreadMessage> thread = parseMailThread(threadResponse.data);
+
+    // Thread payloads often omit LOCAL attachments / *UserNames; detail has them.
+    try {
+      final MailThreadMessage? detail = await fetchMailDetail(mailId);
+      return mergeMailDetailIntoThread(thread, detail);
+    } on Object {
+      return thread;
+    }
   }
 
   Future<({Uint8List bytes, String fileName})> fetchAttachment({
@@ -258,37 +298,49 @@ class MailRemoteDataSource {
   Future<MailDraftSaveResult> saveDraft({
     required MailComposePayload payload,
     List<MailComposeAttachment> files = const <MailComposeAttachment>[],
+    int? draftId,
   }) async {
-    final Response<dynamic> response = await _dio.post<dynamic>(
-      ApiConstants.mailDraftPath,
-      data: await _composeFormData(payload: payload, files: files),
-      options: Options(contentType: 'multipart/form-data'),
+    final int? id = (draftId != null && draftId > 0) ? draftId : null;
+    final FormData data = await buildMailComposeFormData(
+      payload: payload,
+      files: files,
     );
+    final Response<dynamic> response = id == null
+        ? await _dio.post<dynamic>(
+            ApiConstants.mailDraftPath,
+            data: data,
+            options: Options(contentType: 'multipart/form-data'),
+          )
+        : await _dio.put<dynamic>(
+            ApiConstants.mailDraftUpdatePath(id),
+            data: data,
+            options: Options(contentType: 'multipart/form-data'),
+          );
     _throwIfMailError(response.data);
     return MailDraftSaveResult(
-      draftId: parseMailDraftId(response.data),
-      message: mailApiMessage(response.data) ?? 'Draft saved successfully',
+      draftId: parseMailDraftId(response.data) ?? id,
+      message:
+          mailApiMessage(response.data) ??
+          (id == null
+              ? 'Draft saved successfully'
+              : 'Draft updated successfully'),
     );
   }
 
-  /// Web flow: save draft (if needed) then `POST /api/mail/draft/{id}/send`.
+  /// Web flow: `POST /api/mail/send`, or `POST /api/mail/draft/{id}/send`
+  /// when a draft already exists. Does not save a draft first.
   Future<String> sendMail({
     required MailComposePayload payload,
     List<MailComposeAttachment> files = const <MailComposeAttachment>[],
     int? draftId,
   }) async {
-    int? id = draftId;
-    final MailDraftSaveResult saved = await saveDraft(
-      payload: payload,
-      files: files,
-    );
-    id = saved.draftId ?? id;
-    if (id == null) {
-      throw StateError('Draft id missing; cannot send mail.');
-    }
+    final int? id = (draftId != null && draftId > 0) ? draftId : null;
+    final String path = id == null
+        ? ApiConstants.mailSendPath
+        : ApiConstants.mailDraftSendPath(id);
     final Response<dynamic> response = await _dio.post<dynamic>(
-      ApiConstants.mailDraftSendPath(id),
-      data: await _composeFormData(payload: payload, files: files),
+      path,
+      data: await buildMailComposeFormData(payload: payload, files: files),
       options: Options(contentType: 'multipart/form-data'),
     );
     _throwIfMailError(response.data);
@@ -308,29 +360,6 @@ class MailRemoteDataSource {
       return;
     }
     throw StateError(text);
-  }
-
-  Future<FormData> _composeFormData({
-    required MailComposePayload payload,
-    required List<MailComposeAttachment> files,
-  }) async {
-    final FormData formData = FormData();
-    formData.fields.add(
-      MapEntry<String, String>('mailData', jsonEncode(payload.toJson())),
-    );
-    for (final MailComposeAttachment file in files) {
-      final List<int>? bytes = file.bytes;
-      if (bytes == null || bytes.isEmpty) {
-        continue;
-      }
-      formData.files.add(
-        MapEntry<String, MultipartFile>(
-          'files',
-          MultipartFile.fromBytes(bytes, filename: file.name),
-        ),
-      );
-    }
-    return formData;
   }
 
   Future<MailLabel> createLabel({

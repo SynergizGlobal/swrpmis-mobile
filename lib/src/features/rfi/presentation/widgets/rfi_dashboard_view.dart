@@ -6,7 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:swr_pmis_mobile/src/app/theme/app_theme.dart';
 import 'package:swr_pmis_mobile/src/core/network/user_friendly_error_message.dart';
 import 'package:swr_pmis_mobile/src/core/widgets/app_dialog.dart';
-import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_dashboard_counts.dart';
+import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_dashboard_snapshot.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/rfi_dashboard_card.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/presentation/providers/rfi_dashboard_provider.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/presentation/widgets/rfi_content_loader.dart';
@@ -14,13 +14,17 @@ import 'package:swr_pmis_mobile/src/features/rfi/presentation/widgets/rfi_conten
 class RfiDashboardView extends ConsumerWidget {
   const RfiDashboardView({super.key, required this.onOpenCard});
 
-  final ValueChanged<RfiDashboardCardTarget> onOpenCard;
+  final void Function(
+    RfiDashboardCardTarget target, {
+    required bool hasValidationPageAccess,
+  })
+  onOpenCard;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    ref.listen<AsyncValue<RfiDashboardCounts>>(rfiDashboardProvider, (
-      AsyncValue<RfiDashboardCounts>? previous,
-      AsyncValue<RfiDashboardCounts> next,
+    ref.listen<AsyncValue<RfiDashboardSnapshot>>(rfiDashboardProvider, (
+      AsyncValue<RfiDashboardSnapshot>? previous,
+      AsyncValue<RfiDashboardSnapshot> next,
     ) {
       final bool failed = next.hasError && !next.isLoading;
       final bool wasFailed =
@@ -41,10 +45,10 @@ class RfiDashboardView extends ConsumerWidget {
         );
       });
     });
-    final AsyncValue<RfiDashboardCounts> dashboard = ref.watch(
+    final AsyncValue<RfiDashboardSnapshot> dashboard = ref.watch(
       rfiDashboardProvider,
     );
-    final RfiDashboardCounts? counts = dashboard.valueOrNull;
+    final RfiDashboardSnapshot? snapshot = dashboard.valueOrNull;
     final bool showError = dashboard.hasError && !dashboard.isLoading;
     final bool dark = Theme.of(context).brightness == Brightness.dark;
 
@@ -70,12 +74,12 @@ class RfiDashboardView extends ConsumerWidget {
                   message: _errorMessage(dashboard.error!),
                   onRetry: () => ref.invalidate(rfiDashboardProvider),
                 )
-              : counts == null
+              : snapshot == null
               ? const SizedBox.shrink()
               : ListView(
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
                   children: <Widget>[
-                    _CountGrid(counts: counts, onOpenCard: onOpenCard),
+                    _CountGrid(snapshot: snapshot, onOpenCard: onOpenCard),
                   ],
                 ),
         ),
@@ -124,24 +128,34 @@ class _ErrorBody extends StatelessWidget {
 }
 
 class _CountGrid extends StatelessWidget {
-  const _CountGrid({required this.counts, required this.onOpenCard});
+  const _CountGrid({required this.snapshot, required this.onOpenCard});
 
-  final RfiDashboardCounts counts;
-  final ValueChanged<RfiDashboardCardTarget> onOpenCard;
+  final RfiDashboardSnapshot snapshot;
+  final void Function(
+    RfiDashboardCardTarget target, {
+    required bool hasValidationPageAccess,
+  })
+  onOpenCard;
 
   @override
   Widget build(BuildContext context) {
+    final List<RfiDashboardCardTarget> cards = snapshot.visibleCards;
+    if (cards.isEmpty) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 24),
+        child: Text(
+          'No RFI cards available for your access.',
+          textAlign: TextAlign.center,
+        ),
+      );
+    }
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
         final int columns = constraints.maxWidth >= 720 ? 3 : 2;
-        final Map<String, int> byLabel = <String, int>{
-          for (final ({String label, int count}) metric in counts.metrics)
-            metric.label: metric.count,
-        };
         return GridView.builder(
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
-          itemCount: RfiDashboardCardTarget.all.length,
+          itemCount: cards.length,
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: columns,
             mainAxisSpacing: 12,
@@ -149,13 +163,16 @@ class _CountGrid extends StatelessWidget {
             mainAxisExtent: 112,
           ),
           itemBuilder: (BuildContext context, int index) {
-            final RfiDashboardCardTarget target =
-                RfiDashboardCardTarget.all[index];
+            final RfiDashboardCardTarget target = cards[index];
             return _CountCard(
               label: target.label,
-              count: byLabel[target.label] ?? 0,
-              icon: _metricIcon(index),
-              onTap: () => onOpenCard(target),
+              count: snapshot.countFor(target),
+              icon: _metricIcon(target.accessKey),
+              onTap: () => onOpenCard(
+                target,
+                hasValidationPageAccess:
+                    snapshot.access.hasValidationPageAccess,
+              ),
             );
           },
         );
@@ -164,44 +181,62 @@ class _CountGrid extends StatelessWidget {
   }
 }
 
-Widget _metricIcon(int index) {
-  switch (index) {
-    case 0:
+Widget _metricIcon(String accessKey) {
+  switch (accessKey) {
+    case 'RFI_CREATED':
       return const Icon(
         Icons.check_circle_rounded,
         color: Color(0xFF4ADE80),
         size: 26,
       );
-    case 1:
+    case 'RFI_REOPENED':
+      return const Icon(
+        Icons.replay_circle_filled_rounded,
+        color: Color(0xFFFB923C),
+        size: 26,
+      );
+    case 'RFI_SCHEDULED':
       return const Icon(
         Icons.warning_amber_rounded,
         color: Color(0xFFFBBF24),
         size: 26,
       );
-    case 2:
+    case 'RFI_RESCHEDULED':
       return const Icon(
         Icons.calendar_month_rounded,
         color: Color(0xFFF8FAFC),
         size: 26,
       );
-    case 3:
+    case 'RFI_SUBMITTED':
       return const Icon(
         Icons.verified_rounded,
         color: Color(0xFFFBBF24),
         size: 26,
       );
-    case 4:
+    case 'VALIDATION_PENDING':
+      return const Icon(
+        Icons.hourglass_top_rounded,
+        color: Color(0xFFFBBF24),
+        size: 26,
+      );
+    case 'RFI_APPROVED':
       return const Icon(
         Icons.assignment_turned_in_rounded,
         color: Color(0xFF4ADE80),
         size: 26,
       );
-    case 5:
+    case 'RFI_REJECTED':
       return const _DocumentMarkIcon();
-    default:
+    case 'RFI_CLOSED':
       return const Icon(
         Icons.settings_rounded,
         color: Color(0xFF7DD3FC),
+        size: 26,
+      );
+    default:
+      return const Icon(
+        Icons.dashboard_rounded,
+        color: Color(0xFFF8FAFC),
         size: 26,
       );
   }

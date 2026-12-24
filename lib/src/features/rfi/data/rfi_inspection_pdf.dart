@@ -111,6 +111,7 @@ class RfiInspectionPdfData {
     this.contractorImages = const <Uint8List>[],
     this.engineerImages = const <Uint8List>[],
     this.rfiNotRequired = false,
+    this.authorityEngineer = '',
   });
 
   /// RFI Required = No uses the web's shorter layout
@@ -155,6 +156,9 @@ class RfiInspectionPdfData {
   final List<List<String>> validationRows;
   final List<Uint8List> contractorImages;
   final List<Uint8List> engineerImages;
+
+  /// From rfi-details `authorityEngineer` / `engineerAuthority` when present.
+  final String authorityEngineer;
 
   String get _structureKey =>
       structureType.replaceAll(RegExp(r'\s+'), '').toLowerCase();
@@ -317,7 +321,14 @@ class RfiInspectionPdf {
             _fill(31, 90, 538, 30, _yellow),
             _fitted(40, 90, 500, 30, t('Contract :- ${d.contract}')),
             _box(30, 120, 540, 20),
-            _text(40, 135, 'Engineer :- South Western Railway', 11),
+            _text(
+              40,
+              135,
+              d.authorityEngineer.trim().isEmpty
+                  ? 'Engineer :- South Western Railway'
+                  : 'Authority Engineer :- ${d.authorityEngineer.trim()}',
+              11,
+            ),
             _fill(31, 141, 538, 29, _yellow),
             _fitted(40, 141, 500, 29, t('Contractor :- ${d.contractor}')),
             _box(30, 170, 540, 490),

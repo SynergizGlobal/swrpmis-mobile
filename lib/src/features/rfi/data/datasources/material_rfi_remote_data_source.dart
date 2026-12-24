@@ -6,8 +6,8 @@ import 'package:swr_pmis_mobile/src/features/rfi/domain/material_rfi_form.dart';
 
 final materialRfiRemoteDataSourceProvider =
     Provider<MaterialRfiRemoteDataSource>((ref) {
-  return MaterialRfiRemoteDataSource(ref.watch(dioProvider));
-});
+      return MaterialRfiRemoteDataSource(ref.watch(dioProvider));
+    });
 
 class MaterialRfiRemoteDataSource {
   MaterialRfiRemoteDataSource(this._dio);

@@ -31,10 +31,7 @@ void main() {
         ],
       ).map((WorkRfiComponentElementSelection row) => row.toJson()),
       <Map<String, dynamic>>[
-        <String, dynamic>{
-          'componentName': 'Bottom Slab',
-          'elementName': null,
-        },
+        <String, dynamic>{'componentName': 'Bottom Slab', 'elementName': null},
         <String, dynamic>{
           'componentName': 'Toe Wall',
           'elementName': 'Toe Wall-1',
@@ -68,10 +65,7 @@ void main() {
         ],
       ).map((WorkRfiComponentElementSelection row) => row.toJson()),
       <Map<String, dynamic>>[
-        <String, dynamic>{
-          'componentName': 'Bottom Slab',
-          'elementName': null,
-        },
+        <String, dynamic>{'componentName': 'Bottom Slab', 'elementName': null},
         <String, dynamic>{
           'componentName': 'Toe Wall',
           'elementName': 'Toe Wall-1',
@@ -88,10 +82,7 @@ void main() {
           'componentName': 'Retaining Wall',
           'elementName': null,
         },
-        <String, dynamic>{
-          'componentName': 'Side Walls',
-          'elementName': null,
-        },
+        <String, dynamic>{'componentName': 'Side Walls', 'elementName': null},
       ],
     );
   });
@@ -125,10 +116,10 @@ void main() {
             existing: const <WorkRfiMeasurementDraft>[],
           );
       expect(rows, hasLength(2));
-      expect(rows.map((WorkRfiMeasurementDraft row) => row.activityId), <String>[
-        '101',
-        '102',
-      ]);
+      expect(
+        rows.map((WorkRfiMeasurementDraft row) => row.activityId),
+        <String>['101', '102'],
+      );
       expect(rows.map((WorkRfiMeasurementDraft row) => row.element), <String>[
         'Toe Wall-1',
         'Toe Wall-2',
@@ -601,7 +592,14 @@ void main() {
     expect(workRfiFieldsFor('Percent').length, isFalse);
     expect(workRfiUnitsFor('Percent'), <String>['%']);
     expect(workRfiUnitsFor('Area'), <String>['cm²', 'm²', 'km²', 'ft²']);
-    expect(workRfiUnitsFor('Length'), <String>['mm', 'cm', 'm', 'km', 'in', 'ft']);
+    expect(workRfiUnitsFor('Length'), <String>[
+      'mm',
+      'cm',
+      'm',
+      'km',
+      'in',
+      'ft',
+    ]);
     expect(workRfiUnitsFor('Volume'), <String>['cm³', 'm³', 'km³', 'ft³']);
     expect(workRfiUnitsFor('Weight'), <String>['kg', 'g', 'ton']);
     expect(workRfiMeasurementTypes, contains('Percent'));
@@ -820,27 +818,72 @@ void main() {
     expect(workRfiApiTime('02:30 PM'), '14:30');
   });
 
-  test('earthwork blanketing and track work visibility is case-insensitive', () {
-    expect(workRfiIsEarthworkOrBlanketing('Earthwork'), isTrue);
-    expect(workRfiIsEarthworkOrBlanketing('earthwork'), isTrue);
-    expect(workRfiIsEarthworkOrBlanketing(' EARTHWORK '), isTrue);
-    expect(workRfiIsEarthworkOrBlanketing('Blanketing'), isTrue);
-    expect(workRfiIsEarthworkOrBlanketing('blanketing'), isTrue);
-    expect(workRfiIsEarthworkOrBlanketing('RUB'), isFalse);
-    expect(workRfiIsEarthworkOrBlanketing('Minor Bridge'), isFalse);
-    expect(workRfiIsEarthworkOrBlanketing(''), isFalse);
-    expect(workRfiIsTrackWork('Track Work'), isTrue);
-    expect(workRfiIsTrackWork('track work'), isTrue);
-    expect(workRfiIsTrackWork('Track Supply'), isFalse);
-    expect(workRfiShowsChainage('Blanketing'), isTrue);
-    expect(workRfiShowsChainage('Earthwork'), isTrue);
-    expect(workRfiShowsChainage('Track Work'), isTrue);
-    expect(workRfiShowsChainage('Minor Bridge'), isFalse);
-    expect(workRfiShowsLayer('Blanketing'), isTrue);
-    expect(workRfiShowsLayer('Earthwork'), isTrue);
-    expect(workRfiShowsLayer('Track Work'), isFalse);
-    expect(workRfiShowsLayer('Stations'), isFalse);
-  });
+  test(
+    'earthwork blanketing and track work visibility is case-insensitive',
+    () {
+      expect(workRfiIsEarthworkOrBlanketing('Earthwork'), isTrue);
+      expect(workRfiIsEarthworkOrBlanketing('earthwork'), isTrue);
+      expect(workRfiIsEarthworkOrBlanketing(' EARTHWORK '), isTrue);
+      expect(workRfiIsEarthworkOrBlanketing('Blanketing'), isTrue);
+      expect(workRfiIsEarthworkOrBlanketing('blanketing'), isTrue);
+      expect(workRfiIsEarthworkOrBlanketing('RUB'), isFalse);
+      expect(workRfiIsEarthworkOrBlanketing('Minor Bridge'), isFalse);
+      expect(workRfiIsEarthworkOrBlanketing(''), isFalse);
+      expect(workRfiIsTrackWork('Track Work'), isTrue);
+      expect(workRfiIsTrackWork('track work'), isTrue);
+      expect(workRfiIsTrackWork('Track Supply'), isFalse);
+      expect(workRfiShowsChainage('Blanketing'), isTrue);
+      expect(workRfiShowsChainage('Earthwork'), isTrue);
+      expect(workRfiShowsChainage('Track Work'), isTrue);
+      expect(workRfiShowsChainage('Minor Bridge'), isFalse);
+      expect(workRfiShowsLayer('Blanketing'), isTrue);
+      expect(workRfiShowsLayer('Earthwork'), isTrue);
+      expect(workRfiShowsLayer('Track Work'), isFalse);
+      expect(workRfiShowsLayer('Stations'), isFalse);
+    },
+  );
+
+  test(
+    'Blanketing/Earthwork inspection fields show only when RFI Required Yes',
+    () {
+      expect(
+        rfiShowsEarthworkInspectionFields(
+          structureType: 'Blanketing',
+          isRfiRequired: 'Yes',
+        ),
+        isTrue,
+      );
+      expect(
+        rfiShowsEarthworkInspectionFields(
+          structureType: 'Earthwork',
+          isRfiRequired: 'Yes',
+        ),
+        isTrue,
+      );
+      expect(
+        rfiShowsEarthworkInspectionFields(
+          structureType: 'Blanketing',
+          isRfiRequired: 'No',
+        ),
+        isFalse,
+      );
+      expect(
+        rfiShowsEarthworkInspectionFields(
+          structureType: 'Minor Bridge',
+          isRfiRequired: 'Yes',
+        ),
+        isFalse,
+      );
+      expect(
+        rfiEarthworkInspectionSectionTitle('Blanketing'),
+        'Blanketing Inspection Details',
+      );
+      expect(
+        rfiEarthworkInspectionSectionTitle('Earthwork'),
+        'Earthwork Inspection Details',
+      );
+    },
+  );
 
   test('layer labels run from min through max plus Subgrade Top Layer', () {
     expect(
@@ -848,16 +891,14 @@ void main() {
         minLayer: 1,
         maxLayer: 3,
       ).map((WorkRfiOption option) => option.id),
-      <String>[
-        'Layer 1',
-        'Layer 2',
-        'Layer 3',
-        workRfiSubgradeTopLayer,
-      ],
+      <String>['Layer 1', 'Layer 2', 'Layer 3', workRfiSubgradeTopLayer],
     );
     expect(workRfiPostedLayer('2'), 'Layer 2');
     expect(workRfiPostedLayer('Layer 2'), 'Layer 2');
-    expect(workRfiPostedLayer(workRfiSubgradeTopLayer), workRfiSubgradeTopLayer);
+    expect(
+      workRfiPostedLayer(workRfiSubgradeTopLayer),
+      workRfiSubgradeTopLayer,
+    );
     final WorkRfiLayerRange? blanketing = parseWorkRfiLayerRange(
       <String, dynamic>{'maxLayer': 3, 'minLayer': 1},
     );
@@ -995,6 +1036,7 @@ void main() {
       String structureType = 'Blanketing',
       String activityId = 'Blanketing',
       String activityName = 'Blanketing',
+      String layer = 'Layer 2',
     }) {
       final bool yes = rfiRequired == 'Yes';
       return WorkRfiSubmitDraft(
@@ -1011,7 +1053,7 @@ void main() {
         ],
         chainageFrom: '40',
         chainageTo: '50',
-        layer: 'Layer 2',
+        layer: layer,
         activities: <WorkRfiMeasurementDraft>[
           WorkRfiMeasurementDraft(
             activityId: activityId,
@@ -1039,6 +1081,15 @@ void main() {
 
     Map<String, dynamic> activityRow(Map<String, dynamic> body) =>
         (body['activities'] as List<dynamic>).single as Map<String, dynamic>;
+
+    test('Blanketing Subgrade Top Layer posts the display string', () {
+      final WorkRfiSubmitDraft draft = blanketingDraft(
+        rfiRequired: 'Yes',
+        layer: workRfiSubgradeTopLayer,
+      );
+      expect(workRfiValidationMessage(draft), isNull);
+      expect(buildWorkRfiPayload(draft)['layer'], workRfiSubgradeTopLayer);
+    });
 
     test('Blanketing, RFI Required Yes, Spot RFI equals the web body', () {
       final WorkRfiSubmitDraft draft = blanketingDraft(rfiRequired: 'Yes');
@@ -1108,6 +1159,19 @@ void main() {
       // keyed by the label, never by the posted id.
       expect(blanketingOption.id, 'Blanketing');
       expect(blanketingOption.label, 'Blanketing');
+    });
+
+    test('Blanketing posts Subgrade Top Layer as the plain string', () {
+      final WorkRfiSubmitDraft draft = blanketingDraft(
+        rfiRequired: 'Yes',
+        layer: workRfiSubgradeTopLayer,
+      );
+      expect(workRfiValidationMessage(draft), isNull);
+      final Map<String, dynamic> body = buildWorkRfiPayload(draft);
+      expect(body['layer'], 'Subgrade Top Layer');
+      expect(body['structureType'], 'Blanketing');
+      expect(body['chainageFrom'], '40');
+      expect(body['chainageTo'], '50');
     });
 
     test('Blanketing, RFI Required No keeps ids "0" and blank boq/dates', () {

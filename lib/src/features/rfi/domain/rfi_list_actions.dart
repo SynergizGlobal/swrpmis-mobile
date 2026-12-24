@@ -17,6 +17,7 @@ enum RfiListRowAction {
   startOffline('Start Inspection Offline'),
   submit('Submit'),
   closeRfi('Close RFI'),
+  reopenRfi('Reopen RFI'),
   deleteRfi('Delete RFI'),
   changeExecutive('Change Executive');
 
@@ -33,6 +34,8 @@ List<RfiListRowAction> rfiListRowActions({
   required RfiUserRole role,
   required String status,
   required bool canModify,
+  String rfiCategory = '',
+  String isRfiRequired = '',
 }) {
   final List<RfiListRowAction> actions = <RfiListRowAction>[];
 
@@ -58,6 +61,13 @@ List<RfiListRowAction> rfiListRowActions({
   }
   if (role.canRejectOrClose(status)) {
     actions.add(RfiListRowAction.closeRfi);
+  }
+  if (role.canReopenRfi(
+    status: status,
+    rfiCategory: rfiCategory,
+    isRfiRequired: isRfiRequired,
+  )) {
+    actions.add(RfiListRowAction.reopenRfi);
   }
   if (canModify && role.canDeleteRfi(status)) {
     actions.add(RfiListRowAction.deleteRfi);
@@ -92,5 +102,6 @@ RfiInspectionRow rfiListItemToInspectionRow(RfiListItem item) {
     status: item.rfiStatus,
     inspectionStatus: '',
     action: '',
+    isRfiRequired: item.isRfiRequired,
   );
 }

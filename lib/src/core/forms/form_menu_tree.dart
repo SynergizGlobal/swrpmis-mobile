@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 class FormMenuNode {
   const FormMenuNode({
     required this.formId,
@@ -117,11 +119,36 @@ bool _isListed(
   Map<String, dynamic> json, {
   required bool includeNullDisplayInMobile,
 }) {
-  return _text(json['statusId']).toLowerCase() == 'active' &&
-      _displayInMobile(
-        json['displayInMobile'],
-        includeNull: includeNullDisplayInMobile,
-      );
+  if (_text(json['statusId']).toLowerCase() != 'active') {
+    return false;
+  }
+  // Debug/profile only: surface Activity Register even when
+  // display_in_mobile=No so QA can open the native module before the form
+  // table flag is flipped. Release builds keep normal filtering.
+  if (!kReleaseMode && _isActivityRegisterMenuRow(json)) {
+    return true;
+  }
+  return _displayInMobile(
+    json['displayInMobile'],
+    includeNull: includeNullDisplayInMobile,
+  );
+}
+
+bool _isActivityRegisterMenuRow(Map<String, dynamic> json) {
+  for (final String key in <String>[
+    _compactMenuKey(json['webFormUrl']),
+    _compactMenuKey(json['mobileFormUrl']),
+    _compactMenuKey(json['formName']),
+  ]) {
+    if (key == 'activityregister') {
+      return true;
+    }
+  }
+  return false;
+}
+
+String _compactMenuKey(Object? value) {
+  return _text(value).toLowerCase().replaceAll(RegExp(r'[-_\s/]'), '');
 }
 
 bool _displayInMobile(Object? value, {required bool includeNull}) {

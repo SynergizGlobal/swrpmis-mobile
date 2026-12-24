@@ -24,7 +24,9 @@ class RfiAssignExecutiveRemoteDataSource {
     return parseRfiAssignProjects(response.data);
   }
 
-  Future<List<RfiAssignContract>> fetchContracts(List<String> projectIds) async {
+  Future<List<RfiAssignContract>> fetchContracts(
+    List<String> projectIds,
+  ) async {
     final Response<dynamic> response = await _dio.get<dynamic>(
       ApiConstants.rfiAssignExecutiveContractsPath,
       queryParameters: <String, dynamic>{'projectIds': projectIds},

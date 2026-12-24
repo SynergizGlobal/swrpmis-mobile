@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:swr_pmis_mobile/src/app/theme/app_theme.dart';
 import 'package:swr_pmis_mobile/src/core/widgets/paged_table_column.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_log_row.dart';
+import 'package:swr_pmis_mobile/src/features/rfi/domain/rfi_log_actions.dart';
 
 class RfiLogTable extends StatelessWidget {
   const RfiLogTable({
@@ -11,12 +12,16 @@ class RfiLogTable extends StatelessWidget {
     required this.rows,
     required this.onPreview,
     required this.onDownload,
+    required this.onAction,
+    required this.actionsFor,
     this.downloadingRow,
   });
 
   final List<RfiLogRow> rows;
   final ValueChanged<RfiLogRow> onPreview;
   final ValueChanged<RfiLogRow> onDownload;
+  final ValueChanged<RfiLogRow> onAction;
+  final List<RfiLogRowAction> Function(RfiLogRow row) actionsFor;
   final RfiLogRow? downloadingRow;
 
   static const List<_LogColumn> _columns = <_LogColumn>[
@@ -33,6 +38,7 @@ class RfiLogTable extends StatelessWidget {
     _LogColumn('Notes', 110),
     _LogColumn('Preview', 72, group: 'View'),
     _LogColumn('Download', 88, group: 'View'),
+    _LogColumn('Action', 72, group: 'View'),
   ];
 
   @override
@@ -56,6 +62,8 @@ class RfiLogTable extends StatelessWidget {
               index: index,
               onPreview: onPreview,
               onDownload: onDownload,
+              onAction: onAction,
+              hasActions: actionsFor(rows[index]).isNotEmpty,
               downloadingRow: downloadingRow,
             );
           },
@@ -158,6 +166,8 @@ class _LogDataRow extends StatelessWidget {
     required this.index,
     required this.onPreview,
     required this.onDownload,
+    required this.onAction,
+    required this.hasActions,
     required this.downloadingRow,
   });
 
@@ -165,6 +175,8 @@ class _LogDataRow extends StatelessWidget {
   final int index;
   final ValueChanged<RfiLogRow> onPreview;
   final ValueChanged<RfiLogRow> onDownload;
+  final ValueChanged<RfiLogRow> onAction;
+  final bool hasActions;
   final RfiLogRow? downloadingRow;
 
   @override
@@ -246,6 +258,20 @@ class _LogDataRow extends StatelessWidget {
                     )
                   : const Icon(Icons.download_rounded, size: 20),
             ),
+          ),
+          SizedBox(
+            width: RfiLogTable._columns[13].width,
+            child: hasActions
+                ? IconButton(
+                    tooltip: 'Actions',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () => onAction(row),
+                    icon: const Icon(Icons.more_vert_rounded, size: 20),
+                  )
+                : const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+                    child: Text('-'),
+                  ),
           ),
         ],
       ),
