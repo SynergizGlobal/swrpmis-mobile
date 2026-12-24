@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:swr_pmis_mobile/src/app/theme/app_theme.dart';
 import 'package:swr_pmis_mobile/src/core/network/user_friendly_error_message.dart';
 import 'package:swr_pmis_mobile/src/core/offline/offline_as_of.dart';
+import 'package:swr_pmis_mobile/src/core/offline/offline_store.dart';
 import 'package:swr_pmis_mobile/src/core/paging/table_page.dart';
 import 'package:swr_pmis_mobile/src/core/widgets/app_button_lottie.dart';
 import 'package:swr_pmis_mobile/src/core/widgets/app_dialog.dart';
@@ -113,9 +114,11 @@ class _RfiListViewState extends ConsumerState<RfiListView> {
     if (id == null) {
       await AppDialog.show(
         context,
-        variant: AppDialogVariant.error,
-        title: 'Edit',
-        message: 'This RFI cannot be edited.',
+        variant: AppDialogVariant.info,
+        title: item.rfiId.startsWith('Local') ? 'Saved on this phone' : 'Edit',
+        message: item.rfiId.startsWith('Local')
+            ? 'This RFI is saved on this phone. Upload field/site data to Server to send it.'
+            : 'This RFI cannot be edited.',
       );
       return;
     }
@@ -204,6 +207,16 @@ class _RfiListViewState extends ConsumerState<RfiListView> {
     RfiListItem item, {
     required bool offline,
   }) async {
+    if (item.id == null && item.rfiId.startsWith('Local')) {
+      await AppDialog.show(
+        context,
+        variant: AppDialogVariant.info,
+        title: 'Saved on this phone',
+        message:
+            'This RFI is saved on this phone. Upload field/site data to Server to send it.',
+      );
+      return;
+    }
     final RfiListItem withCategory = item.rfiCategory.trim().isEmpty
         ? RfiListItem(
             id: item.id,
@@ -251,9 +264,11 @@ class _RfiListViewState extends ConsumerState<RfiListView> {
     if (id == null) {
       await AppDialog.show(
         context,
-        variant: AppDialogVariant.error,
-        title: 'View',
-        message: 'This RFI cannot be opened.',
+        variant: AppDialogVariant.info,
+        title: item.rfiId.startsWith('Local') ? 'Saved on this phone' : 'View',
+        message: item.rfiId.startsWith('Local')
+            ? 'This RFI is saved on this phone. Upload field/site data to Server to send it.'
+            : 'This RFI cannot be opened.',
       );
       return;
     }
@@ -304,7 +319,11 @@ class _RfiListViewState extends ConsumerState<RfiListView> {
       context,
       variant: AppDialogVariant.success,
       title: id == null ? 'Created' : 'Updated',
-      message: id == null ? 'Work RFI created.' : 'Work RFI updated.',
+      message: id == null
+          ? (ref.read(offlineModeProvider)
+                ? 'Work RFI saved on this phone.'
+                : 'Work RFI created.')
+          : 'Work RFI updated.',
     );
     if (!mounted) {
       return;
@@ -327,7 +346,11 @@ class _RfiListViewState extends ConsumerState<RfiListView> {
       context,
       variant: AppDialogVariant.success,
       title: id == null ? 'Created' : 'Updated',
-      message: id == null ? 'Material RFI created.' : 'Material RFI updated.',
+      message: id == null
+          ? (ref.read(offlineModeProvider)
+                ? 'Material RFI saved on this phone.'
+                : 'Material RFI created.')
+          : 'Material RFI updated.',
     );
     if (!mounted) {
       return;
@@ -351,7 +374,9 @@ class _RfiListViewState extends ConsumerState<RfiListView> {
       variant: AppDialogVariant.success,
       title: id == null ? 'Created' : 'Updated',
       message: id == null
-          ? 'Quality/Safety RFI created.'
+          ? (ref.read(offlineModeProvider)
+                ? 'Quality/Safety RFI saved on this phone.'
+                : 'Quality/Safety RFI created.')
           : 'Quality/Safety RFI updated.',
     );
     if (!mounted) {

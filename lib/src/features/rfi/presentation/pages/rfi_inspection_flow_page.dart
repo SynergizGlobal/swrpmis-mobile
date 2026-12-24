@@ -1377,7 +1377,7 @@ class _RfiInspectionFlowPageState extends ConsumerState<RfiInspectionFlowPage> {
           context,
           variant: AppDialogVariant.info,
           title: 'Draft on this phone',
-          message: 'Sync this draft to the system before you submit.',
+          message: 'Upload field/site data to Server before you submit.',
         );
         return;
       }

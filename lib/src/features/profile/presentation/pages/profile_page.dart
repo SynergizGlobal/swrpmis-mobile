@@ -118,7 +118,7 @@ class ProfilePage extends ConsumerWidget {
                       return;
                     }
                     final String message = drafts > 0
-                        ? 'You have $drafts draft(s) on this phone. They stay here. The saved password will be cleared, so sign in online before Sync to System.'
+                        ? 'You have $drafts draft(s) on this phone. They stay here. The saved password will be cleared, so sign in online before "Upload field/site data to Server".'
                         : 'Sign out of ${AppConstants.appName}?';
                     final bool ok = await AppDialog.confirm(
                       context,

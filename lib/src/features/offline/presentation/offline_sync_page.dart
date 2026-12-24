@@ -40,11 +40,13 @@ class _OfflineSyncPageState extends ConsumerState<OfflineSyncPage> {
     try {
       final List<OfflineModuleResult> results = await ref
           .read(offlineSyncProvider)
-          .download(onProgress: (String status) {
-            if (mounted) {
-              setState(() => _status = status);
-            }
-          });
+          .download(
+            onProgress: (String status) {
+              if (mounted) {
+                setState(() => _status = status);
+              }
+            },
+          );
       if (!mounted) {
         return;
       }
@@ -69,25 +71,27 @@ class _OfflineSyncPageState extends ConsumerState<OfflineSyncPage> {
   Future<void> _upload() async {
     setState(() {
       _busy = true;
-      _status = 'Syncing drafts…';
+      _status = 'Uploading field/site data…';
       _uploaded = const <OfflineDraftResult>[];
     });
     try {
       final List<OfflineDraftResult> results = await ref
           .read(offlineSyncProvider)
-          .upload(onProgress: (String status) {
-            if (mounted) {
-              setState(() => _status = status);
-            }
-          });
+          .upload(
+            onProgress: (String status) {
+              if (mounted) {
+                setState(() => _status = status);
+              }
+            },
+          );
       if (!mounted) {
         return;
       }
       setState(() {
         _uploaded = results;
         _status = results.isEmpty
-            ? 'No drafts to sync.'
-            : 'Sync finished.';
+            ? 'No field/site data to upload.'
+            : 'Upload finished.';
       });
     } on Object catch (error) {
       if (!mounted) {
@@ -115,9 +119,9 @@ class _OfflineSyncPageState extends ConsumerState<OfflineSyncPage> {
         await AppDialog.show(
           context,
           variant: AppDialogVariant.info,
-          title: 'Sync first',
+          title: 'Download required data first',
           message:
-              'Download updated data while online. Offline mode stays off until every module succeeds.',
+              'Download required data for offline field/site while online. Offline mode stays off until every module succeeds.',
         );
         return;
       }
@@ -127,6 +131,11 @@ class _OfflineSyncPageState extends ConsumerState<OfflineSyncPage> {
   }
 
   Future<void> _openFailed(OfflineDraftResult result) async {
+    if (result.module == OfflineModules.draftWorkCreate ||
+        result.module == OfflineModules.draftMaterialCreate ||
+        result.module == OfflineModules.draftQualityCreate) {
+      return;
+    }
     if (result.module == OfflineModules.draftValidation) {
       ref.read(rfiCurrentSectionProvider.notifier).select(RfiMenuId.validation);
       if (mounted) {
@@ -203,9 +212,11 @@ class _OfflineSyncPageState extends ConsumerState<OfflineSyncPage> {
           FutureBuilder<DateTime?>(
             future: userId.isEmpty
                 ? Future<DateTime?>.value()
-                : ref.read(offlineStoreProvider.future).then(
-                    (OfflineStore store) => store.latestSuccess(userId),
-                  ),
+                : ref
+                      .read(offlineStoreProvider.future)
+                      .then(
+                        (OfflineStore store) => store.latestSuccess(userId),
+                      ),
             builder: (BuildContext context, AsyncSnapshot<DateTime?> snap) {
               return Text('Last synced ${offlineSyncedLabel(snap.data)}');
             },
@@ -214,28 +225,23 @@ class _OfflineSyncPageState extends ConsumerState<OfflineSyncPage> {
           Row(
             children: <Widget>[
               const Expanded(child: Text('Offline mode')),
-              Switch(
-                value: offline,
-                onChanged: _busy ? null : _toggle,
-              ),
+              Switch(value: offline, onChanged: _busy ? null : _toggle),
             ],
           ),
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: FilledButton(
-                  onPressed: _busy || offline ? null : _download,
-                  child: const Text('Sync updated data'),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: FilledButton(
-                  onPressed: _busy || offline ? null : _upload,
-                  child: const Text('Sync to System'),
-                ),
-              ),
-            ],
+          FilledButton(
+            onPressed: _busy || offline ? null : _download,
+            child: const Text(
+              'Download required data for offline field/site',
+              textAlign: TextAlign.center,
+            ),
+          ),
+          const SizedBox(height: 8),
+          FilledButton(
+            onPressed: _busy || offline ? null : _upload,
+            child: const Text(
+              'Upload field/site data to Server',
+              textAlign: TextAlign.center,
+            ),
           ),
           if (_status.isNotEmpty) ...<Widget>[
             const SizedBox(height: 8),
@@ -250,15 +256,14 @@ class _OfflineSyncPageState extends ConsumerState<OfflineSyncPage> {
               subtitle: Text(row.ok ? 'Saved' : (row.error ?? 'Failed')),
               trailing: Icon(
                 row.ok ? Icons.check_circle : Icons.error_outline,
-                color: row.ok ? const Color(0xFF198754) : const Color(0xFFC1121F),
+                color: row.ok
+                    ? const Color(0xFF198754)
+                    : const Color(0xFFC1121F),
               ),
             ),
           if (_uploaded.isNotEmpty) ...<Widget>[
             const SizedBox(height: 8),
-            Text(
-              'Drafts',
-              style: Theme.of(context).textTheme.titleSmall,
-            ),
+            Text('Drafts', style: Theme.of(context).textTheme.titleSmall),
             for (final OfflineDraftResult row in _uploaded)
               ListTile(
                 dense: true,
@@ -292,9 +297,9 @@ class _OpenDrafts extends ConsumerWidget {
       return const SizedBox.shrink();
     }
     return FutureBuilder<List<Draft>>(
-      future: ref.read(offlineStoreProvider.future).then(
-        (OfflineStore store) => store.openDrafts(userId),
-      ),
+      future: ref
+          .read(offlineStoreProvider.future)
+          .then((OfflineStore store) => store.openDrafts(userId)),
       builder: (BuildContext context, AsyncSnapshot<List<Draft>> snap) {
         final List<Draft> drafts = snap.data ?? const <Draft>[];
         if (drafts.isEmpty) {
@@ -303,12 +308,15 @@ class _OpenDrafts extends ConsumerWidget {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            Text('On this phone', style: Theme.of(context).textTheme.titleSmall),
+            Text(
+              'On this phone',
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
             for (final Draft draft in drafts)
               ListTile(
                 dense: true,
                 contentPadding: EdgeInsets.zero,
-                title: Text('${_label(draft.state)} · RFI ${draft.serverRfiId}'),
+                title: Text('${_label(draft.state)} · ${_draftTitle(draft)}'),
                 subtitle: Text(
                   (draft.serverMessage ?? '').isEmpty
                       ? draft.module
@@ -330,6 +338,19 @@ class _OpenDrafts extends ConsumerWidget {
         );
       },
     );
+  }
+
+  static String _draftTitle(Draft draft) {
+    if (draft.module == OfflineModules.draftWorkCreate) {
+      return 'Work RFI create';
+    }
+    if (draft.module == OfflineModules.draftMaterialCreate) {
+      return 'Material RFI create';
+    }
+    if (draft.module == OfflineModules.draftQualityCreate) {
+      return 'Quality RFI create';
+    }
+    return 'RFI ${draft.serverRfiId}';
   }
 
   static String _label(String state) {

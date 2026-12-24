@@ -14,6 +14,7 @@ import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_inspection_
 import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_inspection_catalog.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_inspection_details.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_inspection_filter.dart';
+import 'package:swr_pmis_mobile/src/features/rfi/data/offline_rfi_create.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_list_item.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_menu_access.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_validation_catalog.dart';
@@ -22,13 +23,26 @@ import 'package:swr_pmis_mobile/src/features/rfi/domain/rfi_list_kind.dart';
 typedef OfflineRead = T Function<T>(ProviderListenable<T> provider);
 
 class OfflineReads {
-  static Future<List<RfiListItem>> rfiList(OfflineRead read, RfiListKind kind) async {
+  static Future<List<RfiListItem>> rfiList(
+    OfflineRead read,
+    RfiListKind kind,
+  ) async {
     final Object? data = await _json(
       read,
       module: OfflineModules.list(kind),
       serverId: OfflineModules.listServerId,
     );
-    return _maps(data).map(RfiListItem.fromJson).toList(growable: false);
+    final List<RfiListItem> cached = _maps(
+      data,
+    ).map(RfiListItem.fromJson).toList(growable: false);
+    final List<RfiListItem> pending = await OfflineRfiCreate.pendingListItems(
+      read,
+      kind,
+    );
+    if (pending.isEmpty) {
+      return cached;
+    }
+    return <RfiListItem>[...pending, ...cached];
   }
 
   static Future<RfiCategoryAccess> categoryAccess(
@@ -118,7 +132,10 @@ class OfflineReads {
     );
   }
 
-  static Future<RfiInspectionDetails> inspectionDetails(OfflineRead read, int rfiId) async {
+  static Future<RfiInspectionDetails> inspectionDetails(
+    OfflineRead read,
+    int rfiId,
+  ) async {
     final Object? data = await _json(
       read,
       module: OfflineModules.rfiDetails,
@@ -159,7 +176,9 @@ class OfflineReads {
     return decodeValidationCatalog(Map<String, dynamic>.from(data));
   }
 
-  static Future<QualityTestRegisterSnapshot> qualityList(OfflineRead read) async {
+  static Future<QualityTestRegisterSnapshot> qualityList(
+    OfflineRead read,
+  ) async {
     final Object? data = await _json(
       read,
       module: OfflineModules.qtrList,

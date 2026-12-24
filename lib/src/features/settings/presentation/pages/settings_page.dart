@@ -99,7 +99,9 @@ class SettingsPage extends ConsumerWidget {
           Card(
             child: ListTile(
               title: const Text('Offline work'),
-              subtitle: const Text('Sync updated data or send drafts'),
+              subtitle: const Text(
+                'Download required data for offline field/site or upload field/site data to Server',
+              ),
               trailing: const Icon(Icons.chevron_right_rounded),
               onTap: () => context.pushNamed(OfflineSyncPage.routeName),
             ),

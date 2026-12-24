@@ -14,9 +14,15 @@ class OfflineModules {
   static const String rfiValidation = 'rfi_validation';
   static const String qtrList = 'qtr_list';
   static const String qtrDetail = 'qtr_detail';
+  static const String rfiCreateWork = 'rfi_create_work';
+  static const String rfiCreateMaterial = 'rfi_create_material';
+  static const String rfiCreateQuality = 'rfi_create_quality';
 
   static const String draftInspection = 'rfi_inspection';
   static const String draftValidation = 'rfi_validation';
+  static const String draftWorkCreate = 'rfi_work_create';
+  static const String draftMaterialCreate = 'rfi_material_create';
+  static const String draftQualityCreate = 'rfi_quality_create';
 
   /// Download groups. Offline mode can be turned on only when every group
   /// succeeded on the last run.
@@ -25,6 +31,7 @@ class OfflineModules {
     'rfi_inspection',
     'rfi_validation',
     'quality_test_register',
+    'rfi_create',
   ];
 
   static const Map<String, String> packLabels = <String, String>{
@@ -32,6 +39,7 @@ class OfflineModules {
     'rfi_inspection': 'RFI inspection',
     'rfi_validation': 'Validation queue',
     'quality_test_register': 'Quality test register',
+    'rfi_create': 'RFI create lookups',
   };
 
   static String list(RfiListKind kind) {
@@ -62,16 +70,14 @@ String? offlineLoginDenial({
   required String? storedPassword,
 }) {
   if (!hasSnapshot) {
-    return 'Sync updated data while you are online before using offline mode.';
+    return 'Download required data for offline field/site while you are online before using offline mode.';
   }
   final String typed = typedUserId.trim();
   final String stored = storedUserId?.trim() ?? '';
   if (stored.isEmpty || storedPassword == null || storedPassword.isEmpty) {
     return 'Saved password was cleared. Sign in online to use this phone offline again.';
   }
-  if (typed.isEmpty ||
-      typed != stored ||
-      typedPassword != storedPassword) {
+  if (typed.isEmpty || typed != stored || typedPassword != storedPassword) {
     return 'Offline sign-in only works for the user who synced on this phone.';
   }
   return null;

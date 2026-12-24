@@ -11,6 +11,7 @@ final rfiListProvider = FutureProvider.family<List<RfiListItem>, RfiListKind>((
   RfiListKind kind,
 ) {
   if (ref.watch(offlineModeProvider)) {
+    ref.watch(draftsRevisionProvider);
     return OfflineReads.rfiList(ref.read, kind);
   }
   return ref.watch(rfiRemoteDataSourceProvider).fetchList(kind);

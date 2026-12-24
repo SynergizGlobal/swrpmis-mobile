@@ -6,8 +6,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:swr_pmis_mobile/src/app/theme/app_theme.dart';
 import 'package:swr_pmis_mobile/src/core/network/user_friendly_error_message.dart';
+import 'package:swr_pmis_mobile/src/core/offline/offline_as_of.dart';
+import 'package:swr_pmis_mobile/src/core/offline/offline_modules.dart';
+import 'package:swr_pmis_mobile/src/core/offline/offline_store.dart';
 import 'package:swr_pmis_mobile/src/core/widgets/app_dialog.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/data/datasources/work_rfi_remote_data_source.dart';
+import 'package:swr_pmis_mobile/src/features/rfi/data/offline_rfi_create.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/work_rfi_form.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/presentation/widgets/rfi_content_loader.dart';
 
@@ -149,6 +153,8 @@ class _WorkRfiFormPageState extends ConsumerState<WorkRfiFormPage> {
   WorkRfiRemoteDataSource get _source =>
       ref.read(workRfiRemoteDataSourceProvider);
 
+  bool get _offlineCreate => !_editing && ref.read(offlineModeProvider);
+
   @override
   void initState() {
     super.initState();
@@ -176,7 +182,9 @@ class _WorkRfiFormPageState extends ConsumerState<WorkRfiFormPage> {
   Future<void> _bootstrap() async {
     if (!_editing) {
       try {
-        final List<WorkRfiOption> projects = await _source.fetchProjectNames();
+        final List<WorkRfiOption> projects = _offlineCreate
+            ? await OfflineRfiCreate.workProjects(ref.read)
+            : await _source.fetchProjectNames();
         if (!mounted) {
           return;
         }
@@ -249,7 +257,14 @@ class _WorkRfiFormPageState extends ConsumerState<WorkRfiFormPage> {
     }
     List<WorkRfiOption> options = const <WorkRfiOption>[];
     try {
-      options = await _source.fetchRepresentatives(contractId);
+      options = _offlineCreate
+          ? await OfflineRfiCreate.workRepresentatives(ref.read, contractId)
+          : await _source.fetchRepresentatives(contractId);
+    } on OfflineCreateLookupMissing catch (error) {
+      if (mounted) {
+        await _showError('Download required data first', error);
+      }
+      options = const <WorkRfiOption>[];
     } on Object {
       options = const <WorkRfiOption>[];
     }
@@ -450,6 +465,9 @@ class _WorkRfiFormPageState extends ConsumerState<WorkRfiFormPage> {
     if (local.isNotEmpty) {
       return Future<List<WorkRfiContractOption>>.value(local);
     }
+    if (_offlineCreate) {
+      return OfflineRfiCreate.workContracts(ref.read, projectId);
+    }
     return _source.fetchContracts(projectId);
   }
 
@@ -465,7 +483,11 @@ class _WorkRfiFormPageState extends ConsumerState<WorkRfiFormPage> {
       _clearRepresentative();
     });
     final List<WorkRfiContractOption>? contracts = await _guard(
-      _editing ? _contractsFor(id) : _source.fetchContractNames(id),
+      _editing
+          ? _contractsFor(id)
+          : _offlineCreate
+          ? OfflineRfiCreate.workContracts(ref.read, id)
+          : _source.fetchContractNames(id),
       'Contracts unavailable',
     );
     if (!mounted || ticket != _cascade) {
@@ -492,7 +514,9 @@ class _WorkRfiFormPageState extends ConsumerState<WorkRfiFormPage> {
     });
     unawaited(_loadRepresentatives());
     final List<WorkRfiOption>? options = await _guard(
-      _source.fetchStructureTypes(id),
+      _offlineCreate
+          ? OfflineRfiCreate.workStructureTypes(ref.read, id)
+          : _source.fetchStructureTypes(id),
       'Structure types unavailable',
     );
     if (!mounted || ticket != _cascade) {
@@ -525,7 +549,13 @@ class _WorkRfiFormPageState extends ConsumerState<WorkRfiFormPage> {
     }
     unawaited(_loadLayers(id));
     final List<WorkRfiOption>? options = await _guard(
-      _source.fetchStructures(contractId: _contractId, structureType: id),
+      _offlineCreate
+          ? OfflineRfiCreate.workStructures(
+              ref.read,
+              contractId: _contractId,
+              structureType: id,
+            )
+          : _source.fetchStructures(contractId: _contractId, structureType: id),
       'Structures unavailable',
     );
     if (!mounted || ticket != _cascade) {
@@ -551,11 +581,18 @@ class _WorkRfiFormPageState extends ConsumerState<WorkRfiFormPage> {
       _loadingComponents = true;
     });
     final List<WorkRfiOption>? options = await _guard(
-      _source.fetchComponents(
-        contractId: _contractId,
-        structureId: id,
-        structureType: _structureType,
-      ),
+      _offlineCreate
+          ? OfflineRfiCreate.workComponents(
+              ref.read,
+              contractId: _contractId,
+              structureId: id,
+              structureType: _structureType,
+            )
+          : _source.fetchComponents(
+              contractId: _contractId,
+              structureId: id,
+              structureType: _structureType,
+            ),
       'Components unavailable',
     );
     if (!mounted || ticket != _cascade) {
@@ -595,12 +632,20 @@ class _WorkRfiFormPageState extends ConsumerState<WorkRfiFormPage> {
       return;
     }
     final List<WorkRfiElementOption>? options = await _guard(
-      _source.fetchElements(
-        contractId: _contractId,
-        structureId: _structureId,
-        structureType: _structureType,
-        components: selected,
-      ),
+      _offlineCreate
+          ? OfflineRfiCreate.workElements(
+              ref.read,
+              contractId: _contractId,
+              structureId: _structureId,
+              structureType: _structureType,
+              components: selected,
+            )
+          : _source.fetchElements(
+              contractId: _contractId,
+              structureId: _structureId,
+              structureType: _structureType,
+              components: selected,
+            ),
       'Elements unavailable',
     );
     if (!mounted || ticket != _cascade) {
@@ -656,15 +701,26 @@ class _WorkRfiFormPageState extends ConsumerState<WorkRfiFormPage> {
 
   Future<void> _reloadActivities({required int ticket}) async {
     final List<WorkRfiActivityOption>? catalog = await _guard(
-      _source.fetchActivities(
-        contractId: _contractId,
-        structureId: _structureId,
-        structureType: _structureType,
-        selections: workRfiComponentElementSelections(
-          components: _selectedComponents,
-          selectedElements: _selectedElements,
-        ),
-      ),
+      _offlineCreate
+          ? OfflineRfiCreate.workActivities(
+              ref.read,
+              contractId: _contractId,
+              structureId: _structureId,
+              structureType: _structureType,
+              selections: workRfiComponentElementSelections(
+                components: _selectedComponents,
+                selectedElements: _selectedElements,
+              ),
+            )
+          : _source.fetchActivities(
+              contractId: _contractId,
+              structureId: _structureId,
+              structureType: _structureType,
+              selections: workRfiComponentElementSelections(
+                components: _selectedComponents,
+                selectedElements: _selectedElements,
+              ),
+            ),
       'Activities unavailable',
     );
     if (!mounted) {
@@ -776,7 +832,9 @@ class _WorkRfiFormPageState extends ConsumerState<WorkRfiFormPage> {
     }
     setState(() => _loadingDescriptions = true);
     try {
-      final List<WorkRfiOption> merged = await _source.fetchDescriptions(names);
+      final List<WorkRfiOption> merged = _offlineCreate
+          ? await OfflineRfiCreate.workDescriptions(ref.read, names)
+          : await _source.fetchDescriptions(names);
       if (!mounted || ticket != _descriptionTicket) {
         return;
       }
@@ -821,7 +879,9 @@ class _WorkRfiFormPageState extends ConsumerState<WorkRfiFormPage> {
     }
     setState(() => _loadingEnclosures = true);
     try {
-      final List<WorkRfiOption> merged = await _source.fetchEnclosures(labels);
+      final List<WorkRfiOption> merged = _offlineCreate
+          ? await OfflineRfiCreate.workEnclosures(ref.read, labels)
+          : await _source.fetchEnclosures(labels);
       if (!mounted || ticket != _enclosureTicket) {
         return;
       }
@@ -858,7 +918,32 @@ class _WorkRfiFormPageState extends ConsumerState<WorkRfiFormPage> {
     try {
       final Map<String, dynamic> body = buildWorkRfiPayload(draft);
       final int? id = widget.rfiId;
-      if (id == null) {
+      if (id == null && _offlineCreate) {
+        await OfflineRfiCreate.saveDraft(
+          read: ref.read,
+          module: OfflineModules.draftWorkCreate,
+          body: body,
+          list: <String, dynamic>{
+            'rfiCategory': 'WORK',
+            'projectName': _optionLabel(_projects, _projectId) ?? _projectId,
+            'contractName': _contractLabel(_contractId) ?? _contractId,
+            'contractId': _contractId,
+            'structure':
+                _optionLabel(_structures, _structureId) ?? _structureId,
+            'structureType':
+                _optionLabel(_structureTypes, _structureType) ?? _structureType,
+            'element': <String>[
+              for (final WorkRfiElementOption option in _selectedElements)
+                option.label,
+            ].join(', '),
+            'nameOfRepresentative': _representativeName,
+            'dateOfSubmission': draft.dateOfSubmission,
+            'dateOfInspection': draft.dateOfInspection,
+            'timeOfInspection': draft.timeOfInspection,
+            'rfiDescription': draft.description,
+          },
+        );
+      } else if (id == null) {
         await _source.create(body);
       } else {
         await _source.update(id, body);
@@ -947,6 +1032,8 @@ class _WorkRfiFormPageState extends ConsumerState<WorkRfiFormPage> {
                   ? ListView(
                       padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
                       children: <Widget>[
+                        if (!_editing)
+                          const OfflineAsOfLine(module: 'rfi_create'),
                         _locationCard(),
                         _activityCard(),
                         _measurementCard(),
@@ -2604,6 +2691,9 @@ class _WorkRfiFormPageState extends ConsumerState<WorkRfiFormPage> {
 
   Future<WorkRfiLayerRange?> _readLayerRange(String structureType) async {
     try {
+      if (_offlineCreate) {
+        return await OfflineRfiCreate.workLayerRange(ref.read, structureType);
+      }
       return await _source.fetchLayerRange(structureType);
     } on Object {
       // Fall back to Layer 1…N + Subgrade Top Layer when the range API fails.
@@ -2618,7 +2708,12 @@ class _WorkRfiFormPageState extends ConsumerState<WorkRfiFormPage> {
       if (!mounted) {
         return null;
       }
-      await _showError(title, error);
+      await _showError(
+        error is OfflineCreateLookupMissing
+            ? 'Download required data first'
+            : title,
+        error,
+      );
       return null;
     }
   }
@@ -2627,9 +2722,15 @@ class _WorkRfiFormPageState extends ConsumerState<WorkRfiFormPage> {
     return AppDialog.show(
       context,
       variant: AppDialogVariant.error,
-      title: title,
-      message: error is DioException
+      title: error is OfflineCreateLookupMissing
+          ? 'Download required data first'
+          : title,
+      message: error is OfflineCreateLookupMissing
+          ? OfflineCreateLookupMissing.message
+          : error is DioException
           ? userFriendlyErrorMessage(error)
+          : error is StateError
+          ? error.message
           : error.toString(),
     );
   }

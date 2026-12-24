@@ -287,7 +287,7 @@ class _RfiValidationDetailsPageState
         variant: AppDialogVariant.info,
         title: 'Offline',
         message:
-            'Photos stay on this phone with the draft until Sync to System.',
+            'Photos stay on this phone with the draft until "Upload field/site data to Server".',
       );
       return;
     }
@@ -325,7 +325,7 @@ class _RfiValidationDetailsPageState
         variant: AppDialogVariant.info,
         title: 'Offline',
         message:
-            'Files stay on this phone with the draft until Sync to System.',
+            'Files stay on this phone with the draft until "Upload field/site data to Server".',
       );
       return;
     }
@@ -648,7 +648,7 @@ class _RfiValidationDetailsPageState
       context,
       title: offline ? 'Save draft' : decision.label,
       message: offline
-          ? 'Save this decision on the phone? It is not validated until Sync to System.'
+          ? 'Save this decision on the phone? It is not validated until "Upload field/site data to Server".'
           : switch (decision) {
               RfiValidationDecision.approve => 'Approve this RFI?',
               RfiValidationDecision.reject => 'Reject this RFI?',

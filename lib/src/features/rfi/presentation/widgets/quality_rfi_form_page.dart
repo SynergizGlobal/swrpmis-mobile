@@ -6,9 +6,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:swr_pmis_mobile/src/app/theme/app_theme.dart';
 import 'package:swr_pmis_mobile/src/core/network/user_friendly_error_message.dart';
+import 'package:swr_pmis_mobile/src/core/offline/offline_as_of.dart';
+import 'package:swr_pmis_mobile/src/core/offline/offline_modules.dart';
+import 'package:swr_pmis_mobile/src/core/offline/offline_store.dart';
 import 'package:swr_pmis_mobile/src/core/widgets/app_button_lottie.dart';
 import 'package:swr_pmis_mobile/src/core/widgets/app_dialog.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/data/datasources/quality_rfi_remote_data_source.dart';
+import 'package:swr_pmis_mobile/src/features/rfi/data/offline_rfi_create.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/quality_rfi_form.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/work_rfi_form.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/presentation/widgets/rfi_content_loader.dart';
@@ -98,6 +102,9 @@ class _QualityRfiFormPageState extends ConsumerState<QualityRfiFormPage> {
   QualityRfiRemoteDataSource get _source =>
       ref.read(qualityRfiRemoteDataSourceProvider);
 
+  bool get _offlineCreate =>
+      widget.rfiId == null && ref.read(offlineModeProvider);
+
   @override
   void initState() {
     super.initState();
@@ -133,8 +140,12 @@ class _QualityRfiFormPageState extends ConsumerState<QualityRfiFormPage> {
         return;
       }
       final List<Object> results = await Future.wait(<Future<Object>>[
-        _source.fetchProjects(),
-        _source.fetchDescriptions(),
+        _offlineCreate
+            ? OfflineRfiCreate.qualityProjects(ref.read)
+            : _source.fetchProjects(),
+        _offlineCreate
+            ? OfflineRfiCreate.qualityDescriptions(ref.read)
+            : _source.fetchDescriptions(),
       ]);
       if (!mounted) {
         return;
@@ -285,6 +296,9 @@ class _QualityRfiFormPageState extends ConsumerState<QualityRfiFormPage> {
   }
 
   String _errorMessage(Object error) {
+    if (error is OfflineCreateLookupMissing) {
+      return OfflineCreateLookupMissing.message;
+    }
     if (error is DioException) {
       return userFriendlyErrorMessage(error);
     }
@@ -309,9 +323,9 @@ class _QualityRfiFormPageState extends ConsumerState<QualityRfiFormPage> {
       _loadingContracts = true;
     });
     try {
-      final List<QualityRfiOption> contracts = await _source.fetchContracts(
-        projectId,
-      );
+      final List<QualityRfiOption> contracts = _offlineCreate
+          ? await OfflineRfiCreate.qualityContracts(ref.read, projectId)
+          : await _source.fetchContracts(projectId);
       if (!mounted || ticket != _contractTicket || projectId != _projectId) {
         return;
       }
@@ -347,8 +361,12 @@ class _QualityRfiFormPageState extends ConsumerState<QualityRfiFormPage> {
     });
     try {
       final List<Object> results = await Future.wait(<Future<Object>>[
-        _source.fetchStructureTypes(contractId),
-        _source.fetchRepresentatives(contractId),
+        _offlineCreate
+            ? OfflineRfiCreate.qualityStructureTypes(ref.read, contractId)
+            : _source.fetchStructureTypes(contractId),
+        _offlineCreate
+            ? OfflineRfiCreate.qualityRepresentatives(ref.read, contractId)
+            : _source.fetchRepresentatives(contractId),
       ]);
       if (!mounted || contractId != _contractId) {
         return;
@@ -392,10 +410,16 @@ class _QualityRfiFormPageState extends ConsumerState<QualityRfiFormPage> {
       _loadingStructures = true;
     });
     try {
-      final List<QualityRfiOption> structures = await _source.fetchStructures(
-        contractId: _contractId,
-        structureType: structureType,
-      );
+      final List<QualityRfiOption> structures = _offlineCreate
+          ? await OfflineRfiCreate.qualityStructures(
+              ref.read,
+              contractId: _contractId,
+              structureType: structureType,
+            )
+          : await _source.fetchStructures(
+              contractId: _contractId,
+              structureType: structureType,
+            );
       if (!mounted ||
           ticket != _structureTicket ||
           structureType != _structureType) {
@@ -443,7 +467,9 @@ class _QualityRfiFormPageState extends ConsumerState<QualityRfiFormPage> {
           .where((QualityRfiOption o) => _selectedDescriptionIds.contains(o.id))
           .map((QualityRfiOption o) => o.label)
           .toList();
-      final List<QualityRfiOption> enc = await _source.fetchEnclosures(labels);
+      final List<QualityRfiOption> enc = _offlineCreate
+          ? await OfflineRfiCreate.qualityEnclosures(ref.read, labels)
+          : await _source.fetchEnclosures(labels);
       if (!mounted || ticket != _enclosureTicket) {
         return;
       }
@@ -604,7 +630,29 @@ class _QualityRfiFormPageState extends ConsumerState<QualityRfiFormPage> {
     try {
       final Map<String, dynamic> body = buildQualityRfiPayload(draft);
       final int? id = widget.rfiId;
-      if (id == null) {
+      if (id == null && _offlineCreate) {
+        await OfflineRfiCreate.saveDraft(
+          read: ref.read,
+          module: OfflineModules.draftQualityCreate,
+          body: body,
+          list: <String, dynamic>{
+            'rfiCategory': qualityRfiCategory,
+            'projectName': _labelOf(_projects, _projectId),
+            'contractName': _labelOf(_contracts, _contractId),
+            'contractId': _contractId,
+            'structure': _labelOf(_structures, _structureId),
+            'structureType': _labelOf(_structureTypes, _structureType),
+            'nameOfRepresentative': _labelOf(
+              _representatives,
+              _representativeId,
+            ),
+            'dateOfSubmission': draft.dateOfSubmission,
+            'dateOfInspection': draft.dateOfInspection,
+            'timeOfInspection': draft.timeOfInspection,
+            'rfiDescription': draft.description,
+          },
+        );
+      } else if (id == null) {
         await _source.create(body);
       } else {
         await _source.update(id, body);
@@ -634,9 +682,20 @@ class _QualityRfiFormPageState extends ConsumerState<QualityRfiFormPage> {
     await AppDialog.show(
       context,
       variant: AppDialogVariant.error,
-      title: title,
+      title: error is OfflineCreateLookupMissing
+          ? 'Download required data first'
+          : title,
       message: _errorMessage(error),
     );
+  }
+
+  String _labelOf(List<QualityRfiOption> options, String id) {
+    for (final QualityRfiOption option in options) {
+      if (option.id == id) {
+        return option.label;
+      }
+    }
+    return id;
   }
 
   String _titleText() {
@@ -695,6 +754,7 @@ class _QualityRfiFormPageState extends ConsumerState<QualityRfiFormPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
+          if (widget.rfiId == null) const OfflineAsOfLine(module: 'rfi_create'),
           _sectionLabel('Project *'),
           _dropdown(
             fieldKey: 'project',

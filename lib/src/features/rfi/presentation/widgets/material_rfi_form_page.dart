@@ -7,8 +7,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:swr_pmis_mobile/src/app/theme/app_theme.dart';
 import 'package:swr_pmis_mobile/src/core/network/user_friendly_error_message.dart';
+import 'package:swr_pmis_mobile/src/core/offline/offline_as_of.dart';
+import 'package:swr_pmis_mobile/src/core/offline/offline_modules.dart';
+import 'package:swr_pmis_mobile/src/core/offline/offline_store.dart';
 import 'package:swr_pmis_mobile/src/core/widgets/app_dialog.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/data/datasources/material_rfi_remote_data_source.dart';
+import 'package:swr_pmis_mobile/src/features/rfi/data/offline_rfi_create.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/material_rfi_form.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/work_rfi_form.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/presentation/widgets/rfi_content_loader.dart';
@@ -82,6 +86,9 @@ class _MaterialRfiFormPageState extends ConsumerState<MaterialRfiFormPage> {
   MaterialRfiRemoteDataSource get _source =>
       ref.read(materialRfiRemoteDataSourceProvider);
 
+  bool get _offlineCreate =>
+      widget.rfiId == null && ref.read(offlineModeProvider);
+
   @override
   void initState() {
     super.initState();
@@ -117,8 +124,12 @@ class _MaterialRfiFormPageState extends ConsumerState<MaterialRfiFormPage> {
     });
     try {
       final List<Object> results = await Future.wait(<Future<Object>>[
-        _source.fetchProjects(),
-        _source.fetchInspectionItems(),
+        _offlineCreate
+            ? OfflineRfiCreate.materialProjects(ref.read)
+            : _source.fetchProjects(),
+        _offlineCreate
+            ? OfflineRfiCreate.materialItems(ref.read)
+            : _source.fetchInspectionItems(),
       ]);
       if (!mounted) {
         return;
@@ -135,7 +146,9 @@ class _MaterialRfiFormPageState extends ConsumerState<MaterialRfiFormPage> {
       }
       setState(() {
         _ready = false;
-        _bootstrapError = error is DioException
+        _bootstrapError = error is OfflineCreateLookupMissing
+            ? OfflineCreateLookupMissing.message
+            : error is DioException
             ? userFriendlyErrorMessage(error)
             : error.toString();
       });
@@ -222,7 +235,9 @@ class _MaterialRfiFormPageState extends ConsumerState<MaterialRfiFormPage> {
       }
       setState(() {
         _ready = false;
-        _bootstrapError = error is DioException
+        _bootstrapError = error is OfflineCreateLookupMissing
+            ? OfflineCreateLookupMissing.message
+            : error is DioException
             ? userFriendlyErrorMessage(error)
             : error.toString();
       });
@@ -301,9 +316,9 @@ class _MaterialRfiFormPageState extends ConsumerState<MaterialRfiFormPage> {
       _loadingContracts = true;
     });
     try {
-      final List<MaterialRfiOption> contracts = await _source.fetchContracts(
-        projectId,
-      );
+      final List<MaterialRfiOption> contracts = _offlineCreate
+          ? await OfflineRfiCreate.materialContracts(ref.read, projectId)
+          : await _source.fetchContracts(projectId);
       if (!mounted || projectId != _projectId) {
         return;
       }
@@ -311,9 +326,12 @@ class _MaterialRfiFormPageState extends ConsumerState<MaterialRfiFormPage> {
         _contracts = contracts;
         _loadingContracts = false;
       });
-    } on Object {
+    } on Object catch (error) {
       if (mounted) {
         setState(() => _loadingContracts = false);
+        if (error is OfflineCreateLookupMissing) {
+          await _showError('Download required data first', error);
+        }
       }
     }
   }
@@ -329,9 +347,9 @@ class _MaterialRfiFormPageState extends ConsumerState<MaterialRfiFormPage> {
       _loadingRepresentatives = true;
     });
     try {
-      final List<MaterialRfiOption> reps = await _source.fetchRepresentatives(
-        contractId,
-      );
+      final List<MaterialRfiOption> reps = _offlineCreate
+          ? await OfflineRfiCreate.materialRepresentatives(ref.read, contractId)
+          : await _source.fetchRepresentatives(contractId);
       if (!mounted || contractId != _contractId) {
         return;
       }
@@ -339,9 +357,12 @@ class _MaterialRfiFormPageState extends ConsumerState<MaterialRfiFormPage> {
         _representatives = reps;
         _loadingRepresentatives = false;
       });
-    } on Object {
+    } on Object catch (error) {
       if (mounted) {
         setState(() => _loadingRepresentatives = false);
+        if (error is OfflineCreateLookupMissing) {
+          await _showError('Download required data first', error);
+        }
       }
     }
   }
@@ -362,9 +383,12 @@ class _MaterialRfiFormPageState extends ConsumerState<MaterialRfiFormPage> {
       _loadingMaterials = true;
     });
     try {
-      final List<MaterialRfiMaterial> mats = await _source.fetchMaterials(
-        int.parse(itemId),
-      );
+      final List<MaterialRfiMaterial> mats = _offlineCreate
+          ? await OfflineRfiCreate.materialMaterials(
+              ref.read,
+              int.parse(itemId),
+            )
+          : await _source.fetchMaterials(int.parse(itemId));
       if (!mounted || itemId != _itemId) {
         return;
       }
@@ -372,9 +396,12 @@ class _MaterialRfiFormPageState extends ConsumerState<MaterialRfiFormPage> {
         _materials = mats;
         _loadingMaterials = false;
       });
-    } on Object {
+    } on Object catch (error) {
       if (mounted) {
         setState(() => _loadingMaterials = false);
+        if (error is OfflineCreateLookupMissing) {
+          await _showError('Download required data first', error);
+        }
       }
     }
   }
@@ -402,9 +429,9 @@ class _MaterialRfiFormPageState extends ConsumerState<MaterialRfiFormPage> {
       final Set<String> seen = <String>{};
       final List<MaterialRfiOption> all = <MaterialRfiOption>[];
       for (final MaterialRfiMaterial mat in _selectedMaterials) {
-        final List<MaterialRfiOption> descs = await _source.fetchDescriptions(
-          mat.id,
-        );
+        final List<MaterialRfiOption> descs = _offlineCreate
+            ? await OfflineRfiCreate.materialDescriptions(ref.read, mat.id)
+            : await _source.fetchDescriptions(mat.id);
         for (final MaterialRfiOption d in descs) {
           if (seen.add(d.id)) {
             all.add(d);
@@ -422,9 +449,12 @@ class _MaterialRfiFormPageState extends ConsumerState<MaterialRfiFormPage> {
         _loadingDescriptions = false;
       });
       await _loadEnclosures();
-    } on Object {
+    } on Object catch (error) {
       if (mounted) {
         setState(() => _loadingDescriptions = false);
+        if (error is OfflineCreateLookupMissing) {
+          await _showError('Download required data first', error);
+        }
       }
     }
   }
@@ -445,9 +475,12 @@ class _MaterialRfiFormPageState extends ConsumerState<MaterialRfiFormPage> {
           )
           .map((MaterialRfiOption o) => o.label)
           .toList();
-      final List<MaterialRfiOption> enc = await _source.fetchEnclosures(
-        descriptionLabels,
-      );
+      final List<MaterialRfiOption> enc = _offlineCreate
+          ? await OfflineRfiCreate.materialEnclosures(
+              ref.read,
+              descriptionLabels,
+            )
+          : await _source.fetchEnclosures(descriptionLabels);
       if (!mounted) {
         return;
       }
@@ -458,9 +491,12 @@ class _MaterialRfiFormPageState extends ConsumerState<MaterialRfiFormPage> {
             .toList();
         _loadingEnclosures = false;
       });
-    } on Object {
+    } on Object catch (error) {
       if (mounted) {
         setState(() => _loadingEnclosures = false);
+        if (error is OfflineCreateLookupMissing) {
+          await _showError('Download required data first', error);
+        }
       }
     }
   }
@@ -677,7 +713,40 @@ class _MaterialRfiFormPageState extends ConsumerState<MaterialRfiFormPage> {
         rfiDescriptions: _selectedDescriptionIds,
         enclosures: _selectedEnclosureIds,
       );
-      await _source.create(body);
+      if (_offlineCreate) {
+        await OfflineRfiCreate.saveDraft(
+          read: ref.read,
+          module: OfflineModules.draftMaterialCreate,
+          body: body,
+          list: <String, dynamic>{
+            'rfiCategory': 'MATERIAL',
+            'projectName': _labelOf(_projects, _projectId),
+            'contractName': _labelOf(_contracts, _contractId),
+            'contractId': _contractId,
+            'item': _labelOf(_inspectionItems, _itemId),
+            'material': <String>[
+              for (final MaterialRfiMaterial material in _selectedMaterials)
+                material.name,
+            ].join(', '),
+            'location': _location.text.trim(),
+            'batchLotNo': _batchLotNo.text.trim(),
+            'nameOfRepresentative': _labelOf(
+              _representatives,
+              _representativeId,
+            ),
+            'dateOfSubmission': _submissionDate == null
+                ? ''
+                : DateFormat('yyyy-MM-dd').format(_submissionDate!),
+            'dateOfInspection': _inspectionDate == null
+                ? ''
+                : DateFormat('yyyy-MM-dd').format(_inspectionDate!),
+            'timeOfInspection': inspTime,
+            'rfiDescription': _description.text.trim(),
+          },
+        );
+      } else {
+        await _source.create(body);
+      }
       if (!mounted) {
         return;
       }
@@ -692,7 +761,9 @@ class _MaterialRfiFormPageState extends ConsumerState<MaterialRfiFormPage> {
   }
 
   Future<void> _showError(String title, Object error) async {
-    final String message = error is DioException
+    final String message = error is OfflineCreateLookupMissing
+        ? OfflineCreateLookupMissing.message
+        : error is DioException
         ? userFriendlyErrorMessage(error)
         : error.toString();
     await AppDialog.show(
@@ -701,6 +772,15 @@ class _MaterialRfiFormPageState extends ConsumerState<MaterialRfiFormPage> {
       title: title,
       message: message,
     );
+  }
+
+  String _labelOf(List<MaterialRfiOption> options, String id) {
+    for (final MaterialRfiOption option in options) {
+      if (option.id == id) {
+        return option.label;
+      }
+    }
+    return id;
   }
 
   String _titleText() {
@@ -759,6 +839,8 @@ class _MaterialRfiFormPageState extends ConsumerState<MaterialRfiFormPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
+            if (widget.rfiId == null)
+              const OfflineAsOfLine(module: 'rfi_create'),
             _sectionLabel('Project *'),
             _dropdown(
               fieldId: 'project',

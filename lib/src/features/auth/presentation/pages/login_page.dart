@@ -112,7 +112,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     }
     setState(() {
       _offlineNotice = snapshot == null
-          ? 'Sync updated data while you are online before using offline mode.'
+          ? 'Download required data for offline field/site while you are online before using offline mode.'
           : 'Offline mode. Sign in as ${snapshot.userId}.';
     });
   }

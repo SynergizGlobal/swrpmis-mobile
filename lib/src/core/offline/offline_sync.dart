@@ -17,6 +17,7 @@ import 'package:swr_pmis_mobile/src/features/quality_test_register/domain/qualit
 import 'package:swr_pmis_mobile/src/features/rfi/data/datasources/rfi_inspection_flow_remote_data_source.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/data/datasources/rfi_inspection_remote_data_source.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/data/datasources/rfi_validation_remote_data_source.dart';
+import 'package:swr_pmis_mobile/src/features/rfi/data/offline_rfi_create.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_inspection_details.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_inspection_filter.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_validation_filter.dart';
@@ -112,6 +113,15 @@ class OfflineSync {
           () => _downloadQuality(store, userId),
         ),
       );
+      onProgress?.call('RFI create lookups');
+      results.add(
+        await _pack(
+          store,
+          userId,
+          'rfi_create',
+          () => _downloadCreateLookups(store, userId),
+        ),
+      );
       return results;
     } finally {
       ref.read(syncSessionHoldProvider.notifier).state = false;
@@ -122,7 +132,9 @@ class OfflineSync {
     void Function(String status)? onProgress,
   }) async {
     if (ref.read(offlineModeProvider)) {
-      throw StateError('Turn off offline mode before syncing to the system.');
+      throw StateError(
+        'Turn off offline mode before "Upload field/site data to Server".',
+      );
     }
     final String userId =
         ref.read(authControllerProvider).valueOrNull?.userId.trim() ?? '';
@@ -158,12 +170,7 @@ class OfflineSync {
       return OfflineModuleResult(module: module, label: label, ok: true);
     } on Object catch (error) {
       final String message = _message(error);
-      await store.markModule(
-        userId,
-        module,
-        error: message,
-        keepSuccess: true,
-      );
+      await store.markModule(userId, module, error: message, keepSuccess: true);
       return OfflineModuleResult(
         module: module,
         label: label,
@@ -212,10 +219,10 @@ class OfflineSync {
         json: _encode(response.data),
       ));
     }
-    final String role = session.userRoleNameFk
-        .trim()
-        .toLowerCase()
-        .replaceAll(RegExp(r'\s+'), '+');
+    final String role = session.userRoleNameFk.trim().toLowerCase().replaceAll(
+      RegExp(r'\s+'),
+      '+',
+    );
     final String type = Uri.encodeQueryComponent(session.userTypeFk.trim());
     final String id = Uri.encodeQueryComponent(session.userId.trim());
     final Response<dynamic> menu = await dio.get<dynamic>(
@@ -336,13 +343,16 @@ class OfflineSync {
     final catalog = await ref
         .read(rfiValidationRemoteDataSourceProvider)
         .fetch(const RfiValidationFilter());
-    await store.replaceModule(userId, OfflineModules.rfiValidation, <
-        ({String serverId, String json})>[
-      (
-        serverId: OfflineModules.queueServerId,
-        json: _encode(encodeValidationCatalog(catalog)),
-      ),
-    ]);
+    await store.replaceModule(
+      userId,
+      OfflineModules.rfiValidation,
+      <({String serverId, String json})>[
+        (
+          serverId: OfflineModules.queueServerId,
+          json: _encode(encodeValidationCatalog(catalog)),
+        ),
+      ],
+    );
   }
 
   Future<void> _downloadQuality(OfflineStore store, String userId) async {
@@ -350,7 +360,10 @@ class OfflineSync {
     final QualityTestRegisterSnapshot snapshot = await ref
         .read(qualityTestRegisterRemoteDataSourceProvider)
         .fetch(
-          const QualityTestRegisterListQuery(page: 1, pageSize: _qualityPageSize),
+          const QualityTestRegisterListQuery(
+            page: 1,
+            pageSize: _qualityPageSize,
+          ),
         );
     final Dio dio = ref.read(dioProvider);
     final List<({String serverId, String json})> details =
@@ -361,14 +374,24 @@ class OfflineSync {
       );
       details.add((serverId: '${row.id}', json: _encode(response.data)));
     }
-    await store.replaceModule(userId, OfflineModules.qtrList, <
-        ({String serverId, String json})>[
-      (
-        serverId: OfflineModules.listServerId,
-        json: _encode(encodeQualitySnapshot(snapshot)),
-      ),
-    ]);
+    await store.replaceModule(
+      userId,
+      OfflineModules.qtrList,
+      <({String serverId, String json})>[
+        (
+          serverId: OfflineModules.listServerId,
+          json: _encode(encodeQualitySnapshot(snapshot)),
+        ),
+      ],
+    );
     await store.replaceModule(userId, OfflineModules.qtrDetail, details);
+  }
+
+  Future<void> _downloadCreateLookups(OfflineStore store, String userId) async {
+    final List<OfflineCacheRow> downloaded = await OfflineRfiCreate.download(
+      ref.read(dioProvider),
+    );
+    await _writeGrouped(store, userId, downloaded);
   }
 
   Future<void> _writeGrouped(
@@ -379,7 +402,10 @@ class OfflineSync {
     final Map<String, List<({String serverId, String json})>> grouped =
         <String, List<({String serverId, String json})>>{};
     for (final ({String module, String serverId, String json}) row in rows) {
-      grouped.putIfAbsent(row.module, () => <({String serverId, String json})>[]);
+      grouped.putIfAbsent(
+        row.module,
+        () => <({String serverId, String json})>[],
+      );
       grouped[row.module]!.add((serverId: row.serverId, json: row.json));
     }
     for (final MapEntry<String, List<({String serverId, String json})>> entry
@@ -405,6 +431,9 @@ class OfflineSync {
       }
       if (draft.module == OfflineModules.draftValidation) {
         return await _uploadValidation(store, draft);
+      }
+      if (OfflineRfiCreate.isLocalCreate(draft.module)) {
+        return await _uploadCreate(store, draft);
       }
       throw StateError('Unknown draft.');
     } on Object catch (error) {
@@ -589,6 +618,70 @@ class OfflineSync {
     );
   }
 
+  Future<OfflineDraftResult> _uploadCreate(
+    OfflineStore store,
+    Draft draft,
+  ) async {
+    final Map<String, dynamic> payload = _object(draft.payloadJson);
+    final Object? body = payload['body'];
+    if (body is! Map) {
+      throw StateError('Create payload is missing.');
+    }
+    final Response<dynamic> response = await ref
+        .read(dioProvider)
+        .post<dynamic>(
+          OfflineRfiCreate.createPath(draft.module),
+          data: Map<String, dynamic>.from(body),
+        );
+    final String note = _createNote(response.data);
+    await store.upsertDraft(
+      clientUuid: draft.clientUuid,
+      userId: draft.userId,
+      module: draft.module,
+      serverRfiId: draft.serverRfiId,
+      payloadJson: draft.payloadJson,
+      state: 'synced',
+      expectedStatus: draft.expectedStatus,
+      serverMessage: note,
+      syncedAt: DateTime.now(),
+      serverId: _createServerId(response.data) ?? draft.serverRfiId,
+    );
+    return OfflineDraftResult(
+      clientUuid: draft.clientUuid,
+      module: draft.module,
+      serverRfiId: draft.serverRfiId,
+      ok: true,
+      message: note,
+    );
+  }
+
+  String _createNote(Object? data) {
+    if (data is Map) {
+      for (final String key in const <String>['message', 'msg', 'status']) {
+        final String text = _text(data[key]);
+        if (text.isNotEmpty) {
+          return text;
+        }
+      }
+    }
+    if (data is String && data.trim().isNotEmpty) {
+      return data.trim();
+    }
+    return 'Created.';
+  }
+
+  String? _createServerId(Object? data) {
+    if (data is Map) {
+      for (final String key in const <String>['id', 'rfiId', 'rfi_id']) {
+        final String text = _text(data[key]);
+        if (text.isNotEmpty) {
+          return text;
+        }
+      }
+    }
+    return null;
+  }
+
   Future<void> _touch(
     OfflineStore store,
     Draft draft,
@@ -605,7 +698,11 @@ class OfflineSync {
     );
   }
 
-  Future<void> _markPath(OfflineStore store, String draftId, String path) async {
+  Future<void> _markPath(
+    OfflineStore store,
+    String draftId,
+    String path,
+  ) async {
     final List<DraftFile> files = await store.filesFor(draftId);
     for (final DraftFile file in files) {
       if (file.localPath == path) {
