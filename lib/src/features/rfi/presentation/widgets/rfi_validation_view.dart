@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:dio/dio.dart';
@@ -6,7 +7,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:swr_pmis_mobile/src/app/config/app_config_controller.dart';
 import 'package:swr_pmis_mobile/src/app/theme/app_theme.dart';
 import 'package:swr_pmis_mobile/src/core/network/user_friendly_error_message.dart';
+import 'package:swr_pmis_mobile/src/core/offline/offline_as_of.dart';
+import 'package:swr_pmis_mobile/src/core/offline/offline_database.dart';
+import 'package:swr_pmis_mobile/src/core/offline/offline_modules.dart';
+import 'package:swr_pmis_mobile/src/core/offline/offline_store.dart';
 import 'package:swr_pmis_mobile/src/core/paging/table_page.dart';
+import 'package:swr_pmis_mobile/src/features/auth/presentation/controllers/auth_controller.dart';
 import 'package:swr_pmis_mobile/src/core/widgets/app_dialog.dart';
 import 'package:swr_pmis_mobile/src/core/widgets/app_filter_section.dart';
 import 'package:swr_pmis_mobile/src/core/widgets/paged_table_column.dart';
@@ -39,15 +45,47 @@ class RfiValidationView extends ConsumerStatefulWidget {
 
 class _RfiValidationViewState extends ConsumerState<RfiValidationView> {
   final TextEditingController _search = TextEditingController();
+  final Map<String, String> _draftState = <String, String>{};
   bool _busy = false;
   String? _downloadingRfiId;
   int _pageSize = TablePage.compactDefaultPageSize;
   int _page = 1;
 
   @override
+  void initState() {
+    super.initState();
+    Future<void>.microtask(_loadDraftMarks);
+  }
+
+  @override
   void dispose() {
     _search.dispose();
     super.dispose();
+  }
+
+  Future<void> _loadDraftMarks() async {
+    final String userId =
+        ref.read(authControllerProvider).valueOrNull?.userId.trim() ?? '';
+    if (userId.isEmpty) {
+      return;
+    }
+    final OfflineStore store = await ref.read(offlineStoreProvider.future);
+    final List<Draft> drafts = await store.openDrafts(userId);
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _draftState
+        ..clear()
+        ..addEntries(
+          drafts
+              .where((Draft row) => row.module == OfflineModules.draftValidation)
+              .map(
+                (Draft row) =>
+                    MapEntry<String, String>(row.serverRfiId, row.state),
+              ),
+        );
+    });
   }
 
   Future<void> _refresh() {
@@ -171,6 +209,7 @@ class _RfiValidationViewState extends ConsumerState<RfiValidationView> {
       if (!mounted || !saved) {
         return;
       }
+      await _loadDraftMarks();
       await ref.read(rfiValidationControllerProvider.notifier).load();
     } finally {
       if (mounted) {
@@ -184,6 +223,9 @@ class _RfiValidationViewState extends ConsumerState<RfiValidationView> {
     final RfiValidationState validation = ref.watch(
       rfiValidationControllerProvider,
     );
+    ref.listen<int>(draftsRevisionProvider, (int? previous, int next) {
+      unawaited(_loadDraftMarks());
+    });
     final List<RfiValidationRow> loaded = validation.catalog.rows;
     final List<_VisibleRow> visible = <_VisibleRow>[];
     for (final RfiValidationRow row in loaded) {
@@ -222,6 +264,7 @@ class _RfiValidationViewState extends ConsumerState<RfiValidationView> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
+                const OfflineAsOfLine(module: 'rfi_validation'),
                 if (widget.showTitle)
                   Text(
                     'RFI VALIDATION',
@@ -498,21 +541,31 @@ class _RfiValidationViewState extends ConsumerState<RfiValidationView> {
           if (!canDecide) {
             return const _PendingOrValueText(value: null, pendingStyle: true);
           }
+          final String? local = _draftState[entry.row.longRfiId ?? ''];
           final Widget button = _ActionButton(
             label: 'Validate',
             color: AppPalette.of(context).success,
             busy: false,
             onPressed: _busy ? null : () => _validate(entry.row),
           );
-          if (!entry.row.isRfiReOpened) {
+          if (local == null && !entry.row.isRfiReOpened) {
             return button;
           }
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              const _RfiReopenedTag(),
-              const SizedBox(height: 4),
+              if (entry.row.isRfiReOpened) const _RfiReopenedTag(),
+              if (entry.row.isRfiReOpened) const SizedBox(height: 4),
+              if (local != null)
+                Text(
+                  local == 'failed' ? 'Failed' : 'Draft',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 12,
+                  ),
+                ),
+              if (local != null) const SizedBox(height: 4),
               button,
             ],
           );

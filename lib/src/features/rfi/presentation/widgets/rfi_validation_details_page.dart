@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -9,10 +10,15 @@ import 'package:image_picker/image_picker.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:uuid/uuid.dart';
 import 'package:swr_pmis_mobile/src/app/theme/app_theme.dart';
 import 'package:swr_pmis_mobile/src/core/network/user_friendly_error_message.dart';
+import 'package:swr_pmis_mobile/src/core/offline/offline_database.dart';
+import 'package:swr_pmis_mobile/src/core/offline/offline_modules.dart';
+import 'package:swr_pmis_mobile/src/core/offline/offline_store.dart';
 import 'package:swr_pmis_mobile/src/core/widgets/app_dialog.dart';
 import 'package:swr_pmis_mobile/src/core/widgets/app_fullscreen_loader.dart';
+import 'package:swr_pmis_mobile/src/features/auth/presentation/controllers/auth_controller.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/data/datasources/rfi_validation_remote_data_source.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_validation_details.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_validation_row.dart';
@@ -105,6 +111,23 @@ class _RfiValidationDetailsPageState
   }
 
   Future<void> _load() async {
+    if (ref.read(offlineModeProvider)) {
+      setState(() {
+        _details = RfiValidationDetails(
+          rfiNumber: widget.row.stringRfiId ?? '',
+          rfiCategory: widget.row.rfiCategory ?? '',
+          projectName: widget.row.projectName ?? '',
+          contractName: widget.row.contractName ?? '',
+          rfiReOpened: widget.row.isRfiReOpened,
+          reopenReason: '',
+          siteImages: const <RfiValidationSiteImage>[],
+          files: const <RfiValidationSupportFile>[],
+        );
+        _loading = false;
+        _error = null;
+      });
+      return;
+    }
     final String? validationId = rfiValidationUploadValidationId(widget.row);
     if (validationId == null) {
       setState(() {
@@ -258,6 +281,16 @@ class _RfiValidationDetailsPageState
   }
 
   Future<void> _uploadImages() async {
+    if (ref.read(offlineModeProvider)) {
+      await AppDialog.show(
+        context,
+        variant: AppDialogVariant.info,
+        title: 'Offline',
+        message:
+            'Photos stay on this phone with the draft until Sync to System.',
+      );
+      return;
+    }
     final String? validationId = _validationId;
     final String? rfiId = _rfiId;
     if (_pendingImages.isEmpty || validationId == null || rfiId == null) {
@@ -286,6 +319,16 @@ class _RfiValidationDetailsPageState
   }
 
   Future<void> _uploadFiles() async {
+    if (ref.read(offlineModeProvider)) {
+      await AppDialog.show(
+        context,
+        variant: AppDialogVariant.info,
+        title: 'Offline',
+        message:
+            'Files stay on this phone with the draft until Sync to System.',
+      );
+      return;
+    }
     final String description = _fileDescription.text.trim();
     if (_pendingFiles.isEmpty) {
       return;
@@ -562,7 +605,7 @@ class _RfiValidationDetailsPageState
     if (!_canDecide || _busy) {
       return;
     }
-    if (_hasPendingUploads) {
+    if (_hasPendingUploads && !ref.read(offlineModeProvider)) {
       await AppDialog.show(
         context,
         variant: AppDialogVariant.info,
@@ -600,15 +643,18 @@ class _RfiValidationDetailsPageState
     if (fields == null || !mounted) {
       return;
     }
+    final bool offline = ref.read(offlineModeProvider);
     final bool confirmed = await AppDialog.confirm(
       context,
-      title: decision.label,
-      message: switch (decision) {
-        RfiValidationDecision.approve => 'Approve this RFI?',
-        RfiValidationDecision.reject => 'Reject this RFI?',
-        RfiValidationDecision.rectify =>
-          'Send this RFI back for clarification?',
-      },
+      title: offline ? 'Save draft' : decision.label,
+      message: offline
+          ? 'Save this decision on the phone? It is not validated until Sync to System.'
+          : switch (decision) {
+              RfiValidationDecision.approve => 'Approve this RFI?',
+              RfiValidationDecision.reject => 'Reject this RFI?',
+              RfiValidationDecision.rectify =>
+                'Send this RFI back for clarification?',
+            },
       primaryLabel: decision.label,
       destructive: decision == RfiValidationDecision.reject,
     );
@@ -617,9 +663,32 @@ class _RfiValidationDetailsPageState
     }
     setState(() => _busy = true);
     try {
+      if (ref.read(offlineModeProvider)) {
+        await _saveValidationDraft(
+          fields,
+          photos: _pendingImages
+              .map((_PendingLocalFile file) => file.path)
+              .toList(growable: false),
+        );
+        if (!mounted) {
+          return;
+        }
+        await AppDialog.show(
+          context,
+          variant: AppDialogVariant.success,
+          title: 'Draft',
+          message: 'Saved on this phone. This RFI is not validated yet.',
+        );
+        if (!mounted) {
+          return;
+        }
+        Navigator.of(context).pop(true);
+        return;
+      }
       final String message = await ref
           .read(rfiValidationControllerProvider.notifier)
           .submit(fields);
+      await _markValidationSynced(message);
       if (!mounted) {
         return;
       }
@@ -640,6 +709,98 @@ class _RfiValidationDetailsPageState
         setState(() => _busy = false);
       }
     }
+  }
+
+  Future<void> _saveValidationDraft(
+    Map<String, String> fields, {
+    List<String> photos = const <String>[],
+  }) async {
+    final String userId =
+        ref.read(authControllerProvider).valueOrNull?.userId.trim() ?? '';
+    final String serverRfiId = widget.row.longRfiId ?? '';
+    final OfflineStore store = await ref.read(offlineStoreProvider.future);
+    final Draft? existing = await store.openDraft(
+      userId: userId,
+      module: OfflineModules.draftValidation,
+      serverRfiId: serverRfiId,
+    );
+    final String clientUuid = existing?.clientUuid ?? const Uuid().v4();
+    final List<String> stored = <String>[];
+    if (existing != null) {
+      final Object? previous = jsonDecode(existing.payloadJson);
+      if (previous is Map && previous['photos'] is List) {
+        for (final dynamic path in previous['photos'] as List<dynamic>) {
+          stored.add('$path');
+        }
+      }
+    }
+    final List<String> fresh = <String>[];
+    for (final String path in photos) {
+      final String copied = await store.copyIntoDraft(
+        draftId: clientUuid,
+        sourcePath: path,
+        kind: 'photo',
+      );
+      if (stored.contains(copied)) {
+        continue;
+      }
+      stored.add(copied);
+      fresh.add(copied);
+    }
+    await store.upsertDraft(
+      clientUuid: clientUuid,
+      userId: userId,
+      module: OfflineModules.draftValidation,
+      serverRfiId: serverRfiId,
+      expectedStatus: widget.row.status,
+      payloadJson: jsonEncode(<String, dynamic>{
+        'fields': fields,
+        'photos': stored,
+        'expectedStatus': widget.row.status,
+      }),
+      state: 'draft',
+      serverMessage: null,
+    );
+    for (final String path in fresh) {
+      await store.addFile(
+        draftId: clientUuid,
+        localPath: path,
+        fileName: path.split('/').last,
+        kind: 'photo',
+      );
+    }
+    ref.read(draftsRevisionProvider.notifier).state++;
+  }
+
+  Future<void> _markValidationSynced(String message) async {
+    final String userId =
+        ref.read(authControllerProvider).valueOrNull?.userId.trim() ?? '';
+    final String serverRfiId = widget.row.longRfiId ?? '';
+    if (userId.isEmpty || serverRfiId.isEmpty) {
+      return;
+    }
+    final OfflineStore store = await ref.read(offlineStoreProvider.future);
+    final Draft? existing = await store.openDraft(
+      userId: userId,
+      module: OfflineModules.draftValidation,
+      serverRfiId: serverRfiId,
+    );
+    if (existing == null) {
+      return;
+    }
+    await store.upsertDraft(
+      clientUuid: existing.clientUuid,
+      userId: existing.userId,
+      module: existing.module,
+      serverRfiId: existing.serverRfiId,
+      payloadJson: existing.payloadJson,
+      state: 'synced',
+      expectedStatus: existing.expectedStatus,
+      serverMessage: message,
+      syncedAt: DateTime.now(),
+      serverId: serverRfiId,
+    );
+    ref.read(draftsRevisionProvider.notifier).state++;
   }
 
   Future<void> _showError(String title, Object error) async {

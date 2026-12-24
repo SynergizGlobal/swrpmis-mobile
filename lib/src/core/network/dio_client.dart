@@ -18,6 +18,10 @@ import 'package:swr_pmis_mobile/src/features/auth/presentation/providers/auth_to
 /// watches this and triggers logout (FCM deregister, cookie clear, etc.).
 final sessionExpiredProvider = StateProvider<bool>((ref) => false);
 
+/// True while a user-started sync is in flight. A dead cookie must re-login
+/// and must not log out or wipe local drafts.
+final syncSessionHoldProvider = StateProvider<bool>((Ref ref) => false);
+
 final sessionCookieManagerProvider = FutureProvider<SessionCookieManager>((
   ref,
 ) {
@@ -67,6 +71,14 @@ final dioProvider = Provider<Dio>((ref) {
           return;
         }
         final int? code = error.response?.statusCode;
+        final bool holdSession =
+            ref.read(offlineModeProvider) || ref.read(syncSessionHoldProvider);
+        if (holdSession) {
+          handler.next(
+            error.copyWith(message: userFriendlyErrorMessage(error)),
+          );
+          return;
+        }
         final String path = error.requestOptions.path;
         // Activity Register 403s are permission/contract denials — show the
         // backend message in-feature; do not treat them as session expiry.
