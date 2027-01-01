@@ -7,15 +7,24 @@ String rfiInspectionUploadedBy(RfiUserRole role) {
       return 'CON';
     case RfiUserRole.engineer:
     case RfiUserRole.dyHodEngineer:
-      return 'AE';
     case RfiUserRole.hod:
     case RfiUserRole.dyHod:
-      return 'ENG';
     case RfiUserRole.superUser:
     case RfiUserRole.itAdmin:
     case RfiUserRole.unknown:
-      return 'ENG';
+      // Web inspection uploadSiteImage / enclosure upload: ENGG or CON.
+      return 'ENGG';
   }
+}
+
+/// `/rfi/inspection/uploadSiteImage` stores engineer photos only for ENGG.
+/// Older drafts may still have AE or ENG from the previous mapping.
+String rfiSiteImageUploadedBy(String? uploadedBy) {
+  final String value = uploadedBy?.trim().toUpperCase() ?? '';
+  if (value.isEmpty || value == 'CON') {
+    return 'CON';
+  }
+  return 'ENGG';
 }
 
 String rfiChecklistUploadedBy(RfiUserRole role) {

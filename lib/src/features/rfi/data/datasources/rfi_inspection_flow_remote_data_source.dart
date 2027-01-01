@@ -94,11 +94,19 @@ class RfiInspectionFlowRemoteDataSource {
     });
     // The server answers with plain text ("Site image uploaded successfully
     // for RFI ID 105."), so read it as text instead of JSON.
-    await _dio.post<dynamic>(
+    final Response<dynamic> response = await _dio.post<dynamic>(
       ApiConstants.rfiUploadSiteImagePath,
       data: form,
       options: Options(responseType: ResponseType.plain),
     );
+    final String text = '${response.data ?? ''}'.trim();
+    final String lower = text.toLowerCase();
+    if (lower.contains('fail') ||
+        lower.contains('error') ||
+        lower.contains('invalid') ||
+        lower.contains('denied')) {
+      throw StateError(text.isEmpty ? 'Site image upload failed.' : text);
+    }
   }
 
   /// Removes one site image. [imagePath] is the full server path from

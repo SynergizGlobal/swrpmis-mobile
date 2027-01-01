@@ -30,23 +30,142 @@ class _OfflineSyncPageState extends ConsumerState<OfflineSyncPage> {
   String _status = '';
   List<OfflineModuleResult> _modules = const <OfflineModuleResult>[];
   List<OfflineDraftResult> _uploaded = const <OfflineDraftResult>[];
+  bool _packReady = false;
+  int _openDraftCount = 0;
+  bool _gateReady = false;
+  bool _anyPackSuccess = false;
+  DateTime? _lastSyncedAt;
+  List<String> _missingModules = const <String>[];
+  List<String> _failedModules = const <String>[];
+  int _jobCompleted = 0;
+  int _jobTotal = 0;
+  int _jobCurrent = 0;
+  String _jobStep = '';
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _refreshGate();
+      }
+    });
+  }
+
+  Future<void> _refreshGate() async {
+    final String userId =
+        ref.read(authControllerProvider).valueOrNull?.userId.trim() ?? '';
+    if (userId.isEmpty) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _packReady = false;
+        _openDraftCount = 0;
+        _anyPackSuccess = false;
+        _lastSyncedAt = null;
+        _missingModules = const <String>[];
+        _failedModules = const <String>[];
+        _gateReady = true;
+      });
+      return;
+    }
+    final OfflineStore store = await ref.read(offlineStoreProvider.future);
+    final bool ready = await store.packReady(userId);
+    final int count = await store.openDraftCount(userId);
+    final List<SyncMeta> rows = await store.metas(userId);
+    final Map<String, SyncMeta> byModule = <String, SyncMeta>{
+      for (final SyncMeta row in rows) row.module: row,
+    };
+    bool anySuccess = false;
+    DateTime? latest;
+    final List<String> missing = <String>[];
+    final List<String> failed = <String>[];
+    for (final String module in OfflineModules.pack) {
+      final SyncMeta? row = byModule[module];
+      final String label = OfflineModules.packLabels[module] ?? module;
+      final DateTime? at = row?.lastSuccessAt;
+      if (at != null) {
+        anySuccess = true;
+        if (latest == null || at.isAfter(latest)) {
+          latest = at;
+        }
+      }
+      if ((row?.lastError ?? '').trim().isNotEmpty) {
+        failed.add(label);
+      } else if (row == null || at == null) {
+        missing.add(label);
+      }
+    }
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _packReady = ready;
+      _openDraftCount = count;
+      _anyPackSuccess = anySuccess;
+      _lastSyncedAt = latest;
+      _missingModules = missing;
+      _failedModules = failed;
+      _gateReady = true;
+    });
+  }
+
+  Future<void> _explainDownloadFirst() async {
+    if (!mounted) {
+      return;
+    }
+    await AppDialog.show(
+      context,
+      variant: AppDialogVariant.info,
+      title: 'Download required data first',
+      message:
+          'Download required data for offline field/site while online. Offline mode stays off until every module succeeds.',
+    );
+  }
+
+  void _applyProgress(OfflineSyncProgress progress) {
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _jobCompleted = progress.completed;
+      _jobTotal = progress.total;
+      _jobCurrent = progress.current;
+      _jobStep = progress.step;
+      final OfflineModuleResult? module = progress.module;
+      if (module != null) {
+        _modules = <OfflineModuleResult>[..._modules, module];
+      }
+      final OfflineDraftResult? draft = progress.draft;
+      if (draft != null) {
+        _uploaded = <OfflineDraftResult>[..._uploaded, draft];
+      }
+    });
+  }
+
+  void _clearJobProgress() {
+    _jobCompleted = 0;
+    _jobTotal = 0;
+    _jobCurrent = 0;
+    _jobStep = '';
+  }
 
   Future<void> _download() async {
     setState(() {
       _busy = true;
-      _status = 'Downloading…';
+      _status = '';
       _modules = const <OfflineModuleResult>[];
+      _clearJobProgress();
+      _jobTotal = OfflineModules.pack.length;
+      _jobCurrent = 1;
+      _jobStep =
+          'Downloading ${OfflineModules.packLabels[OfflineModules.pack.first]}';
     });
     try {
       final List<OfflineModuleResult> results = await ref
           .read(offlineSyncProvider)
-          .download(
-            onProgress: (String status) {
-              if (mounted) {
-                setState(() => _status = status);
-              }
-            },
-          );
+          .download(onProgress: _applyProgress);
       if (!mounted) {
         return;
       }
@@ -63,7 +182,11 @@ class _OfflineSyncPageState extends ConsumerState<OfflineSyncPage> {
       setState(() => _status = error.toString());
     } finally {
       if (mounted) {
-        setState(() => _busy = false);
+        setState(() {
+          _busy = false;
+          _clearJobProgress();
+        });
+        await _refreshGate();
       }
     }
   }
@@ -71,19 +194,15 @@ class _OfflineSyncPageState extends ConsumerState<OfflineSyncPage> {
   Future<void> _upload() async {
     setState(() {
       _busy = true;
-      _status = 'Uploading field/site data…';
+      _status = '';
       _uploaded = const <OfflineDraftResult>[];
+      _clearJobProgress();
+      _jobStep = 'Uploading field/site data…';
     });
     try {
       final List<OfflineDraftResult> results = await ref
           .read(offlineSyncProvider)
-          .upload(
-            onProgress: (String status) {
-              if (mounted) {
-                setState(() => _status = status);
-              }
-            },
-          );
+          .upload(onProgress: _applyProgress);
       if (!mounted) {
         return;
       }
@@ -100,7 +219,11 @@ class _OfflineSyncPageState extends ConsumerState<OfflineSyncPage> {
       setState(() => _status = error.toString());
     } finally {
       if (mounted) {
-        setState(() => _busy = false);
+        setState(() {
+          _busy = false;
+          _clearJobProgress();
+        });
+        await _refreshGate();
       }
     }
   }
@@ -113,16 +236,7 @@ class _OfflineSyncPageState extends ConsumerState<OfflineSyncPage> {
       final bool ready = userId.isEmpty ? false : await store.packReady(userId);
       final SessionSnapshot? snapshot = await store.latestSession();
       if (!ready || snapshot == null) {
-        if (!mounted) {
-          return;
-        }
-        await AppDialog.show(
-          context,
-          variant: AppDialogVariant.info,
-          title: 'Download required data first',
-          message:
-              'Download required data for offline field/site while online. Offline mode stays off until every module succeeds.',
-        );
+        await _explainDownloadFirst();
         return;
       }
     }
@@ -204,32 +318,61 @@ class _OfflineSyncPageState extends ConsumerState<OfflineSyncPage> {
     final bool offline = ref.watch(offlineModeProvider);
     final String userId =
         ref.watch(authControllerProvider).valueOrNull?.userId.trim() ?? '';
+    ref.listen<int>(draftsRevisionProvider, (int? previous, int next) {
+      _refreshGate();
+    });
+    ref.listen(authControllerProvider, (_, _) {
+      _refreshGate();
+    });
+    final bool signedIn = userId.isNotEmpty;
+    final bool canDownload = !_busy && !offline && signedIn;
+    final bool canTurnOfflineOn = _gateReady && _packReady;
+    final bool canToggle = !_busy && (offline || canTurnOfflineOn);
+    final bool canUpload =
+        !_busy && !offline && signedIn && _gateReady && _openDraftCount > 0;
+    final TextStyle? reasonStyle = Theme.of(context).textTheme.bodySmall;
     return Scaffold(
       appBar: AppBar(title: const Text('Offline work')),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
         children: <Widget>[
-          FutureBuilder<DateTime?>(
-            future: userId.isEmpty
-                ? Future<DateTime?>.value()
-                : ref
-                      .read(offlineStoreProvider.future)
-                      .then(
-                        (OfflineStore store) => store.latestSuccess(userId),
-                      ),
-            builder: (BuildContext context, AsyncSnapshot<DateTime?> snap) {
-              return Text('Last synced ${offlineSyncedLabel(snap.data)}');
-            },
-          ),
+          if (_gateReady && _packReady)
+            Text('Last synced ${offlineSyncedLabel(_lastSyncedAt)}')
+          else if (_gateReady && _anyPackSuccess) ...<Widget>[
+            const Text('Download incomplete'),
+            if (_missingModules.isNotEmpty)
+              Text(
+                'Missing: ${_missingModules.join(', ')}',
+                style: reasonStyle,
+              ),
+            if (_failedModules.isNotEmpty)
+              Text('Failed: ${_failedModules.join(', ')}', style: reasonStyle),
+          ] else if (_gateReady)
+            const Text('Not downloaded'),
           const SizedBox(height: 8),
-          Row(
-            children: <Widget>[
-              const Expanded(child: Text('Offline mode')),
-              Switch(value: offline, onChanged: _busy ? null : _toggle),
-            ],
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: !offline && !canToggle && !_busy
+                ? _explainDownloadFirst
+                : null,
+            child: Row(
+              children: <Widget>[
+                const Expanded(child: Text('Offline mode')),
+                IgnorePointer(
+                  ignoring: !canToggle,
+                  child: Switch(
+                    value: offline,
+                    onChanged: canToggle ? _toggle : null,
+                  ),
+                ),
+              ],
+            ),
           ),
+          if (!offline && !canTurnOfflineOn)
+            Text('Download required data first.', style: reasonStyle),
+          const SizedBox(height: 8),
           FilledButton(
-            onPressed: _busy || offline ? null : _download,
+            onPressed: canDownload ? _download : null,
             child: const Text(
               'Download required data for offline field/site',
               textAlign: TextAlign.center,
@@ -237,17 +380,29 @@ class _OfflineSyncPageState extends ConsumerState<OfflineSyncPage> {
           ),
           const SizedBox(height: 8),
           FilledButton(
-            onPressed: _busy || offline ? null : _upload,
+            onPressed: canUpload ? _upload : null,
             child: const Text(
               'Upload field/site data to Server',
               textAlign: TextAlign.center,
             ),
           ),
+          if (signedIn && !offline && _gateReady && _openDraftCount == 0)
+            Text('No field/site data to upload.', style: reasonStyle),
+          if (_busy) ...<Widget>[
+            const SizedBox(height: 8),
+            if (_jobTotal > 0) ...<Widget>[
+              LinearProgressIndicator(value: _jobCompleted / _jobTotal),
+              const SizedBox(height: 4),
+              Text(
+                '${((_jobCompleted * 100) / _jobTotal).round()}% · $_jobCurrent of $_jobTotal',
+              ),
+            ],
+            if (_jobStep.isNotEmpty) Text(_jobStep),
+          ],
           if (_status.isNotEmpty) ...<Widget>[
             const SizedBox(height: 8),
             Text(_status),
           ],
-          if (_busy) const LinearProgressIndicator(),
           for (final OfflineModuleResult row in _modules)
             ListTile(
               dense: true,

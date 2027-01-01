@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -22,6 +23,7 @@ import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_inspection_
 import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_inspection_filter.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/entities/rfi_validation_filter.dart';
 import 'package:swr_pmis_mobile/src/features/rfi/domain/rfi_list_kind.dart';
+import 'package:swr_pmis_mobile/src/features/rfi/domain/rfi_uploaded_by.dart';
 
 class OfflineModuleResult {
   const OfflineModuleResult({
@@ -53,6 +55,28 @@ class OfflineDraftResult {
   final String message;
 }
 
+/// Step progress for download or upload. Percentage uses [completed]/[total].
+class OfflineSyncProgress {
+  const OfflineSyncProgress({
+    required this.completed,
+    required this.total,
+    required this.current,
+    required this.step,
+    this.module,
+    this.draft,
+  });
+
+  /// Finished steps. Advance only after a step actually ends.
+  final int completed;
+  final int total;
+
+  /// 1-based index of the step in progress, or the last finished step.
+  final int current;
+  final String step;
+  final OfflineModuleResult? module;
+  final OfflineDraftResult? draft;
+}
+
 class OfflineSync {
   OfflineSync(this.ref);
 
@@ -62,7 +86,7 @@ class OfflineSync {
   static const int _qualityPageSize = 500;
 
   Future<List<OfflineModuleResult>> download({
-    void Function(String status)? onProgress,
+    void Function(OfflineSyncProgress progress)? onProgress,
   }) async {
     if (ref.read(offlineModeProvider)) {
       throw StateError('Turn off offline mode before downloading.');
@@ -77,59 +101,59 @@ class OfflineSync {
     await store.saveSession(session!);
     try {
       final List<OfflineModuleResult> results = <OfflineModuleResult>[];
-      onProgress?.call('RFI lists');
-      results.add(
-        await _pack(
+      final int total = OfflineModules.pack.length;
+      for (int i = 0; i < total; i++) {
+        final String module = OfflineModules.pack[i];
+        final String label = OfflineModules.packLabels[module] ?? module;
+        onProgress?.call(
+          OfflineSyncProgress(
+            completed: i,
+            total: total,
+            current: i + 1,
+            step: 'Downloading $label',
+          ),
+        );
+        final OfflineModuleResult result = await _pack(
           store,
           userId,
-          'rfi_lists',
-          () => _downloadLists(store, userId, session),
-        ),
-      );
-      onProgress?.call('RFI inspection');
-      results.add(
-        await _pack(
-          store,
-          userId,
-          'rfi_inspection',
-          () => _downloadInspection(store, userId),
-        ),
-      );
-      onProgress?.call('Validation queue');
-      results.add(
-        await _pack(
-          store,
-          userId,
-          'rfi_validation',
-          () => _downloadValidation(store, userId),
-        ),
-      );
-      onProgress?.call('Quality test register');
-      results.add(
-        await _pack(
-          store,
-          userId,
-          'quality_test_register',
-          () => _downloadQuality(store, userId),
-        ),
-      );
-      onProgress?.call('RFI create lookups');
-      results.add(
-        await _pack(
-          store,
-          userId,
-          'rfi_create',
-          () => _downloadCreateLookups(store, userId),
-        ),
-      );
+          module,
+          () => _downloadPack(store, userId, session, module),
+        );
+        results.add(result);
+        onProgress?.call(
+          OfflineSyncProgress(
+            completed: i + 1,
+            total: total,
+            current: i + 1,
+            step: result.ok ? 'Downloading $label' : '$label failed',
+            module: result,
+          ),
+        );
+      }
       return results;
     } finally {
       ref.read(syncSessionHoldProvider.notifier).state = false;
     }
   }
 
+  Future<void> _downloadPack(
+    OfflineStore store,
+    String userId,
+    AuthSession session,
+    String module,
+  ) {
+    return switch (module) {
+      'rfi_lists' => _downloadLists(store, userId, session),
+      'rfi_inspection' => _downloadInspection(store, userId),
+      'rfi_validation' => _downloadValidation(store, userId),
+      'quality_test_register' => _downloadQuality(store, userId),
+      'rfi_create' => _downloadCreateLookups(store, userId),
+      _ => Future<void>.error(StateError('Unknown download module.')),
+    };
+  }
+
   Future<List<OfflineDraftResult>> upload({
-    void Function(String status)? onProgress,
+    void Function(OfflineSyncProgress progress)? onProgress,
   }) async {
     if (ref.read(offlineModeProvider)) {
       throw StateError(
@@ -146,15 +170,48 @@ class OfflineSync {
     try {
       final List<Draft> drafts = await store.draftsForSync(userId);
       final List<OfflineDraftResult> results = <OfflineDraftResult>[];
-      for (final Draft draft in drafts) {
-        onProgress?.call('RFI ${draft.serverRfiId}');
-        results.add(await _uploadOne(store, draft));
+      final int total = drafts.length;
+      for (int i = 0; i < total; i++) {
+        final Draft draft = drafts[i];
+        final String step = _uploadStep(draft);
+        onProgress?.call(
+          OfflineSyncProgress(
+            completed: i,
+            total: total,
+            current: i + 1,
+            step: step,
+          ),
+        );
+        final OfflineDraftResult result = await _uploadOne(store, draft);
+        results.add(result);
+        onProgress?.call(
+          OfflineSyncProgress(
+            completed: i + 1,
+            total: total,
+            current: i + 1,
+            step: result.ok ? step : '$step failed',
+            draft: result,
+          ),
+        );
       }
       ref.read(draftsRevisionProvider.notifier).state++;
       return results;
     } finally {
       ref.read(syncSessionHoldProvider.notifier).state = false;
     }
+  }
+
+  String _uploadStep(Draft draft) {
+    if (draft.module == OfflineModules.draftWorkCreate) {
+      return 'Uploading Work RFI create';
+    }
+    if (draft.module == OfflineModules.draftMaterialCreate) {
+      return 'Uploading Material RFI create';
+    }
+    if (draft.module == OfflineModules.draftQualityCreate) {
+      return 'Uploading Quality RFI create';
+    }
+    return 'Uploading RFI ${draft.serverRfiId}';
   }
 
   Future<OfflineModuleResult> _pack(
@@ -492,25 +549,37 @@ class OfflineSync {
       rfiInspectionFlowRemoteDataSourceProvider,
     );
     final int rfiId = int.tryParse(draft.serverRfiId) ?? 0;
-    final String uploadedBy = _text(payload['uploadedBy']).isEmpty
-        ? 'CON'
-        : _text(payload['uploadedBy']);
+    final String uploadedBy = rfiSiteImageUploadedBy(
+      _text(payload['uploadedBy']).isEmpty
+          ? 'CON'
+          : _text(payload['uploadedBy']),
+    );
     final List<dynamic> siteImages = _asList(payload['siteImages']);
     for (final dynamic item in siteImages) {
       if (item is! Map || item['uploaded'] == true) {
         continue;
       }
       final String path = _text(item['path']);
+      if (path.isEmpty || !File(path).existsSync()) {
+        throw StateError('Site image is missing on this phone.');
+      }
       await source.uploadSiteImage(
         rfiId: rfiId,
         imagePath: path,
-        uploadedBy: _text(item['uploadedBy']).isEmpty
-            ? uploadedBy
-            : _text(item['uploadedBy']),
+        uploadedBy: rfiSiteImageUploadedBy(
+          _text(item['uploadedBy']).isEmpty
+              ? uploadedBy
+              : _text(item['uploadedBy']),
+        ),
       );
       item['uploaded'] = true;
       await _touch(store, draft, payload);
       await _markPath(store, draft.clientUuid, path);
+    }
+    for (final dynamic item in siteImages) {
+      if (item is Map && item['uploaded'] != true) {
+        throw StateError('Site image is still only on this phone.');
+      }
     }
     final List<dynamic> enclosures = _asList(payload['enclosures']);
     for (final dynamic item in enclosures) {

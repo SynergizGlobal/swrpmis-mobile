@@ -23,6 +23,24 @@ class SettingsPage extends ConsumerWidget {
         padding: const EdgeInsets.all(16),
         children: <Widget>[
           Text(
+            'Offline',
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+          ),
+          const SizedBox(height: 8),
+          Card(
+            child: ListTile(
+              title: const Text('Offline work'),
+              subtitle: const Text(
+                'Download required data for offline field/site or upload field/site data to Server',
+              ),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => context.pushNamed(OfflineSyncPage.routeName),
+            ),
+          ),
+          const SizedBox(height: 24),
+          Text(
             'Appearance',
             style: Theme.of(context).textTheme.titleMedium?.copyWith(
                   fontWeight: FontWeight.w700,
@@ -88,24 +106,6 @@ class SettingsPage extends ConsumerWidget {
               ),
             ),
           ],
-          const SizedBox(height: 24),
-          Text(
-            'Offline',
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
-          ),
-          const SizedBox(height: 8),
-          Card(
-            child: ListTile(
-              title: const Text('Offline work'),
-              subtitle: const Text(
-                'Download required data for offline field/site or upload field/site data to Server',
-              ),
-              trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: () => context.pushNamed(OfflineSyncPage.routeName),
-            ),
-          ),
           const SizedBox(height: 24),
           Text(
             'Legal',

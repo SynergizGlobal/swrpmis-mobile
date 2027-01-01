@@ -9,14 +9,13 @@ import 'package:swr_pmis_mobile/src/features/rfi/presentation/providers/rfi_insp
 
 void main() {
   test('inspection-access parses hasAccess and message', () {
-    final RfiInspectionAccess access = RfiInspectionAccess.fromJson(
-      <String, dynamic>{
-        'permissionType': 'START',
-        'message': 'Allowed',
-        'accessType': 'FULL',
-        'hasAccess': true,
-      },
-    );
+    final RfiInspectionAccess access =
+        RfiInspectionAccess.fromJson(<String, dynamic>{
+          'permissionType': 'START',
+          'message': 'Allowed',
+          'accessType': 'FULL',
+          'hasAccess': true,
+        });
 
     expect(access.hasAccess, isTrue);
     expect(access.message, 'Allowed');
@@ -59,10 +58,7 @@ void main() {
           'conSiteImgs': <String>['a.jpg'],
           'enggSiteImgs': <dynamic>[],
           'conSupDocs': <Map<String, dynamic>>[
-            <String, dynamic>{
-              'path': '/docs/one.pdf',
-              'description': 'Note',
-            },
+            <String, dynamic>{'path': '/docs/one.pdf', 'description': 'Note'},
           ],
           'conInspectionId': '56',
         },
@@ -183,12 +179,12 @@ void main() {
     expect(items.single.toSaveRowJson()['aeRemark'], '');
   });
 
-  test('uploadedBy mapping matches contractor CON and engineer AE/engg', () {
-    expect(
-      rfiInspectionUploadedBy(RfiUserRole.contractorRep),
-      'CON',
-    );
-    expect(rfiInspectionUploadedBy(RfiUserRole.engineer), 'AE');
+  test('uploadedBy mapping matches contractor CON and engineer ENGG/engg', () {
+    expect(rfiInspectionUploadedBy(RfiUserRole.contractorRep), 'CON');
+    expect(rfiInspectionUploadedBy(RfiUserRole.engineer), 'ENGG');
+    expect(rfiSiteImageUploadedBy('AE'), 'ENGG');
+    expect(rfiSiteImageUploadedBy('ENG'), 'ENGG');
+    expect(rfiSiteImageUploadedBy('CON'), 'CON');
     expect(rfiChecklistUploadedBy(RfiUserRole.contractor), 'CON');
     expect(rfiChecklistUploadedBy(RfiUserRole.dyHodEngineer), 'engg');
   });
