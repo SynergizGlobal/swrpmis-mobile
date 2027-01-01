@@ -19,6 +19,7 @@ class SitePhotoRow {
   final String structureType;
   final String structure;
   final String structureComponent;
+
   /// Element label in the web UI (`strip_chart_component_id`).
   final String componentId;
   final int photosCount;
@@ -36,6 +37,31 @@ class SitePhotoRow {
       return 'N/A';
     }
     return DateFormat('dd-MM-yyyy').format(created);
+  }
+
+  /// Web gallery type fallback: empty / N/A → `Others`.
+  String get galleryType => structureType == 'N/A' ? 'Others' : structureType;
+
+  /// Web gallery structure fallback: empty / N/A → `Unnamed structure`.
+  String get galleryStructure =>
+      structure == 'N/A' ? 'Unnamed structure' : structure;
+
+  /// Web gallery component fallback: empty / N/A → `General`.
+  String get galleryComponent =>
+      structureComponent == 'N/A' ? 'General' : structureComponent;
+
+  /// Web gallery element: empty / N/A → blank.
+  String get galleryElement => componentId == 'N/A' ? '' : componentId;
+
+  String get gallerySection => section == 'N/A' ? '—' : section;
+
+  String get galleryActivity => activityName == 'N/A' ? '' : activityName;
+
+  String get galleryDescription {
+    if (description == 'N/A') {
+      return '';
+    }
+    return description.replaceAll(RegExp(r'\s+'), ' ').trim();
   }
 
   /// Prefer explicit location; fall back to section like the web compare pane.
@@ -61,7 +87,10 @@ class SitePhotoRow {
 
   factory SitePhotoRow.fromMap(Map<String, dynamic> map) {
     final List<String> photos = _parsePhotos(map['photos']);
-    final int photosCount = _parsePhotosCount(map['photos_count'], photos.length);
+    final int photosCount = _parsePhotosCount(
+      map['photos_count'],
+      photos.length,
+    );
     return SitePhotoRow(
       section: _displaySection(map),
       structureType: _display(map['structure_type']),
@@ -73,9 +102,7 @@ class SitePhotoRow {
       createdAt: _parseCreatedDate(map['created_date']),
       location: _display(map['location'] ?? map['site_location']),
       activityName: _display(map['activity_name']),
-      description: _display(
-        map['rfi_description'] ?? map['description'],
-      ),
+      description: _display(map['rfi_description'] ?? map['description']),
     );
   }
 
@@ -115,7 +142,10 @@ class SitePhotoRow {
         }
         return inner
             .split(',')
-            .map((String part) => part.trim().replaceAll('"', '').replaceAll("'", ''))
+            .map(
+              (String part) =>
+                  part.trim().replaceAll('"', '').replaceAll("'", ''),
+            )
             .where((String name) => name.isNotEmpty)
             .toList();
       }

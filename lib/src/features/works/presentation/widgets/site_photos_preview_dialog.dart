@@ -1,51 +1,78 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:swr_pmis_mobile/src/app/theme/app_theme.dart';
 import 'package:swr_pmis_mobile/src/core/network/user_friendly_error_message.dart';
+import 'package:swr_pmis_mobile/src/features/works/domain/entities/site_photo_item.dart';
 import 'package:swr_pmis_mobile/src/features/works/domain/entities/site_photo_row.dart';
 import 'package:swr_pmis_mobile/src/features/works/presentation/providers/works_providers.dart';
 import 'package:swr_pmis_mobile/src/features/works/presentation/widgets/site_photo_broken_placeholder.dart';
+import 'package:swr_pmis_mobile/src/features/works/presentation/widgets/site_photos_download.dart';
 
-/// Opens View Photos as a fullscreen dialog route with an AppBar Close that
-/// always works — even while loading or after a failed image fetch.
-Future<void> showSitePhotosPreviewDialog({
+/// Opens the web-style fullscreen lightbox for gallery / compare / timeline.
+Future<void> showSitePhotosLightbox({
   required BuildContext context,
-  required SitePhotoRow row,
+  required List<SitePhotoItem> items,
+  int index = 0,
 }) {
+  if (items.isEmpty) {
+    return Future<void>.value();
+  }
+  final int safeIndex = index.clamp(0, items.length - 1);
   return Navigator.of(context, rootNavigator: true).push<void>(
-    MaterialPageRoute<void>(
-      fullscreenDialog: true,
-      builder: (BuildContext context) => SitePhotosPreviewPage(row: row),
+    PageRouteBuilder<void>(
+      opaque: false,
+      barrierColor: const Color(0xE6020617),
+      pageBuilder:
+          (
+            BuildContext context,
+            Animation<double> animation,
+            Animation<double> secondaryAnimation,
+          ) {
+            return SitePhotosLightbox(items: items, initialIndex: safeIndex);
+          },
     ),
   );
 }
 
-class SitePhotosPreviewPage extends ConsumerStatefulWidget {
-  const SitePhotosPreviewPage({super.key, required this.row});
-
-  final SitePhotoRow row;
-
-  @override
-  ConsumerState<SitePhotosPreviewPage> createState() =>
-      _SitePhotosPreviewPageState();
+/// Legacy row preview used by older callers.
+Future<void> showSitePhotosPreviewDialog({
+  required BuildContext context,
+  required SitePhotoRow row,
+}) {
+  return showSitePhotosLightbox(
+    context: context,
+    items: SitePhotoItem.flatten(<SitePhotoRow>[row]),
+  );
 }
 
-class _SitePhotosPreviewPageState extends ConsumerState<SitePhotosPreviewPage> {
-  late int _photoIndex;
+class SitePhotosLightbox extends ConsumerStatefulWidget {
+  const SitePhotosLightbox({
+    super.key,
+    required this.items,
+    required this.initialIndex,
+  });
+
+  final List<SitePhotoItem> items;
+  final int initialIndex;
+
+  @override
+  ConsumerState<SitePhotosLightbox> createState() => _SitePhotosLightboxState();
+}
+
+class _SitePhotosLightboxState extends ConsumerState<SitePhotosLightbox> {
+  late int _index;
+  bool _downloading = false;
 
   @override
   void initState() {
     super.initState();
-    _photoIndex = 0;
+    _index = widget.initialIndex;
   }
 
-  SitePhotoRow get row => widget.row;
-
-  List<String> get _photos => row.photos;
+  SitePhotoItem get _item => widget.items[_index];
 
   void _close() {
     if (Navigator.of(context).canPop()) {
@@ -53,130 +80,167 @@ class _SitePhotosPreviewPageState extends ConsumerState<SitePhotosPreviewPage> {
     }
   }
 
+  void _step(int delta) {
+    final int next = (_index + delta).clamp(0, widget.items.length - 1);
+    if (next != _index) {
+      setState(() => _index = next);
+    }
+  }
+
+  Future<void> _download() async {
+    if (_downloading) {
+      return;
+    }
+    setState(() => _downloading = true);
+    try {
+      await downloadSitePhotos(
+        context: context,
+        ref: ref,
+        fileNames: <String>[_item.fileName],
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _downloading = false);
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-    final ColorScheme cs = theme.colorScheme;
-    final bool hasPhotos = _photos.isNotEmpty;
-    final bool canGoPrevious = hasPhotos && _photoIndex > 0;
-    final bool canGoNext = hasPhotos && _photoIndex < _photos.length - 1;
-    final String? currentFileName = hasPhotos ? _photos[_photoIndex] : null;
+    final SitePhotoItem item = _item;
+    final bool canPrev = _index > 0;
+    final bool canNext = _index < widget.items.length - 1;
+    final String header = <String>[
+      item.structure,
+      item.componentLabel,
+      item.dateWeekLabel,
+    ].join(' · ');
 
-    return PopScope(
-      canPop: true,
-      child: Scaffold(
-        appBar: AppBar(
-          automaticallyImplyLeading: false,
-          title: const Text('View Photos'),
-          actions: <Widget>[
-            IconButton(
-              tooltip: 'Close',
-              onPressed: _close,
-              icon: const Icon(Icons.close_rounded),
-            ),
-          ],
-        ),
-        body: SafeArea(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              Padding(
-                padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
-                child: Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  children: <Widget>[
-                    _MetaChip(label: 'Date', value: row.displayDate),
-                    _MetaChip(label: 'Section', value: row.section),
-                    _MetaChip(label: 'Structure', value: row.structure),
-                    _MetaChip(
-                      label: 'Component',
-                      value: row.structureComponent,
-                    ),
-                    _MetaChip(label: 'Element', value: row.componentId),
-                    _MetaChip(label: 'Activity', value: row.activityName),
-                    _MetaChip(label: 'Description', value: row.description),
-                  ],
-                ),
-              ),
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: cs.surfaceContainerLow,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: cs.outlineVariant.withValues(alpha: 0.45),
+    return CallbackShortcuts(
+      bindings: <ShortcutActivator, VoidCallback>{
+        const SingleActivator(LogicalKeyboardKey.escape): _close,
+        const SingleActivator(LogicalKeyboardKey.arrowLeft): () => _step(-1),
+        const SingleActivator(LogicalKeyboardKey.arrowRight): () => _step(1),
+      },
+      child: Focus(
+        autofocus: true,
+        child: Scaffold(
+          backgroundColor: Colors.transparent,
+          body: SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+              child: Column(
+                children: <Widget>[
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Expanded(
+                        child: Text(
+                          header,
+                          style: const TextStyle(
+                            color: Color(0xFFE2E8F0),
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            height: 1.3,
+                          ),
+                        ),
                       ),
-                    ),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(11),
-                      child: currentFileName == null
-                          ? const SitePhotoBrokenPlaceholder(
-                              message: 'No photo file on this row',
-                            )
-                          : StructurePhotoViewer(fileName: currentFileName),
+                      IconButton(
+                        tooltip: 'Download',
+                        onPressed: _downloading ? null : _download,
+                        style: IconButton.styleFrom(
+                          backgroundColor: Colors.white.withValues(alpha: 0.15),
+                          foregroundColor: Colors.white,
+                        ),
+                        icon: _downloading
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Icon(Icons.download_rounded, size: 18),
+                      ),
+                      const SizedBox(width: 6),
+                      IconButton(
+                        tooltip: 'Close',
+                        onPressed: _close,
+                        style: IconButton.styleFrom(
+                          backgroundColor: Colors.white.withValues(alpha: 0.15),
+                          foregroundColor: Colors.white,
+                        ),
+                        icon: const Icon(Icons.close_rounded, size: 18),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Expanded(
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: <Widget>[
+                        Positioned.fill(
+                          child: StructurePhotoViewer(
+                            fileName: item.fileName,
+                            fit: BoxFit.contain,
+                          ),
+                        ),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: _NavButton(
+                            icon: Icons.chevron_left_rounded,
+                            enabled: canPrev,
+                            onPressed: () => _step(-1),
+                          ),
+                        ),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: _NavButton(
+                            icon: Icons.chevron_right_rounded,
+                            enabled: canNext,
+                            onPressed: () => _step(1),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(14, 0, 14, 16),
-                child: Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        // Theme uses Size.fromHeight → infinite min width;
-                        // Expanded gives a finite width; pin a shared height.
-                        style: OutlinedButton.styleFrom(
-                          minimumSize: const Size(0, AppTheme.fieldHeight),
-                          maximumSize: const Size(
-                            double.infinity,
-                            AppTheme.fieldHeight,
-                          ),
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  const SizedBox(height: 8),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Expanded(
+                        child: Wrap(
+                          spacing: 12,
+                          runSpacing: 4,
+                          children: <Widget>[
+                            if (item.section.isNotEmpty && item.section != '—')
+                              _FooterBit(label: 'Section', value: item.section),
+                            if (item.activity.isNotEmpty)
+                              _FooterBit(
+                                label: 'Activity',
+                                value: item.activity,
+                              ),
+                            if (item.description.isNotEmpty)
+                              _FooterBit(
+                                label: 'Description',
+                                value: item.description,
+                              ),
+                          ],
                         ),
-                        onPressed: canGoPrevious
-                            ? () => setState(() => _photoIndex -= 1)
-                            : null,
-                        icon: const Icon(Icons.arrow_back_rounded, size: 16),
-                        label: const Text('Previous'),
                       ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                      child: Text(
-                        hasPhotos
-                            ? '${_photoIndex + 1} / ${_photos.length}'
-                            : '0 / 0',
-                        textAlign: TextAlign.center,
-                        style: theme.textTheme.titleSmall?.copyWith(
+                      Text(
+                        '${_index + 1} / ${widget.items.length}',
+                        style: const TextStyle(
+                          color: Color(0xFFE2E8F0),
                           fontWeight: FontWeight.w700,
                         ),
                       ),
-                    ),
-                    Expanded(
-                      child: FilledButton.icon(
-                        style: FilledButton.styleFrom(
-                          minimumSize: const Size(0, AppTheme.fieldHeight),
-                          maximumSize: const Size(
-                            double.infinity,
-                            AppTheme.fieldHeight,
-                          ),
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        ),
-                        onPressed: canGoNext
-                            ? () => setState(() => _photoIndex += 1)
-                            : null,
-                        icon: const Icon(Icons.arrow_forward_rounded, size: 16),
-                        label: const Text('Next'),
-                      ),
-                    ),
-                  ],
-                ),
+                    ],
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),
@@ -184,43 +248,53 @@ class _SitePhotosPreviewPageState extends ConsumerState<SitePhotosPreviewPage> {
   }
 }
 
-class _MetaChip extends StatelessWidget {
-  const _MetaChip({required this.label, required this.value});
+class _NavButton extends StatelessWidget {
+  const _NavButton({
+    required this.icon,
+    required this.enabled,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final bool enabled;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      onPressed: enabled ? onPressed : null,
+      style: IconButton.styleFrom(
+        backgroundColor: Colors.white.withValues(alpha: enabled ? 0.18 : 0.08),
+        foregroundColor: Colors.white,
+        disabledForegroundColor: Colors.white38,
+      ),
+      icon: Icon(icon, size: 28),
+    );
+  }
+}
+
+class _FooterBit extends StatelessWidget {
+  const _FooterBit({required this.label, required this.value});
 
   final String label;
   final String value;
 
   @override
   Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-    final ColorScheme cs = theme.colorScheme;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: cs.primaryContainer.withValues(alpha: 0.35),
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: cs.primary.withValues(alpha: 0.18)),
-      ),
-      child: RichText(
-        text: TextSpan(
-          style: theme.textTheme.labelMedium?.copyWith(
-            color: cs.onSurface,
-            height: 1.2,
-          ),
-          children: <TextSpan>[
-            TextSpan(
-              text: '$label: ',
-              style: TextStyle(
-                color: cs.onSurfaceVariant,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            TextSpan(
-              text: value,
-              style: const TextStyle(fontWeight: FontWeight.w700),
-            ),
-          ],
+    return Text.rich(
+      TextSpan(
+        style: const TextStyle(
+          color: Color(0xFFE2E8F0),
+          fontSize: 12,
+          height: 1.3,
         ),
+        children: <TextSpan>[
+          TextSpan(
+            text: '$label: ',
+            style: const TextStyle(fontWeight: FontWeight.w700),
+          ),
+          TextSpan(text: value),
+        ],
       ),
     );
   }
@@ -333,14 +407,11 @@ class _StructurePhotoViewerState extends ConsumerState<StructurePhotoViewer> {
 
     return photoAsync.when(
       loading: () => const Center(child: CircularProgressIndicator()),
-      error: (Object error, StackTrace _) => SitePhotoBrokenPlaceholder(
-        message: _errorMessage(error),
-      ),
+      error: (Object error, StackTrace _) =>
+          SitePhotoBrokenPlaceholder(message: _errorMessage(error)),
       data: (Uint8List bytes) {
         if (bytes.isEmpty) {
-          return const SitePhotoBrokenPlaceholder(
-            message: 'Image unavailable',
-          );
+          return const SitePhotoBrokenPlaceholder(message: 'Image unavailable');
         }
         return InteractiveViewer(
           minScale: 0.8,
@@ -352,10 +423,10 @@ class _StructurePhotoViewerState extends ConsumerState<StructurePhotoViewer> {
               gaplessPlayback: true,
               errorBuilder:
                   (BuildContext context, Object error, StackTrace? _) {
-                return const SitePhotoBrokenPlaceholder(
-                  message: 'Image unavailable',
-                );
-              },
+                    return const SitePhotoBrokenPlaceholder(
+                      message: 'Image unavailable',
+                    );
+                  },
             ),
           ),
         );

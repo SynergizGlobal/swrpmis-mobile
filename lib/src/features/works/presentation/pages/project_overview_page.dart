@@ -57,7 +57,7 @@ class _ProjectOverviewPageState extends ConsumerState<ProjectOverviewPage> {
     (section: ProjectOverviewSection.dailyProgress, label: 'Daily Progress'),
     // Chip label; body embeds existing Exception Report.
     (section: ProjectOverviewSection.exceptionReport, label: 'Execution Report'),
-    (section: ProjectOverviewSection.siteImages, label: 'Site Images'),
+    (section: ProjectOverviewSection.siteImages, label: 'Site Photos'),
   ];
 
   @override

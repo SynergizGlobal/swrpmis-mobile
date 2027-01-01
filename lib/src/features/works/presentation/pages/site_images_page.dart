@@ -3,17 +3,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
-import 'package:swr_pmis_mobile/src/app/theme/app_theme.dart';
 import 'package:swr_pmis_mobile/src/core/network/user_friendly_error_message.dart';
-import 'package:swr_pmis_mobile/src/core/paging/table_page.dart';
 import 'package:swr_pmis_mobile/src/core/widgets/app_fullscreen_loader.dart';
-import 'package:swr_pmis_mobile/src/core/widgets/table_pagination_footer.dart';
+import 'package:swr_pmis_mobile/src/features/works/domain/entities/site_photo_item.dart';
 import 'package:swr_pmis_mobile/src/features/works/domain/entities/site_photo_row.dart';
-import 'package:swr_pmis_mobile/src/features/works/domain/utils/site_photos_filters.dart';
+import 'package:swr_pmis_mobile/src/features/works/domain/utils/site_photos_gallery.dart';
 import 'package:swr_pmis_mobile/src/features/works/presentation/pages/project_overview_page.dart';
 import 'package:swr_pmis_mobile/src/features/works/presentation/providers/works_providers.dart';
-import 'package:swr_pmis_mobile/src/features/works/presentation/widgets/site_photos_compare_dialog.dart';
+import 'package:swr_pmis_mobile/src/features/works/presentation/widgets/site_photo_thumb.dart';
+import 'package:swr_pmis_mobile/src/features/works/presentation/widgets/site_photos_download.dart';
 import 'package:swr_pmis_mobile/src/features/works/presentation/widgets/site_photos_preview_dialog.dart';
+
+enum _SitePhotosTab { gallery, compare, timeline }
 
 class SiteImagesPage extends ConsumerStatefulWidget {
   const SiteImagesPage({
@@ -37,13 +38,20 @@ class SiteImagesPage extends ConsumerStatefulWidget {
 }
 
 class _SiteImagesPageState extends ConsumerState<SiteImagesPage> {
-  int _page = 1;
-  int _pageSize = TablePage.defaultPageSize;
-  SitePhotosFilterState _filters = SitePhotosFilterState.cleared;
-  bool _compareMode = false;
-  final List<SitePhotoRow> _selected = <SitePhotoRow>[];
-
-  static const int _maxCompare = 2;
+  _SitePhotosTab _tab = _SitePhotosTab.gallery;
+  SitePhotoSelection? _selection;
+  String _search = '';
+  final Map<String, bool> _expandedTypes = <String, bool>{};
+  String _chip = SitePhotosGallery.allChip;
+  DateTime? _fromDate;
+  DateTime? _toDate;
+  final Map<String, bool> _collapsedGroups = <String, bool>{};
+  String _componentKey = '';
+  String _leftPeriod = '';
+  String _rightPeriod = '';
+  int _leftPager = 0;
+  int _rightPager = 0;
+  bool _downloadingBoth = false;
 
   void _goBack(BuildContext context) {
     if (context.canPop()) {
@@ -59,159 +67,60 @@ class _SiteImagesPageState extends ConsumerState<SiteImagesPage> {
     );
   }
 
-  void _clearFilters() {
+  void _selectStructure(SitePhotoSelection selection) {
     setState(() {
-      _filters = SitePhotosFilterState.cleared;
-      _page = 1;
+      _selection = selection;
+      _chip = SitePhotosGallery.allChip;
+      _fromDate = null;
+      _toDate = null;
+      _collapsedGroups.clear();
+      _componentKey = '';
+      _leftPeriod = '';
+      _rightPeriod = '';
+      _leftPager = 0;
+      _rightPager = 0;
+      _expandedTypes[selection.type] = true;
     });
   }
 
-  void _applyFilters(SitePhotosFilterState next) {
-    setState(() {
-      _filters = next;
-      _page = 1;
-    });
-  }
-
-  void _enterCompareMode() {
-    setState(() {
-      _compareMode = true;
-      _selected.clear();
-    });
-  }
-
-  void _cancelCompareMode() {
-    setState(() {
-      _compareMode = false;
-      _selected.clear();
-    });
-  }
-
-  void _toggleSelect(SitePhotoRow row) {
-    setState(() {
-      final int index = _selected.indexWhere(
-        (SitePhotoRow item) => item.selectionKey == row.selectionKey,
-      );
-      if (index >= 0) {
-        _selected.removeAt(index);
-        return;
-      }
-      if (_selected.length >= _maxCompare) {
-        return;
-      }
-      _selected.add(row);
-    });
-  }
-
-  bool _isSelected(SitePhotoRow row) {
-    return _selected.any(
-      (SitePhotoRow item) => item.selectionKey == row.selectionKey,
-    );
-  }
-
-  Future<void> _openCompare() async {
-    if (_selected.length != _maxCompare) {
-      return;
-    }
-    await showSitePhotosCompareDialog(
-      context: context,
-      left: _selected[0],
-      right: _selected[1],
-    );
-  }
-
-  SitePhotosFilterState _normalizeFilters(
-    List<SitePhotoRow> allRows,
-    SitePhotosFilterState state,
+  void _openCompareOrTimeline(
+    List<SitePhotoItem> structureItems,
+    String component,
+    _SitePhotosTab tab,
   ) {
-    final List<String> sections =
-        SitePhotosFilters.sectionOptions(allRows, state);
-    final List<String> structureTypes =
-        SitePhotosFilters.structureTypeOptions(allRows, state);
-    final List<String> structures =
-        SitePhotosFilters.structureOptions(allRows, state);
-    final List<String> components =
-        SitePhotosFilters.structureComponentOptions(allRows, state);
-    final List<String> componentIds =
-        SitePhotosFilters.componentIdOptions(allRows, state);
-
-    String section = SitePhotosFilters.sheetValue(sections, state.section);
-    String structureType = SitePhotosFilters.sheetValue(
-      structureTypes,
-      state.structureType,
-    );
-    String structure =
-        SitePhotosFilters.sheetValue(structures, state.structure);
-    String structureComponent = SitePhotosFilters.sheetValue(
-      components,
-      state.structureComponent,
-    );
-    String componentId = SitePhotosFilters.sheetValue(
-      componentIds,
-      state.componentId,
-    );
-
-    if (structureType == SitePhotosFilters.all) {
-      structure = SitePhotosFilters.all;
-      structureComponent = SitePhotosFilters.all;
-      componentId = SitePhotosFilters.all;
-    } else if (structure == SitePhotosFilters.all) {
-      structureComponent = SitePhotosFilters.all;
-      componentId = SitePhotosFilters.all;
-    } else if (structureComponent == SitePhotosFilters.all) {
-      componentId = SitePhotosFilters.all;
-    }
-
-    final ({DateTime? earliest, DateTime? latest}) bounds =
-        SitePhotosFilters.availableDateBounds(allRows);
-    final DateTime? fromDate = SitePhotosFilters.clampToAvailable(
-      state.fromDate,
-      earliest: bounds.earliest,
-      latest: bounds.latest,
-    );
-    final DateTime? toDate = SitePhotosFilters.clampToAvailable(
-      state.toDate,
-      earliest: bounds.earliest,
-      latest: bounds.latest,
-    );
-
-    return state.copyWith(
-      section: section,
-      structureType: structureType,
-      structure: structure,
-      structureComponent: structureComponent,
-      componentId: componentId,
-      fromDate: fromDate,
-      toDate: toDate,
-      clearFromDate: state.fromDate != null && fromDate == null,
-      clearToDate: state.toDate != null && toDate == null,
-    );
+    final List<SitePhotoComponentOption> options =
+        SitePhotosGallery.componentOptions(structureItems);
+    setState(() {
+      _tab = tab;
+      _componentKey = SitePhotosGallery.componentKeyForChip(options, component);
+      _leftPeriod = '';
+      _rightPeriod = '';
+      _leftPager = 0;
+      _rightPager = 0;
+    });
   }
 
   Future<void> _pickDate({
     required bool from,
-    required List<SitePhotoRow> allRows,
+    required List<SitePhotoItem> structureItems,
   }) async {
-    final ({DateTime? earliest, DateTime? latest}) bounds =
-        SitePhotosFilters.availableDateBounds(allRows);
-    final DateTime? earliest = bounds.earliest;
-    final DateTime? latest = bounds.latest;
-    if (earliest == null || latest == null) {
+    final ({String min, String max}) bounds = SitePhotosGallery.dateBounds(
+      structureItems,
+    );
+    if (bounds.min.isEmpty || bounds.max.isEmpty) {
       return;
     }
-    final DateTime first = DateUtils.dateOnly(earliest);
-    final DateTime last = DateUtils.dateOnly(latest);
+    final DateTime first = DateTime.parse(bounds.min);
+    final DateTime last = DateTime.parse(bounds.max);
     DateTime initial = from
-        ? (_filters.fromDate ?? first)
-        : (_filters.toDate ?? _filters.fromDate ?? last);
-    initial = DateUtils.dateOnly(initial);
+        ? (_fromDate ?? first)
+        : (_toDate ?? _fromDate ?? last);
     if (initial.isBefore(first)) {
       initial = first;
     }
     if (initial.isAfter(last)) {
       initial = last;
     }
-    // Material DatePicker disables "Today" when today is outside [first, last].
     final DateTime? picked = await showDatePicker(
       context: context,
       initialDate: initial,
@@ -221,12 +130,40 @@ class _SiteImagesPageState extends ConsumerState<SiteImagesPage> {
     if (picked == null) {
       return;
     }
-    final DateTime day = DateUtils.dateOnly(picked);
-    _applyFilters(
-      from
-          ? _filters.copyWith(fromDate: day)
-          : _filters.copyWith(toDate: day),
-    );
+    setState(() {
+      if (from) {
+        _fromDate = DateUtils.dateOnly(picked);
+      } else {
+        _toDate = DateUtils.dateOnly(picked);
+      }
+    });
+  }
+
+  Future<void> _openStructurePicker(List<SitePhotoItem> items) async {
+    final SitePhotoSelection? picked =
+        await showModalBottomSheet<SitePhotoSelection>(
+          context: context,
+          isScrollControlled: true,
+          showDragHandle: true,
+          builder: (BuildContext sheetContext) {
+            return _StructurePickerSheet(
+              items: items,
+              search: _search,
+              expandedTypes: Map<String, bool>.from(_expandedTypes),
+              selected: _selection,
+              onSearchChanged: (String value) =>
+                  setState(() => _search = value),
+              onToggleType: (String type) {
+                setState(() {
+                  _expandedTypes[type] = !(_expandedTypes[type] ?? false);
+                });
+              },
+            );
+          },
+        );
+    if (picked != null) {
+      _selectStructure(picked);
+    }
   }
 
   @override
@@ -276,645 +213,894 @@ class _SiteImagesPageState extends ConsumerState<SiteImagesPage> {
     );
   }
 
-  Widget _content(BuildContext context, List<SitePhotoRow> allRows) {
-    final SitePhotosFilterState activeFilters =
-        _normalizeFilters(allRows, _filters);
-    if (activeFilters.section != _filters.section ||
-        activeFilters.structureType != _filters.structureType ||
-        activeFilters.structure != _filters.structure ||
-        activeFilters.structureComponent != _filters.structureComponent ||
-        activeFilters.componentId != _filters.componentId ||
-        activeFilters.fromDate != _filters.fromDate ||
-        activeFilters.toDate != _filters.toDate) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) {
-          return;
-        }
-        setState(() => _filters = activeFilters);
-      });
+  Widget _content(BuildContext context, List<SitePhotoRow> rows) {
+    final List<SitePhotoItem> items = SitePhotoItem.flatten(rows);
+    if (items.isEmpty) {
+      return const Center(child: Text('No Site Photos Available'));
     }
 
-    final List<SitePhotoRow> filtered =
-        SitePhotosFilters.apply(allRows, activeFilters);
-    final TablePage<SitePhotoRow> page = TablePage.slice(
-      filtered,
-      page: _page,
-      pageSize: _pageSize,
+    final List<SitePhotoTypeNode> fullTree = SitePhotosGallery.tree(items);
+    SitePhotoSelection? selection = _selection;
+    if (selection == null ||
+        SitePhotosGallery.forStructure(items, selection).isEmpty) {
+      selection = SitePhotosGallery.defaultSelection(fullTree);
+      if (selection != null && _selection != selection) {
+        final SitePhotoSelection next = selection;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) {
+            return;
+          }
+          setState(() {
+            _selection = next;
+            _expandedTypes[next.type] = true;
+          });
+        });
+      }
+    }
+
+    final List<SitePhotoItem> structureItems = SitePhotosGallery.forStructure(
+      items,
+      selection,
     );
-    if (_page != page.page) {
+    final List<SitePhotoComponentOption> options =
+        SitePhotosGallery.componentOptions(structureItems);
+    final String componentKey = SitePhotosGallery.defaultComponentKey(
+      options,
+      current: _componentKey,
+    );
+    if (componentKey != _componentKey) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) {
           return;
         }
-        setState(() => _page = page.page);
+        setState(() => _componentKey = componentKey);
       });
     }
 
-    final String emptyMessage = allRows.isEmpty
-        ? 'No site photos available for this project.'
-        : 'No site photos match the selected filters.';
+    final List<SitePhotoDateGroup> dates = SitePhotosGallery.dateGroups(
+      structureItems,
+      componentKey,
+    );
+    final ({String left, String right}) defaultPeriod =
+        SitePhotosGallery.defaultComparePeriod(dates);
+    final String leftPeriod =
+        dates.any((SitePhotoDateGroup g) => g.dayKey == _leftPeriod)
+        ? _leftPeriod
+        : defaultPeriod.left;
+    final String rightPeriod =
+        dates.any((SitePhotoDateGroup g) => g.dayKey == _rightPeriod)
+        ? _rightPeriod
+        : defaultPeriod.right;
+    if ((leftPeriod != _leftPeriod || rightPeriod != _rightPeriod) &&
+        dates.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) {
+          return;
+        }
+        setState(() {
+          _leftPeriod = leftPeriod;
+          _rightPeriod = rightPeriod;
+          _leftPager = 0;
+          _rightPager = 0;
+        });
+      });
+    }
 
-    // Parent (Scaffold body / hub Expanded) must give a finite height.
-    // Non-flex Column children still see maxHeight: Infinity — header must be
-    // intrinsic only (no Expanded / vertical viewport / horizontal viewport).
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         Padding(
-          padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
-          child: _header(context, allRows: allRows),
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+          child: _pageHead(context),
         ),
-        const SizedBox(height: 12),
-        Expanded(
-          child: filtered.isEmpty
-              ? Center(child: Text(emptyMessage))
-              : Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
-                  child: _tableArea(
-                    context,
-                    allRows: allRows,
-                    pageRows: page.items,
-                    filters: activeFilters,
-                  ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+          child: _structureBar(context, items, selection),
+        ),
+        if (selection != null) ...<Widget>[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+            child: _structureHead(context, selection, structureItems),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+            child: _tabs(context),
+          ),
+          const SizedBox(height: 8),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+              child: switch (_tab) {
+                _SitePhotosTab.gallery => _galleryTab(context, structureItems),
+                _SitePhotosTab.compare => _compareTab(
+                  context,
+                  options: options,
+                  componentKey: componentKey,
+                  dates: dates,
+                  leftPeriod: leftPeriod,
+                  rightPeriod: rightPeriod,
                 ),
+                _SitePhotosTab.timeline => _timelineTab(
+                  context,
+                  options: options,
+                  componentKey: componentKey,
+                  dates: dates,
+                ),
+              },
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _pageHead(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final ColorScheme cs = theme.colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Text(
+          'Site Photos – Structure Gallery',
+          style: theme.textTheme.titleSmall?.copyWith(
+            fontWeight: FontWeight.w800,
+          ),
         ),
-        TablePaginationFooter(
-          label: page.label,
-          total: page.total,
-          page: page.page,
-          pageCount: page.pageCount,
-          pageSize: page.pageSize,
-          onPageChanged: (int value) => setState(() => _page = value),
-          onPageSizeChanged: (int value) => setState(() {
-            _pageSize = value;
-            _page = 1;
-          }),
+        const SizedBox(height: 2),
+        Text.rich(
+          TextSpan(
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: cs.onSurfaceVariant,
+            ),
+            children: <TextSpan>[
+              const TextSpan(
+                text:
+                    'View site photos by structure, component and element · Project ID ',
+              ),
+              TextSpan(
+                text: widget.projectId,
+                style: TextStyle(
+                  color: cs.primary,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
         ),
       ],
     );
   }
 
-  Widget _header(
-    BuildContext context, {
-    required List<SitePhotoRow> allRows,
-  }) {
+  Widget _structureBar(
+    BuildContext context,
+    List<SitePhotoItem> items,
+    SitePhotoSelection? selection,
+  ) {
+    final ColorScheme cs = Theme.of(context).colorScheme;
+    final String label = selection == null
+        ? 'Select structure'
+        : '${selection.structure} · ${selection.type}';
+    return Material(
+      color: cs.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(10),
+        side: BorderSide(color: cs.outlineVariant),
+      ),
+      child: InkWell(
+        onTap: () => _openStructurePicker(items),
+        borderRadius: BorderRadius.circular(10),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          child: Row(
+            children: <Widget>[
+              Icon(Icons.account_tree_outlined, size: 18, color: cs.primary),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13,
+                  ),
+                ),
+              ),
+              Icon(Icons.expand_more_rounded, color: cs.onSurfaceVariant),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _structureHead(
+    BuildContext context,
+    SitePhotoSelection selection,
+    List<SitePhotoItem> structureItems,
+  ) {
     final ThemeData theme = Theme.of(context);
     final ColorScheme cs = theme.colorScheme;
-    final bool hasActiveFilters = _filters.hasActiveFilters;
-    final int selectedCount = _selected.length;
-
-    return Card(
-      margin: EdgeInsets.zero,
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Text(
-              'Site Photos',
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 4),
-            RichText(
-              text: TextSpan(
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: cs.onSurfaceVariant,
-                ),
-                children: <TextSpan>[
-                  const TextSpan(text: 'Project ID : '),
-                  TextSpan(
-                    text: widget.projectId,
-                    style: TextStyle(
-                      color: cs.primary,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            if (_compareMode) ...<Widget>[
-              const SizedBox(height: 8),
+    final String sections = SitePhotosGallery.sectionsLabel(structureItems);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
               Text(
-                '$selectedCount / $_maxCompare selected',
-                style: theme.textTheme.labelLarge?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  color: cs.primary,
+                selection.structure,
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                [
+                  if (sections.isNotEmpty) 'Section : $sections',
+                  'Structure Type : ${selection.type}',
+                ].join('  |  '),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: cs.onSurfaceVariant,
                 ),
               ),
             ],
-            const SizedBox(height: 10),
-            // Row + Expanded (not horizontal SingleChildScrollView): header is a
-            // non-flex Column child with maxHeight: Infinity — a horizontal
-            // viewport cannot size its cross-axis there (Card Material hasSize).
-            Row(
-              children: <Widget>[
-                Expanded(
-                  child: _compareMode
-                      ? FilledButton.icon(
-                          onPressed: selectedCount == _maxCompare
-                              ? _openCompare
-                              : null,
-                          style: FilledButton.styleFrom(
-                            backgroundColor: selectedCount == _maxCompare
-                                ? const Color(0xFF2E7D32)
-                                : null,
-                            padding: const EdgeInsets.symmetric(horizontal: 10),
-                          ),
-                          icon: const Icon(Icons.compare_rounded, size: 18),
-                          label: const Text(
-                            'Compare Selected',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        )
-                      : FilledButton.icon(
-                          onPressed:
-                              allRows.isEmpty ? null : _enterCompareMode,
-                          icon: const Icon(
-                            Icons.compare_arrows_rounded,
-                            size: 18,
-                          ),
-                          label: const Text('Compare Photos'),
-                        ),
-                ),
-                if (_compareMode) ...<Widget>[
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: _cancelCompareMode,
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: cs.error,
-                        side: BorderSide(color: cs.error),
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
-                      ),
-                      child: const Text(
-                        'Cancel Compare',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ),
-                ],
-                const SizedBox(width: 8),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: hasActiveFilters ? _clearFilters : null,
-                    style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                    ),
-                    icon: const Icon(Icons.filter_alt_off_rounded, size: 18),
-                    label: const Text(
-                      'Clear Filters',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ],
+          ),
         ),
-      ),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          decoration: BoxDecoration(
+            color: cs.primaryContainer.withValues(alpha: 0.55),
+            borderRadius: BorderRadius.circular(999),
+          ),
+          child: Text(
+            'Total Photos ${structureItems.length}',
+            style: theme.textTheme.labelSmall?.copyWith(
+              fontWeight: FontWeight.w800,
+              color: cs.primary,
+            ),
+          ),
+        ),
+      ],
     );
   }
 
-  Widget _tableArea(
-    BuildContext context, {
-    required List<SitePhotoRow> allRows,
-    required List<SitePhotoRow> pageRows,
-    required SitePhotosFilterState filters,
+  Widget _tabs(BuildContext context) {
+    return Row(
+      children: <Widget>[
+        Expanded(
+          child: _TabChip(
+            label: 'Structure Photos',
+            icon: Icons.photo_outlined,
+            selected: _tab == _SitePhotosTab.gallery,
+            onTap: () => setState(() => _tab = _SitePhotosTab.gallery),
+          ),
+        ),
+        const SizedBox(width: 6),
+        Expanded(
+          child: _TabChip(
+            label: 'Compare Photos',
+            icon: Icons.compare_arrows_rounded,
+            selected: _tab == _SitePhotosTab.compare,
+            onTap: () => setState(() => _tab = _SitePhotosTab.compare),
+          ),
+        ),
+        const SizedBox(width: 6),
+        Expanded(
+          child: _TabChip(
+            label: 'Photo Timeline',
+            icon: Icons.timeline_rounded,
+            selected: _tab == _SitePhotosTab.timeline,
+            onTap: () => setState(() => _tab = _SitePhotosTab.timeline),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _galleryTab(BuildContext context, List<SitePhotoItem> structureItems) {
+    final List<SitePhotoItem> dated = SitePhotosGallery.inDateRange(
+      structureItems,
+      fromDate: _fromDate,
+      toDate: _toDate,
+    );
+    final List<({String component, int count})> chips =
+        SitePhotosGallery.componentChips(dated);
+    final String chip =
+        _chip == SitePhotosGallery.allChip ||
+            chips.any((c) => c.component == _chip)
+        ? _chip
+        : SitePhotosGallery.allChip;
+    final List<({String component, List<SitePhotoItem> photos})> groups =
+        SitePhotosGallery.galleryGroups(dated, chip: chip);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        SizedBox(
+          height: 34,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            children: <Widget>[
+              _FilterChip(
+                label: 'All (${dated.length})',
+                selected: chip == SitePhotosGallery.allChip,
+                onTap: () => setState(() => _chip = SitePhotosGallery.allChip),
+              ),
+              for (final ({String component, int count}) item
+                  in chips) ...<Widget>[
+                const SizedBox(width: 6),
+                _FilterChip(
+                  label: '${item.component} (${item.count})',
+                  selected: chip == item.component,
+                  onTap: () => setState(() => _chip = item.component),
+                ),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: <Widget>[
+            Expanded(
+              child: _DateChip(
+                label: _fromDate == null
+                    ? 'dd/mm/yyyy'
+                    : DateFormat('dd/MM/yyyy').format(_fromDate!),
+                onTap: () =>
+                    _pickDate(from: true, structureItems: structureItems),
+                onClear: _fromDate == null
+                    ? null
+                    : () => setState(() => _fromDate = null),
+              ),
+            ),
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 6),
+              child: Text('–'),
+            ),
+            Expanded(
+              child: _DateChip(
+                label: _toDate == null
+                    ? 'dd/mm/yyyy'
+                    : DateFormat('dd/MM/yyyy').format(_toDate!),
+                onTap: () =>
+                    _pickDate(from: false, structureItems: structureItems),
+                onClear: _toDate == null
+                    ? null
+                    : () => setState(() => _toDate = null),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Expanded(
+          child: groups.isEmpty
+              ? const Center(child: Text('No photos for the selected filters'))
+              : ListView.separated(
+                  itemCount: groups.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 8),
+                  itemBuilder: (BuildContext context, int index) {
+                    final ({String component, List<SitePhotoItem> photos})
+                    group = groups[index];
+                    final bool collapsed =
+                        _collapsedGroups[group.component] ?? false;
+                    return _GalleryGroup(
+                      component: group.component,
+                      photos: group.photos,
+                      collapsed: collapsed,
+                      onToggle: () => setState(() {
+                        _collapsedGroups[group.component] = !collapsed;
+                      }),
+                      onCompare: () => _openCompareOrTimeline(
+                        structureItems,
+                        group.component,
+                        _SitePhotosTab.compare,
+                      ),
+                      onTimeline: () => _openCompareOrTimeline(
+                        structureItems,
+                        group.component,
+                        _SitePhotosTab.timeline,
+                      ),
+                      onOpen: (int photoIndex) => showSitePhotosLightbox(
+                        context: context,
+                        items: group.photos,
+                        index: photoIndex,
+                      ),
+                    );
+                  },
+                ),
+        ),
+      ],
+    );
+  }
+
+  Widget _componentDropdown({
+    required List<SitePhotoComponentOption> options,
+    required String componentKey,
   }) {
-    final ColorScheme cs = Theme.of(context).colorScheme;
-    final double selectWidth = _compareMode ? _Col.select : 0;
-    final double totalWidth = _Col.totalWidth + selectWidth;
+    final String? selected = options.any((o) => o.key == componentKey)
+        ? componentKey
+        : (options.isEmpty ? null : options.first.key);
+    return DropdownButtonFormField<String>(
+      key: ValueKey<String>('component-$selected-${options.length}'),
+      isExpanded: true,
+      isDense: true,
+      initialValue: selected,
+      decoration: const InputDecoration(
+        labelText: 'Component / Element',
+        isDense: true,
+        contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        border: OutlineInputBorder(),
+      ),
+      items: options
+          .map(
+            (SitePhotoComponentOption option) => DropdownMenuItem<String>(
+              value: option.key,
+              child: Text(
+                '${option.label} (${option.count})',
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 12),
+              ),
+            ),
+          )
+          .toList(),
+      onChanged: (String? value) {
+        if (value == null) {
+          return;
+        }
+        setState(() {
+          _componentKey = value;
+          _leftPeriod = '';
+          _rightPeriod = '';
+          _leftPager = 0;
+          _rightPager = 0;
+        });
+      },
+    );
+  }
 
-    final List<String> sections =
-        SitePhotosFilters.sectionOptions(allRows, filters);
-    final List<String> structureTypes =
-        SitePhotosFilters.structureTypeOptions(allRows, filters);
-    final List<String> structures =
-        SitePhotosFilters.structureOptions(allRows, filters);
-    final List<String> components =
-        SitePhotosFilters.structureComponentOptions(allRows, filters);
-    final List<String> componentIds =
-        SitePhotosFilters.componentIdOptions(allRows, filters);
+  Widget _compareTab(
+    BuildContext context, {
+    required List<SitePhotoComponentOption> options,
+    required String componentKey,
+    required List<SitePhotoDateGroup> dates,
+    required String leftPeriod,
+    required String rightPeriod,
+  }) {
+    if (options.isEmpty) {
+      return const Center(child: Text('No photos for this structure'));
+    }
+    SitePhotoDateGroup? left;
+    SitePhotoDateGroup? right;
+    for (final SitePhotoDateGroup group in dates) {
+      if (group.dayKey == leftPeriod) {
+        left = group;
+      }
+      if (group.dayKey == rightPeriod) {
+        right = group;
+      }
+    }
+    String label = '—';
+    for (final SitePhotoComponentOption option in options) {
+      if (option.key == componentKey) {
+        label = option.label;
+        break;
+      }
+    }
+    final int? gap = SitePhotosGallery.gapDays(left, right);
+    final SitePhotoItem? summaryPhoto = () {
+      final SitePhotoDateGroup? source = dates.length > 1 ? right : left;
+      if (source == null || source.photos.isEmpty) {
+        return null;
+      }
+      return source.photos.first;
+    }();
+    final bool canPrev = SitePhotosGallery.canShiftCompare(
+      dates: dates,
+      leftKey: leftPeriod,
+      rightKey: rightPeriod,
+      delta: -1,
+    );
+    final bool canNext = SitePhotosGallery.canShiftCompare(
+      dates: dates,
+      leftKey: leftPeriod,
+      rightKey: rightPeriod,
+      delta: 1,
+    );
 
-    final bool structureEnabled =
-        filters.structureType != SitePhotosFilters.all;
-    final bool componentEnabled =
-        structureEnabled && filters.structure != SitePhotosFilters.all;
-    final bool componentIdEnabled = componentEnabled &&
-        filters.structureComponent != SitePhotosFilters.all;
-
-    return Container(
-      decoration: BoxDecoration(
-        color: cs.surface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: cs.outlineVariant),
-        boxShadow: <BoxShadow>[
-          BoxShadow(
-            color: cs.shadow.withValues(alpha: 0.06),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
+    return ListView(
+      children: <Widget>[
+        _componentDropdown(options: options, componentKey: componentKey),
+        const SizedBox(height: 8),
+        Row(
+          children: <Widget>[
+            Expanded(
+              child: _periodDropdown(
+                dates: dates,
+                value: leftPeriod,
+                onChanged: (String value) => setState(() {
+                  _leftPeriod = value;
+                  _leftPager = 0;
+                }),
+              ),
+            ),
+            IconButton(
+              tooltip: 'Swap',
+              visualDensity: VisualDensity.compact,
+              onPressed: () => setState(() {
+                final String tmp = _leftPeriod.isEmpty
+                    ? leftPeriod
+                    : _leftPeriod;
+                _leftPeriod = _rightPeriod.isEmpty ? rightPeriod : _rightPeriod;
+                _rightPeriod = tmp;
+                final int pager = _leftPager;
+                _leftPager = _rightPager;
+                _rightPager = pager;
+              }),
+              icon: const Icon(Icons.swap_horiz_rounded, size: 20),
+            ),
+            Expanded(
+              child: _periodDropdown(
+                dates: dates,
+                value: rightPeriod,
+                onChanged: (String value) => setState(() {
+                  _rightPeriod = value;
+                  _rightPager = 0;
+                }),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Row(
+          children: <Widget>[
+            Expanded(
+              child: OutlinedButton(
+                onPressed: canPrev
+                    ? () => _shiftCompare(dates, leftPeriod, rightPeriod, -1)
+                    : null,
+                child: const Text('Previous'),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: OutlinedButton(
+                onPressed: canNext
+                    ? () => _shiftCompare(dates, leftPeriod, rightPeriod, 1)
+                    : null,
+                child: const Text('Next'),
+              ),
+            ),
+          ],
+        ),
+        if (dates.length < 2) ...<Widget>[
+          const SizedBox(height: 8),
+          Text(
+            'Only one photo date is available for $label. Photos from at least two dates are needed for a side-by-side comparison.',
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+              fontSize: 12,
+            ),
           ),
         ],
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: LayoutBuilder(
-        builder: (BuildContext context, BoxConstraints constraints) {
-          // Expanded parent → finite height. Pin that height on the wide child so
-          // horizontal scroll + vertical ListView both get bounded constraints.
-          return SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: SizedBox(
-              width: totalWidth,
-              height: constraints.maxHeight,
-              child: ListView(
-                padding: EdgeInsets.zero,
-                children: <Widget>[
-                  _tableHeader(context, selectWidth: selectWidth),
-                  _filterRow(
-                    context,
-                    allRows: allRows,
-                    selectWidth: selectWidth,
-                    sections: sections,
-                    structureTypes: structureTypes,
-                    structures: structures,
-                    components: components,
-                    componentIds: componentIds,
-                    filters: filters,
-                    structureEnabled: structureEnabled,
-                    componentEnabled: componentEnabled,
-                    componentIdEnabled: componentIdEnabled,
+        const SizedBox(height: 8),
+        LayoutBuilder(
+          builder: (BuildContext context, BoxConstraints constraints) {
+            final bool stacked = constraints.maxWidth < 640 || dates.length < 2;
+            final Widget leftPane = _CompareSide(
+              group: left,
+              pager: _leftPager,
+              onPager: (int value) => setState(() => _leftPager = value),
+              onOpen: (List<SitePhotoItem> photos, int index) =>
+                  showSitePhotosLightbox(
+                    context: context,
+                    items: photos,
+                    index: index,
                   ),
-                  for (int index = 0; index < pageRows.length; index++) ...<Widget>[
-                    Divider(
-                      height: 1,
-                      thickness: 0.6,
-                      color: cs.outlineVariant.withValues(alpha: 0.45),
-                    ),
-                    _tableRow(
-                      context,
-                      pageRows[index],
-                      selectWidth: selectWidth,
-                    ),
+            );
+            final Widget rightPane = _CompareSide(
+              group: right,
+              pager: _rightPager,
+              onPager: (int value) => setState(() => _rightPager = value),
+              onOpen: (List<SitePhotoItem> photos, int index) =>
+                  showSitePhotosLightbox(
+                    context: context,
+                    items: photos,
+                    index: index,
+                  ),
+            );
+            if (stacked) {
+              return Column(
+                children: <Widget>[
+                  leftPane,
+                  if (dates.length > 1) ...<Widget>[
+                    const SizedBox(height: 8),
+                    rightPane,
                   ],
                 ],
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _tableHeader(BuildContext context, {required double selectWidth}) {
-    return Container(
-      color: AppTheme.dataTableHeaderFill,
-      padding: const EdgeInsets.symmetric(
-        vertical: 12,
-        horizontal: _Col.horizontalPadding / 2,
-      ),
-      child: Row(
-        children: <Widget>[
-          if (selectWidth > 0)
-            _headerCell('SELECT', selectWidth, centered: true),
-          _headerCell('SECTION', _Col.section),
-          _headerCell('DATE RANGE', _Col.date),
-          _headerCell('STRUCTURE TYPE', _Col.structureType),
-          _headerCell('STRUCTURE', _Col.structure),
-          _headerCell('STRUCTURE COMPONENT', _Col.structureComponent),
-          _headerCell('ELEMENT', _Col.componentId),
-          _headerCell('PHOTOS COUNT', _Col.photosCount, centered: true),
-          _headerCell('VIEW', _Col.view, centered: true),
-        ],
-      ),
-    );
-  }
-
-  Widget _headerCell(String label, double width, {bool centered = false}) {
-    return SizedBox(
-      width: width,
-      child: Text(
-        label,
-        textAlign: centered ? TextAlign.center : TextAlign.left,
-        style: const TextStyle(
-          color: AppTheme.dataTableHeaderOnFill,
-          fontWeight: FontWeight.w700,
-          fontSize: 11,
-          letterSpacing: 0.2,
-        ),
-      ),
-    );
-  }
-
-  Widget _filterRow(
-    BuildContext context, {
-    required List<SitePhotoRow> allRows,
-    required double selectWidth,
-    required List<String> sections,
-    required List<String> structureTypes,
-    required List<String> structures,
-    required List<String> components,
-    required List<String> componentIds,
-    required SitePhotosFilterState filters,
-    required bool structureEnabled,
-    required bool componentEnabled,
-    required bool componentIdEnabled,
-  }) {
-    final ColorScheme cs = Theme.of(context).colorScheme;
-    final String fromLabel = filters.fromDate == null
-        ? 'dd/mm/yyyy'
-        : DateFormat('dd/MM/yyyy').format(filters.fromDate!);
-    final String toLabel = filters.toDate == null
-        ? 'dd/mm/yyyy'
-        : DateFormat('dd/MM/yyyy').format(filters.toDate!);
-
-    return Container(
-      color: cs.primaryContainer.withValues(alpha: 0.35),
-      padding: const EdgeInsets.symmetric(
-        vertical: 8,
-        horizontal: _Col.horizontalPadding / 2,
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          if (selectWidth > 0) SizedBox(width: selectWidth),
-          SizedBox(
-            width: _Col.section,
-            child: _InlineDropdown(
-              value: SitePhotosFilters.sheetValue(sections, filters.section),
-              options: sections,
-              onChanged: (String value) =>
-                  _applyFilters(filters.copyWith(section: value)),
-            ),
-          ),
-          SizedBox(
-            width: _Col.date,
-            child: Column(
+              );
+            }
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                _DateChip(
-                  label: fromLabel,
-                  onTap: () => _pickDate(from: true, allRows: allRows),
-                  onClear: filters.fromDate == null
-                      ? null
-                      : () => _applyFilters(filters.copyWith(clearFromDate: true)),
+                Expanded(child: leftPane),
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 6, vertical: 48),
+                  child: Icon(Icons.swap_horiz_rounded),
                 ),
-                const SizedBox(height: 4),
-                _DateChip(
-                  label: toLabel,
-                  onTap: () => _pickDate(from: false, allRows: allRows),
-                  onClear: filters.toDate == null
-                      ? null
-                      : () => _applyFilters(filters.copyWith(clearToDate: true)),
-                ),
+                Expanded(child: rightPane),
               ],
-            ),
-          ),
-          SizedBox(
-            width: _Col.structureType,
-            child: _InlineDropdown(
-              value: SitePhotosFilters.sheetValue(
-                structureTypes,
-                filters.structureType,
-              ),
-              options: structureTypes,
-              onChanged: (String value) => _applyFilters(
-                filters.copyWith(
-                  structureType: value,
-                  structure: SitePhotosFilters.all,
-                  structureComponent: SitePhotosFilters.all,
-                  componentId: SitePhotosFilters.all,
-                ),
-              ),
-            ),
-          ),
-          SizedBox(
-            width: _Col.structure,
-            child: _InlineDropdown(
-              value: SitePhotosFilters.sheetValue(
-                structures,
-                filters.structure,
-              ),
-              options: structures,
-              enabled: structureEnabled,
-              onChanged: (String value) => _applyFilters(
-                filters.copyWith(
-                  structure: value,
-                  structureComponent: SitePhotosFilters.all,
-                  componentId: SitePhotosFilters.all,
-                ),
-              ),
-            ),
-          ),
-          SizedBox(
-            width: _Col.structureComponent,
-            child: _InlineDropdown(
-              value: SitePhotosFilters.sheetValue(
-                components,
-                filters.structureComponent,
-              ),
-              options: components,
-              enabled: componentEnabled,
-              onChanged: (String value) => _applyFilters(
-                filters.copyWith(
-                  structureComponent: value,
-                  componentId: SitePhotosFilters.all,
-                ),
-              ),
-            ),
-          ),
-          SizedBox(
-            width: _Col.componentId,
-            child: _InlineDropdown(
-              value: SitePhotosFilters.sheetValue(
-                componentIds,
-                filters.componentId,
-              ),
-              options: componentIds,
-              enabled: componentIdEnabled,
-              onChanged: (String value) =>
-                  _applyFilters(filters.copyWith(componentId: value)),
-            ),
-          ),
-          SizedBox(width: _Col.photosCount),
-          SizedBox(width: _Col.view),
-        ],
-      ),
+            );
+          },
+        ),
+        const SizedBox(height: 10),
+        _ProgressSummary(
+          component: label,
+          from: left?.photos.isNotEmpty == true
+              ? left!.photos.first.dateWeekLabel
+              : '—',
+          to: right == null ? '—' : right.photos.first.dateWeekLabel,
+          gap: gap == null ? '—' : '$gap day${gap == 1 ? '' : 's'}',
+          photos: '${left?.photos.length ?? 0} → ${right?.photos.length ?? 0}',
+          workStage: (summaryPhoto?.activity.isNotEmpty ?? false)
+              ? summaryPhoto!.activity
+              : '—',
+          description: (summaryPhoto?.description.isNotEmpty ?? false)
+              ? summaryPhoto!.description
+              : '—',
+          downloading: _downloadingBoth,
+          onDownload: () => _downloadBoth(left, right),
+        ),
+      ],
     );
   }
 
-  Widget _tableRow(
-    BuildContext context,
-    SitePhotoRow row, {
-    required double selectWidth,
+  Widget _periodDropdown({
+    required List<SitePhotoDateGroup> dates,
+    required String value,
+    required ValueChanged<String> onChanged,
   }) {
-    final ColorScheme cs = Theme.of(context).colorScheme;
-    final bool selected = _isSelected(row);
-    final bool selectionDisabled =
-        _compareMode && !selected && _selected.length >= _maxCompare;
+    final String? selected = dates.any((g) => g.dayKey == value)
+        ? value
+        : (dates.isEmpty ? null : dates.last.dayKey);
+    return DropdownButtonFormField<String>(
+      key: ValueKey<String>('period-$selected-${dates.length}-$value'),
+      isExpanded: true,
+      isDense: true,
+      initialValue: selected,
+      decoration: const InputDecoration(
+        labelText: 'Compare Period',
+        isDense: true,
+        contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        border: OutlineInputBorder(),
+      ),
+      items: dates
+          .map(
+            (SitePhotoDateGroup group) => DropdownMenuItem<String>(
+              value: group.dayKey,
+              child: Text(
+                group.photos.first.dateWeekLabel,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 12),
+              ),
+            ),
+          )
+          .toList(),
+      onChanged: (String? next) {
+        if (next != null) {
+          onChanged(next);
+        }
+      },
+    );
+  }
 
-    return Material(
-      color: selected
-          ? cs.primaryContainer.withValues(alpha: 0.28)
-          : cs.surfaceContainerHighest.withValues(alpha: 0.18),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          vertical: 10,
-          horizontal: _Col.horizontalPadding / 2,
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
+  void _shiftCompare(
+    List<SitePhotoDateGroup> dates,
+    String leftPeriod,
+    String rightPeriod,
+    int delta,
+  ) {
+    final int left = dates.indexWhere((g) => g.dayKey == leftPeriod);
+    final int right = dates.indexWhere((g) => g.dayKey == rightPeriod);
+    if (left < 0 || right < 0) {
+      return;
+    }
+    setState(() {
+      _leftPeriod = dates[left + delta].dayKey;
+      _rightPeriod = dates[right + delta].dayKey;
+      _leftPager = 0;
+      _rightPager = 0;
+    });
+  }
+
+  Future<void> _downloadBoth(
+    SitePhotoDateGroup? left,
+    SitePhotoDateGroup? right,
+  ) async {
+    if (_downloadingBoth) {
+      return;
+    }
+    setState(() => _downloadingBoth = true);
+    try {
+      final List<String> files = <String>[];
+      if (left != null && left.photos.isNotEmpty) {
+        files.add(
+          left.photos[_leftPager.clamp(0, left.photos.length - 1)].fileName,
+        );
+      }
+      if (right != null && right.photos.isNotEmpty) {
+        files.add(
+          right.photos[_rightPager.clamp(0, right.photos.length - 1)].fileName,
+        );
+      }
+      await downloadSitePhotos(
+        context: context,
+        ref: ref,
+        fileNames: files,
+        prefix: 'compare',
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _downloadingBoth = false);
+      }
+    }
+  }
+
+  Widget _timelineTab(
+    BuildContext context, {
+    required List<SitePhotoComponentOption> options,
+    required String componentKey,
+    required List<SitePhotoDateGroup> dates,
+  }) {
+    if (options.isEmpty) {
+      return const Center(child: Text('No photos for this structure'));
+    }
+    final int photoCount = dates.fold<int>(
+      0,
+      (int sum, SitePhotoDateGroup group) => sum + group.photos.length,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Row(
           children: <Widget>[
-            if (selectWidth > 0)
-              SizedBox(
-                width: selectWidth,
-                child: Center(
-                  child: Checkbox(
-                    value: selected,
-                    onChanged: selectionDisabled
-                        ? null
-                        : (_) => _toggleSelect(row),
-                  ),
-                ),
-              ),
-            _textCell(row.section, width: _Col.section),
-            _textCell(row.displayDate, width: _Col.date),
-            _textCell(row.structureType, width: _Col.structureType),
-            _textCell(
-              row.structure,
-              width: _Col.structure,
-              weight: FontWeight.w600,
-            ),
-            _textCell(
-              row.structureComponent,
-              width: _Col.structureComponent,
-            ),
-            _textCell(row.componentId, width: _Col.componentId),
-            SizedBox(
-              width: _Col.photosCount,
-              child: Center(
-                child: Container(
-                  constraints: const BoxConstraints(
-                    minWidth: 30,
-                    minHeight: 30,
-                  ),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: cs.primaryContainer.withValues(alpha: 0.75),
-                    shape: BoxShape.circle,
-                  ),
-                  alignment: Alignment.center,
-                  child: Text(
-                    '${row.photosCount}',
-                    style: TextStyle(
-                      color: cs.primary,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 12,
-                    ),
-                  ),
-                ),
+            Expanded(
+              child: _componentDropdown(
+                options: options,
+                componentKey: componentKey,
               ),
             ),
-            SizedBox(
-              width: _Col.view,
-              child: Center(
-                child: FilledButton(
-                  onPressed: row.hasPhotos
-                      ? () => showSitePhotosPreviewDialog(
-                            context: context,
-                            row: row,
-                          )
-                      : null,
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size(92, 32),
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    visualDensity: VisualDensity.compact,
-                  ),
-                  child: const Text(
-                    'View Photos',
-                    style: TextStyle(fontSize: 11),
-                  ),
-                ),
+            const SizedBox(width: 8),
+            Text(
+              '${dates.length} date${dates.length == 1 ? '' : 's'} · $photoCount photos',
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                fontWeight: FontWeight.w600,
               ),
             ),
           ],
         ),
-      ),
+        const SizedBox(height: 10),
+        Expanded(
+          child: dates.isEmpty
+              ? const Center(child: Text('No dated photos for this component'))
+              : LayoutBuilder(
+                  builder: (BuildContext context, BoxConstraints constraints) {
+                    return ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: dates.length,
+                      separatorBuilder: (_, _) => const SizedBox(width: 10),
+                      itemBuilder: (BuildContext context, int index) {
+                        final SitePhotoDateGroup group = dates[index];
+                        final bool latest = index == dates.length - 1;
+                        final SitePhotoItem photo = group.photos.first;
+                        return SizedBox(
+                          height: constraints.maxHeight,
+                          child: _TimelineNode(
+                            group: group,
+                            photo: photo,
+                            latest: latest,
+                            onOpen: () => showSitePhotosLightbox(
+                              context: context,
+                              items: group.photos,
+                            ),
+                          ),
+                        );
+                      },
+                    );
+                  },
+                ),
+        ),
+      ],
     );
   }
+}
 
-  Widget _textCell(
-    String value, {
-    required double width,
-    FontWeight weight = FontWeight.w500,
-  }) {
-    return SizedBox(
-      width: width,
-      child: Text(
-        value,
-        maxLines: 3,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(fontSize: 12, fontWeight: weight, height: 1.25),
+class _TabChip extends StatelessWidget {
+  const _TabChip({
+    required this.label,
+    required this.icon,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final IconData icon;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final ColorScheme cs = Theme.of(context).colorScheme;
+    return Material(
+      color: selected ? cs.primary : cs.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(8),
+        side: BorderSide(color: selected ? cs.primary : cs.outlineVariant),
+      ),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(8),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: <Widget>[
+              Icon(icon, size: 14, color: selected ? cs.onPrimary : cs.primary),
+              const SizedBox(width: 4),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: selected ? cs.onPrimary : cs.onSurface,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
 }
 
-class _InlineDropdown extends StatelessWidget {
-  const _InlineDropdown({
-    required this.value,
-    required this.options,
-    required this.onChanged,
-    this.enabled = true,
+class _FilterChip extends StatelessWidget {
+  const _FilterChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
   });
 
-  final String value;
-  final List<String> options;
-  final ValueChanged<String> onChanged;
-  final bool enabled;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(right: 6),
-      child: InputDecorator(
-        decoration: const InputDecoration(
-          isDense: true,
-          contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          border: OutlineInputBorder(),
-          filled: true,
-        ),
-        child: DropdownButtonHideUnderline(
-          child: DropdownButton<String>(
-            isExpanded: true,
-            isDense: true,
-            value: options.contains(value) ? value : SitePhotosFilters.all,
-            items: options
-                .map(
-                  (String option) => DropdownMenuItem<String>(
-                    value: option,
-                    child: Text(
-                      option,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 12),
-                    ),
-                  ),
-                )
-                .toList(),
-            onChanged: enabled
-                ? (String? next) {
-                    if (next != null) {
-                      onChanged(next);
-                    }
-                  }
-                : null,
+    final ColorScheme cs = Theme.of(context).colorScheme;
+    return Material(
+      color: selected ? cs.primary : cs.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(7),
+        side: BorderSide(color: selected ? cs.primary : cs.outlineVariant),
+      ),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(7),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: selected ? cs.onPrimary : cs.onSurface,
+            ),
           ),
         ),
       ),
@@ -923,11 +1109,7 @@ class _InlineDropdown extends StatelessWidget {
 }
 
 class _DateChip extends StatelessWidget {
-  const _DateChip({
-    required this.label,
-    required this.onTap,
-    this.onClear,
-  });
+  const _DateChip({required this.label, required this.onTap, this.onClear});
 
   final String label;
   final VoidCallback onTap;
@@ -935,40 +1117,36 @@ class _DateChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(right: 6),
-      child: Material(
-        color: Theme.of(context).colorScheme.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(8),
-          side: BorderSide(
-            color: Theme.of(context).colorScheme.outlineVariant,
-          ),
-        ),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(8),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-            child: Row(
-              children: <Widget>[
-                const Icon(Icons.calendar_today_rounded, size: 12),
-                const SizedBox(width: 4),
-                Expanded(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 11),
-                  ),
+    final ColorScheme cs = Theme.of(context).colorScheme;
+    return Material(
+      color: cs.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(8),
+        side: BorderSide(color: cs.outlineVariant),
+      ),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(8),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+          child: Row(
+            children: <Widget>[
+              const Icon(Icons.calendar_today_rounded, size: 13),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 12),
                 ),
-                if (onClear != null)
-                  InkWell(
-                    onTap: onClear,
-                    child: const Icon(Icons.close_rounded, size: 14),
-                  ),
-              ],
-            ),
+              ),
+              if (onClear != null)
+                InkWell(
+                  onTap: onClear,
+                  child: const Icon(Icons.close_rounded, size: 14),
+                ),
+            ],
           ),
         ),
       ),
@@ -976,26 +1154,622 @@ class _DateChip extends StatelessWidget {
   }
 }
 
-class _Col {
-  static const double select = 56;
-  static const double section = 128;
-  static const double date = 118;
-  static const double structureType = 120;
-  static const double structure = 200;
-  static const double structureComponent = 140;
-  static const double componentId = 128;
-  static const double photosCount = 88;
-  static const double view = 112;
-  static const double horizontalPadding = 20;
+class _GalleryGroup extends StatelessWidget {
+  const _GalleryGroup({
+    required this.component,
+    required this.photos,
+    required this.collapsed,
+    required this.onToggle,
+    required this.onCompare,
+    required this.onTimeline,
+    required this.onOpen,
+  });
 
-  static double get totalWidth =>
-      section +
-      date +
-      structureType +
-      structure +
-      structureComponent +
-      componentId +
-      photosCount +
-      view +
-      horizontalPadding;
+  final String component;
+  final List<SitePhotoItem> photos;
+  final bool collapsed;
+  final VoidCallback onToggle;
+  final VoidCallback onCompare;
+  final VoidCallback onTimeline;
+  final ValueChanged<int> onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final ColorScheme cs = Theme.of(context).colorScheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border.all(color: cs.outlineVariant),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Column(
+        children: <Widget>[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(6, 4, 4, 4),
+            child: Row(
+              children: <Widget>[
+                Expanded(
+                  child: InkWell(
+                    onTap: onToggle,
+                    child: Row(
+                      children: <Widget>[
+                        Icon(
+                          collapsed
+                              ? Icons.chevron_right_rounded
+                              : Icons.expand_more_rounded,
+                          size: 18,
+                        ),
+                        Flexible(
+                          child: Text(
+                            component,
+                            style: const TextStyle(fontWeight: FontWeight.w800),
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          '(${photos.length} Photos)',
+                          style: TextStyle(
+                            color: cs.onSurfaceVariant,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                TextButton(
+                  onPressed: onCompare,
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                  ),
+                  child: const Text('Compare'),
+                ),
+                TextButton(
+                  onPressed: onTimeline,
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                  ),
+                  child: const Text('Timeline'),
+                ),
+              ],
+            ),
+          ),
+          if (!collapsed)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+              child: GridView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                itemCount: photos.length,
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 2,
+                  mainAxisSpacing: 8,
+                  crossAxisSpacing: 8,
+                  childAspectRatio: 0.92,
+                ),
+                itemBuilder: (BuildContext context, int index) {
+                  final SitePhotoItem photo = photos[index];
+                  return _PhotoCard(photo: photo, onTap: () => onOpen(index));
+                },
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PhotoCard extends StatelessWidget {
+  const _PhotoCard({required this.photo, required this.onTap});
+
+  final SitePhotoItem photo;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final ColorScheme cs = Theme.of(context).colorScheme;
+    return Material(
+      color: cs.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(8),
+        side: BorderSide(color: cs.outlineVariant),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Expanded(
+              child: Stack(
+                fit: StackFit.expand,
+                children: <Widget>[
+                  SitePhotoThumb(fileName: photo.fileName),
+                  const Positioned(right: 6, bottom: 6, child: _ZoomBadge()),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 6, 8, 7),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    photo.dateLabel,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  if (photo.element.isNotEmpty)
+                    Text(
+                      photo.element,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ZoomBadge extends StatelessWidget {
+  const _ZoomBadge();
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: const Color(0xA60F172A),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: const Padding(
+        padding: EdgeInsets.all(4),
+        child: Icon(Icons.open_in_full_rounded, size: 12, color: Colors.white),
+      ),
+    );
+  }
+}
+
+class _CompareSide extends StatelessWidget {
+  const _CompareSide({
+    required this.group,
+    required this.pager,
+    required this.onPager,
+    required this.onOpen,
+  });
+
+  final SitePhotoDateGroup? group;
+  final int pager;
+  final ValueChanged<int> onPager;
+  final void Function(List<SitePhotoItem> photos, int index) onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final ColorScheme cs = Theme.of(context).colorScheme;
+    final List<SitePhotoItem> photos = group?.photos ?? const <SitePhotoItem>[];
+    final int index = photos.isEmpty ? 0 : pager.clamp(0, photos.length - 1);
+    final SitePhotoItem? photo = photos.isEmpty ? null : photos[index];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Text(
+          photo?.dateWeekLabel ?? '—',
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+        ),
+        const SizedBox(height: 6),
+        AspectRatio(
+          aspectRatio: 16 / 10,
+          child: Material(
+            color: cs.surfaceContainerHighest.withValues(alpha: 0.4),
+            borderRadius: BorderRadius.circular(8),
+            clipBehavior: Clip.antiAlias,
+            child: photo == null
+                ? const Center(child: Text('No photo for this date'))
+                : InkWell(
+                    onTap: () => onOpen(photos, index),
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: <Widget>[
+                        SitePhotoThumb(fileName: photo.fileName),
+                        const Positioned(
+                          right: 6,
+                          bottom: 6,
+                          child: _ZoomBadge(),
+                        ),
+                      ],
+                    ),
+                  ),
+          ),
+        ),
+        if (photos.length > 1)
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: <Widget>[
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                onPressed: index <= 0 ? null : () => onPager(index - 1),
+                icon: const Icon(Icons.chevron_left_rounded),
+              ),
+              Text(
+                '${index + 1} / ${photos.length}',
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                onPressed: index >= photos.length - 1
+                    ? null
+                    : () => onPager(index + 1),
+                icon: const Icon(Icons.chevron_right_rounded),
+              ),
+            ],
+          ),
+        const SizedBox(height: 4),
+        Text(
+          photo?.caption ?? ' ',
+          textAlign: TextAlign.center,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 12),
+        ),
+      ],
+    );
+  }
+}
+
+class _ProgressSummary extends StatelessWidget {
+  const _ProgressSummary({
+    required this.component,
+    required this.from,
+    required this.to,
+    required this.gap,
+    required this.photos,
+    required this.workStage,
+    required this.description,
+    required this.downloading,
+    required this.onDownload,
+  });
+
+  final String component;
+  final String from;
+  final String to;
+  final String gap;
+  final String photos;
+  final String workStage;
+  final String description;
+  final bool downloading;
+  final VoidCallback onDownload;
+
+  @override
+  Widget build(BuildContext context) {
+    final ColorScheme cs = Theme.of(context).colorScheme;
+    Widget line(String label, String value) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 6),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            SizedBox(
+              width: 88,
+              child: Text(
+                label,
+                style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12),
+              ),
+            ),
+            Expanded(
+              child: Text(
+                value,
+                style: const TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 12,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border.all(color: cs.outlineVariant),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            const Text(
+              'Progress Summary',
+              style: TextStyle(fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 8),
+            line('Component', component),
+            line('From', from),
+            line('To', to),
+            line('Gap', gap),
+            line('Photos', photos),
+            line('Work Stage', workStage),
+            line('Description', description),
+            const SizedBox(height: 4),
+            FilledButton.icon(
+              onPressed: downloading ? null : onDownload,
+              icon: downloading
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.download_rounded, size: 18),
+              label: const Text('Download Both'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _TimelineNode extends StatelessWidget {
+  const _TimelineNode({
+    required this.group,
+    required this.photo,
+    required this.latest,
+    required this.onOpen,
+  });
+
+  final SitePhotoDateGroup group;
+  final SitePhotoItem photo;
+  final bool latest;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final ColorScheme cs = Theme.of(context).colorScheme;
+    return SizedBox(
+      width: 158,
+      child: Column(
+        children: <Widget>[
+          Container(
+            width: 12,
+            height: 12,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: latest ? cs.primary : cs.surface,
+              border: Border.all(color: cs.primary, width: 2.5),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            photo.dateLabel,
+            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
+          ),
+          Text(
+            '(Week ${sitePhotoIsoWeek(group.day)})',
+            style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
+          ),
+          const SizedBox(height: 6),
+          Expanded(
+            child: Material(
+              color: cs.surface,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
+                side: BorderSide(
+                  color: latest ? cs.primary : cs.outlineVariant,
+                  width: latest ? 2 : 1,
+                ),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: onOpen,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    Expanded(
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: <Widget>[
+                          SitePhotoThumb(fileName: photo.fileName),
+                          if (group.photos.length > 1)
+                            Positioned(
+                              left: 6,
+                              top: 6,
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: cs.primary.withValues(alpha: 0.92),
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 7,
+                                    vertical: 2,
+                                  ),
+                                  child: Text(
+                                    '+${group.photos.length - 1}',
+                                    style: TextStyle(
+                                      color: cs.onPrimary,
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          const Positioned(
+                            right: 6,
+                            bottom: 6,
+                            child: _ZoomBadge(),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(8, 6, 8, 7),
+                      child: Text(
+                        photo.caption.isEmpty ? '—' : photo.caption,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 11),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StructurePickerSheet extends StatefulWidget {
+  const _StructurePickerSheet({
+    required this.items,
+    required this.search,
+    required this.expandedTypes,
+    required this.selected,
+    required this.onSearchChanged,
+    required this.onToggleType,
+  });
+
+  final List<SitePhotoItem> items;
+  final String search;
+  final Map<String, bool> expandedTypes;
+  final SitePhotoSelection? selected;
+  final ValueChanged<String> onSearchChanged;
+  final ValueChanged<String> onToggleType;
+
+  @override
+  State<_StructurePickerSheet> createState() => _StructurePickerSheetState();
+}
+
+class _StructurePickerSheetState extends State<_StructurePickerSheet> {
+  late String _search;
+  late Map<String, bool> _expanded;
+
+  @override
+  void initState() {
+    super.initState();
+    _search = widget.search;
+    _expanded = Map<String, bool>.from(widget.expandedTypes);
+    if (widget.selected != null) {
+      _expanded[widget.selected!.type] = true;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final List<SitePhotoTypeNode> tree = SitePhotosGallery.tree(
+      widget.items,
+      search: _search,
+    );
+    final ColorScheme cs = Theme.of(context).colorScheme;
+    return SafeArea(
+      child: SizedBox(
+        height: MediaQuery.sizeOf(context).height * 0.78,
+        child: Column(
+          children: <Widget>[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: TextField(
+                autofocus: false,
+                decoration: const InputDecoration(
+                  hintText: 'Search structure (e.g., MNB 25)',
+                  prefixIcon: Icon(Icons.search_rounded),
+                  isDense: true,
+                  border: OutlineInputBorder(),
+                ),
+                onChanged: (String value) {
+                  setState(() => _search = value);
+                  widget.onSearchChanged(value);
+                },
+              ),
+            ),
+            Expanded(
+              child: tree.isEmpty
+                  ? const Center(child: Text('No match'))
+                  : ListView.builder(
+                      padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
+                      itemCount: tree.length,
+                      itemBuilder: (BuildContext context, int index) {
+                        final SitePhotoTypeNode node = tree[index];
+                        final bool open =
+                            _search.trim().isNotEmpty ||
+                            (_expanded[node.type] ?? false);
+                        return Column(
+                          children: <Widget>[
+                            ListTile(
+                              dense: true,
+                              leading: Icon(
+                                open
+                                    ? Icons.folder_open_rounded
+                                    : Icons.folder_rounded,
+                                color: cs.primary,
+                              ),
+                              title: Text(
+                                '${node.type} (${node.total})',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              trailing: Icon(
+                                open
+                                    ? Icons.expand_more_rounded
+                                    : Icons.chevron_right_rounded,
+                              ),
+                              onTap: () {
+                                setState(() {
+                                  _expanded[node.type] =
+                                      !(_expanded[node.type] ?? false);
+                                });
+                                widget.onToggleType(node.type);
+                              },
+                            ),
+                            if (open)
+                              for (final SitePhotoStructureNode structure
+                                  in node.structures)
+                                ListTile(
+                                  dense: true,
+                                  selected:
+                                      widget.selected?.type == node.type &&
+                                      widget.selected?.structure ==
+                                          structure.name,
+                                  leading: const Icon(
+                                    Icons.foundation_outlined,
+                                    size: 18,
+                                  ),
+                                  title: Text(
+                                    '${structure.name} (${structure.count})',
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  onTap: () => Navigator.of(context).pop(
+                                    SitePhotoSelection(
+                                      type: node.type,
+                                      structure: structure.name,
+                                    ),
+                                  ),
+                                ),
+                          ],
+                        );
+                      },
+                    ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
